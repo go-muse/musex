@@ -1,12 +1,15 @@
 package interval
 
 import (
+	"errors"
 	"iter"
-	"math/big"
+	"math"
+	"math/bits"
 	"slices"
 	"strconv"
 
 	"github.com/go-muse/musex/alteration"
+	"github.com/go-muse/musex/common/fraction"
 	"github.com/go-muse/musex/letter"
 	"github.com/go-muse/musex/pitch"
 	"github.com/go-muse/musex/spelling"
@@ -222,17 +225,78 @@ func checkResolve(c Chromatic, start spelling.Spelling, dir Direction) error {
 	}
 	return nil
 }
-func ratInt(n int) *big.Rat { return new(big.Rat).SetInt64(int64(n)) }
-func ratAlteration(a alteration.Alteration) *big.Rat {
-	n, d := a.Fraction()
-	return new(big.Rat).SetFrac64(int64(n), int64(d))
-}
-func fromRat(r *big.Rat) (alteration.Alteration, bool) {
-	if !r.Num().IsInt64() || !r.Denom().IsInt64() {
+
+// Resolve and ForShift compute in exact fractions without a fallback to
+// math/big: their values stay below 2^115 in numerator and denominator, far
+// inside fraction.MaxComponentBits, so the Must variants of fraction
+// operations cannot fail.
+
+func ratAlteration(a alteration.Alteration) fraction.Fraction { return fraction.MustNew(a.Fraction()) }
+func fromRat(r fraction.Fraction) (alteration.Alteration, bool) {
+	num, den, ok := r.ReducedPair()
+	if !ok {
 		return alteration.Alteration{}, false
 	}
-	a, err := alteration.FromFraction(int(r.Num().Int64()), int(r.Denom().Int64()))
+	a, err := alteration.FromFraction(num, den)
 	return a, err == nil
+}
+
+func addInt(a, b int) (int, bool) {
+	s := a + b
+	return s, (b >= 0) == (s >= a)
+}
+
+// targetDifference returns target - (q*classes + local) when it fits in int,
+// computing it exactly in 128 bits; target is steps, negated for a descending
+// interval, and q, local >= 0 and classes >= 1.
+func targetDifference(steps int, down bool, q, classes, local int) (int, bool) {
+	magnitude, negative := uint64(steps), steps < 0
+	if negative {
+		magnitude = -magnitude
+	}
+	if down {
+		negative = !negative
+	}
+	hi, lo := bits.Mul64(uint64(q), uint64(classes))
+	lo, carry := bits.Add64(lo, uint64(local), 0)
+	hi += carry
+	if !negative {
+		if hi == 0 && lo <= magnitude {
+			return signedInt(false, magnitude-lo)
+		}
+		var borrow uint64
+		lo, borrow = bits.Sub64(lo, magnitude, 0)
+		hi -= borrow
+	} else {
+		lo, carry = bits.Add64(lo, magnitude, 0)
+		hi += carry
+	}
+	if hi != 0 {
+		return 0, false
+	}
+	return signedInt(true, lo)
+}
+
+func signedInt(negative bool, magnitude uint64) (int, bool) {
+	if negative {
+		// The conversion wraps 2^63 to math.MinInt, which is its own negation.
+		return -int(magnitude), magnitude <= 1<<63
+	}
+	return int(magnitude), magnitude <= math.MaxInt
+}
+
+// A target difference outside int has magnitude at least 2^63, so the
+// deviation difference/chromatic + delta with |delta| <= 1 has magnitude at
+// least 2^63/system.MaxChromatic - 1, beyond alteration.MaxMagnitude; the
+// constant fails to compile if the limits ever break this bound.
+const _ uint64 = 1<<63/system.MaxChromatic - 1 - alteration.MaxMagnitude - 1
+
+// overChromatic returns (n + shift)/chromatic.
+func overChromatic(n, shift, chromatic int) fraction.Fraction {
+	if m, ok := addInt(n, shift); ok {
+		return fraction.MustNew(m, chromatic)
+	}
+	return fraction.FromInt(n).MustAddInt(shift).MustDivInt(chromatic)
 }
 
 // resolveBase gives the unsigned natural-letter distance and the deviation
@@ -268,16 +332,12 @@ func (g Generic) resolve(c Chromatic, start spelling.Spelling, dir Direction) (I
 	r := (g.size - 1) % 7
 	q := (g.size - 1) / 7
 	local, delta := resolveBase(c.sys, start, dir, r)
-	base := new(big.Int).Mul(big.NewInt(int64(q)), big.NewInt(int64(c.sys.Classes())))
-	base.Add(base, big.NewInt(local))
-	target := big.NewInt(int64(c.steps))
-	if dir == Down {
-		target.Neg(target)
+	chromatic := c.sys.Chromatic()
+	n, ok := targetDifference(int(c.steps), dir == Down, q, c.sys.Classes(), int(local))
+	var d alteration.Alteration
+	if ok {
+		d, ok = fromRat(overChromatic(n, int(delta)*chromatic, chromatic))
 	}
-	difference := new(big.Rat).SetInt(new(big.Int).Sub(target, base))
-	difference.Quo(difference, ratInt(c.sys.Chromatic()))
-	dRat := new(big.Rat).Add(difference, new(big.Rat).SetInt64(delta))
-	d, ok := fromRat(dRat)
 	if !ok {
 		return Interval{}, alterationRangeError("Resolve")
 	}
@@ -285,11 +345,11 @@ func (g Generic) resolve(c Chromatic, start spelling.Spelling, dir Direction) (I
 		return Interval{}, ErrInvalidArgument
 	}
 	if start.IsValid() {
-		change := new(big.Rat).Set(difference)
+		change := fraction.MustNew(n, chromatic)
 		if dir == Down {
-			change.Neg(change)
+			change = change.MustNeg()
 		}
-		a, ok := fromRat(change.Add(change, ratAlteration(start.Alteration())))
+		a, ok := fromRat(change.MustAdd(ratAlteration(start.Alteration())))
 		if !ok {
 			return Interval{}, alterationRangeError("Resolve")
 		}
@@ -328,8 +388,25 @@ func (p Palette) extremes() (alteration.Alteration, alteration.Alteration, bool)
 	}
 	return minD, maxD, ok
 }
-func floorRat(r *big.Rat) *big.Int { return new(big.Int).Div(r.Num(), r.Denom()) }
-func ceilRat(r *big.Rat) *big.Int  { return new(big.Int).Neg(floorRat(new(big.Rat).Neg(r))) }
+func floorRat(r fraction.Fraction) int { return roundSaturated(r, fraction.RoundFloor) }
+func ceilRat(r fraction.Fraction) int  { return roundSaturated(r, fraction.RoundCeil) }
+
+// roundSaturated rounds r to int, saturating to math.MinInt or math.MaxInt when
+// the result is outside int; ForShift only clamps these bounds to 0..maxQ,
+// which saturation does not change.
+func roundSaturated(r fraction.Fraction, mode fraction.RoundingMode) int {
+	result, err := r.RoundToInt(mode)
+	switch {
+	case err == nil:
+		return result
+	case !errors.Is(err, fraction.ErrNotRepresentable):
+		panic("interval: internal invariant violated: " + err.Error())
+	case r.Sign() < 0:
+		return math.MinInt
+	default:
+		return math.MaxInt
+	}
+}
 
 // ForShift enumerates successful Resolve results in increasing full size,
 // filtering by p. It bounds the octave window analytically, never scanning
@@ -342,38 +419,25 @@ func ForShift(c Chromatic, start spelling.Spelling, dir Direction, p Palette) (i
 	if !nonempty {
 		return func(func(Interval) bool) {}, nil
 	}
-	first, last := big.NewInt(int64((MaxSize-1)/7)), big.NewInt(-1)
+	chromatic, classes := c.sys.Chromatic(), c.sys.Classes()
+	maxShift := ratAlteration(maxD).MustMulInt(chromatic)
+	minShift := ratAlteration(minD).MustMulInt(chromatic)
+	maxQ := (MaxSize - 1) / 7
+	a, b := maxQ, -1
 	for r := range 7 {
 		local, delta := resolveBase(c.sys, start, dir, r)
-		t := ratInt(int(c.steps))
+		t := fraction.FromInt(int(c.steps))
 		if dir == Down {
-			t.Neg(t)
+			t = t.MustNeg()
 		}
-		t.Sub(t, new(big.Rat).SetInt64(local))
-		t.Add(t, new(big.Rat).Mul(new(big.Rat).SetInt64(delta), ratInt(c.sys.Chromatic())))
-		lower := new(big.Rat).Sub(t, new(big.Rat).Mul(ratAlteration(maxD), ratInt(c.sys.Chromatic())))
-		lower.Quo(lower, ratInt(c.sys.Classes()))
-		upper := new(big.Rat).Sub(t, new(big.Rat).Mul(ratAlteration(minD), ratInt(c.sys.Chromatic())))
-		upper.Quo(upper, ratInt(c.sys.Classes()))
-		l, h := ceilRat(lower), floorRat(upper)
-		if l.Cmp(first) < 0 {
-			first = l
-		}
-		if h.Cmp(last) > 0 {
-			last = h
-		}
+		t = t.MustSubInt(int(local)).MustAddInt(int(delta) * chromatic)
+		a = min(a, ceilRat(t.MustSub(maxShift).MustDivInt(classes)))
+		b = max(b, floorRat(t.MustSub(minShift).MustDivInt(classes)))
 	}
-	if first.Sign() < 0 {
-		first.SetInt64(0)
-	}
-	maxQ := big.NewInt(int64((MaxSize - 1) / 7))
-	if last.Cmp(maxQ) > 0 {
-		last = maxQ
-	}
-	if first.Cmp(last) > 0 {
+	a, b = max(a, 0), min(b, maxQ)
+	if a > b {
 		return func(func(Interval) bool) {}, nil
 	}
-	a, b := int(first.Int64()), int(last.Int64())
 	return func(yield func(Interval) bool) {
 		for q := a; q <= b; q++ {
 			for r := range 7 {
