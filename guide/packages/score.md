@@ -43,4 +43,4 @@ Nil and zero scores are unset; `New` creates a set empty score ending at the ori
 
 Use `errors.Is` for error classes and dependency causes, and `errors.As` or `errors.AsType[*score.Problems]` for addressed diagnostics. Failed operations return zero results rather than partial ensembles or time lists. Error-returning operations have corresponding `Must` wrappers that panic with the original error.
 
-[Package reference](https://pkg.go.dev/github.com/go-muse/musex/score) · [Roadmap](../../ROADMAP.md)
+[Package reference](https://pkg.go.dev/github.com/go-muse/musex/score) · [Go examples](../../score/example_test.go) · [Roadmap](../../ROADMAP.md)

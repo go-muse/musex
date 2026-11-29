@@ -107,4 +107,4 @@ An invalid input rejects the whole operation. A particular candidate that is ina
 
 Searchers, matches, and families are immutable and safe for concurrent reading. Returned slices are independent, and each returned mode can be edited without changing a match or another result. The package starts no background work and keeps no global cache.
 
-[Package reference](https://pkg.go.dev/github.com/go-muse/musex/search) · [Roadmap](../../ROADMAP.md)
+[Package reference](https://pkg.go.dev/github.com/go-muse/musex/search) · [Go examples](../../search/example_test.go) · [Roadmap](../../ROADMAP.md)

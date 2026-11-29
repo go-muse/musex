@@ -62,3 +62,5 @@ Common Scales Exhibit Optimum Tonal Consonance", *Music Perception* 11(3),
 1994, doi:10.2307/40285624; the weights as quoted in Parncutt, "Consonance and
 Dissonance of Simultaneous Trichords in Western Music" (2023),
 https://hrcak.srce.hr/file/433486.
+
+[Package reference](https://pkg.go.dev/github.com/go-muse/musex/problemsolving/sonance) · [Go examples](../../../problemsolving/sonance/example_test.go) · [Roadmap](../../../ROADMAP.md)

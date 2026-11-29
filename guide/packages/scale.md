@@ -101,4 +101,4 @@ standard key signature when its spellings determine one.
 
 First released in v0.36.0.
 
-[Package reference](https://pkg.go.dev/github.com/go-muse/musex/scale) · [Roadmap](../../ROADMAP.md)
+[Package reference](https://pkg.go.dev/github.com/go-muse/musex/scale) · [Go examples](../../scale/examples_test.go) · [Roadmap](../../ROADMAP.md)

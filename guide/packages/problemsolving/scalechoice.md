@@ -158,4 +158,5 @@ have ordinary Must wrappers that panic with the same error.
 
 [Search](../search.md) · [Intervals](../interval.md) ·
 [API reference](https://pkg.go.dev/github.com/go-muse/musex/problemsolving/scalechoice) ·
+[Go examples](../../../problemsolving/scalechoice/example_test.go) ·
 [Roadmap](../../../ROADMAP.md)
