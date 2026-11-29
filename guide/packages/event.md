@@ -18,30 +18,6 @@ Events are immutable. The `With` methods create new events and validate all thei
 
 Record equality includes the content form, notes in order, duration form and record, and marks. Settings sources do not affect note equality. A separate length comparison uses only the exact occupied lengths.
 
-## Example
-
-Given two `note.Note` values `c4` and `e4`, mark the second note of a chord for a tie into the next event. Copy the marks to add a fermata to a new event.
-
-```go
-content := event.MustChordContent(chord.MustNew(c4, e4))
-written := event.MustWrittenDuration(duration.MustNewWritten(duration.Quarter, 1))
-entry := event.MustNew(content, written, event.Marks{Ties: []int{1}})
-marks := entry.MustMarks()
-marks.Fermata = true
-held := entry.MustWithMarks(marks) // entry retains its original marks.
-fmt.Println(held.MustMarks().Fermata) // true
-```
-
-To represent a three-measure rest, store the measure count. The caller uses its measure grid to find the corresponding length.
-
-```go
-rest := event.MustNew(event.RestContent(), event.MustMeasureDuration(3), event.Marks{})
-_, err := rest.Length()
-if errors.Is(err, event.ErrNeedsMeasureContext) {
-    fmt.Println(rest.MustDuration().MustMeasureCount()) // 3
-}
-```
-
 Included in v0.32.0.
 
-[Package reference](https://pkg.go.dev/github.com/go-muse/musex/event) · [Roadmap](../../ROADMAP.md)
+[Package reference](https://pkg.go.dev/github.com/go-muse/musex/event) · [Go examples](../../event/example_test.go) · [Roadmap](../../ROADMAP.md)
