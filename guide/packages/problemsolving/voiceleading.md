@@ -21,8 +21,61 @@ elements; transitions classify motion. The searches find motion kinds, strict
 perfect parallels, consecutive perfect families, direct arrivals, crossings,
 and overlaps; crossings and overlaps require the `LowToHigh` order.
 `CheckOMTFirstSpecies` explicitly checks one Open Music Theory first-species
-rule for one pair. See [Analyze voice leading](../../../README.md#analyze-voice-leading)
-for a worked example.
+rule for one pair.
+
+Given two set `voice.Line` values `bass` and `upper`, declare their nominal
+order and choose a system explicitly. Input slots identify the parts; their
+names may repeat. A later entry is represented by an initial rest.
+
+```go
+a, err := voiceleading.Analyze([]*voice.Line{bass, upper}, voiceleading.Options{
+    System: sys,
+    Order:  voiceleading.LowToHigh,
+})
+if err != nil {
+    return err
+}
+pair := voiceleading.Pair{First: 0, Second: 1}
+v, ok := a.MustVerticalAt(pair, duration.Origin())
+if ok && v.Sounding {
+    fmt.Println(v.Specific, v.Specific.Size(), v.Chromatic)
+}
+parallels := a.MustFindParallels(voiceleading.ParallelOptions{
+    Perfect: voiceleading.PerfectBoth,
+})
+for _, t := range parallels {
+    fmt.Println(t.From.Start, t.To.Start, t.First, t.Second)
+}
+assessment := a.MustCheckOMTFirstSpecies(pair)
+fmt.Println(assessment.Rule, assessment.Applicable, assessment.Issues, assessment.Violations)
+```
+
+Each pair ends at its shorter line and uses only the starts of its own
+elements. Rests remain visible and break classified motion. `VerticalAt`
+accepts a position inside a segment; `TransitionAt` requires two adjacent
+increasing segment starts and otherwise returns `ErrTransition`.
+
+Specific intervals preserve written direction, quality, and full generic size.
+Chromatic distances count signed system positions; cents, tuning frequencies,
+and performance timing do not change these measurements. `Options{}` is
+valid: it leaves nominal order unspecified and reads a common system once per
+participating sound element. An explicit system permits unbound notes and
+avoids reading their sources. Subsequent source changes do not alter the
+measured snapshot.
+
+`FindMotion(MotionDirect)` includes parallel motion. Strict `FindParallels`
+requires parallel written movement and equal full perfect sizes: normally P5
+or P8, with explicit `Compound` and `Unisons` extensions. `FindConsecutive`
+instead matches perfect families regardless of movement or octave extension.
+`FindDirect` requires an explicit `AnyOrigin` or `DifferentFamily` choice.
+Crossings inspect all pairs; overlaps inspect adjacent nominal parts. Both
+require `LowToHigh` and compare positional heights.
+
+The explicit OMT assessment checks consecutive perfect families only. Its
+note-against-note scope requires equal original sounding-element starts and
+ends. If that scope fails, issues explain the affected verticals and violations
+are empty. It does not apply a general stylistic judgment or check every rule
+of first-species counterpoint.
 
 ## Leaps in one voice
 
@@ -189,8 +242,11 @@ that panics with the same error. Analyses, melodies, and sonorities are
 immutable snapshots, safe to copy and to read concurrently, and compared with
 `Equal`. `Analysis.Equal` compares pairwise verticals and transitions only, so
 two equal analyses can differ in the tail of a part, which `Melody.Equal`
-compares. Every returned slice is independent; returned notes keep their source
-binding.
+compares. Every returned slice, including nested crossing and assessment
+slices, is independent; returned notes keep their source binding, and returned
+systems are borrowed immutable values. Successful empty collections are
+non-nil. `MeasurementError` identifies the pair and the vertical of a failed
+measurement.
 
 Sources: Open Music Theory; Wikipedia, Counterpoint; Music Theory for the
 21st-Century Classroom, 26.5-26.7; Alekseev and Myasoedov, Elementary Music
