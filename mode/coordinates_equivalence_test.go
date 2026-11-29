@@ -211,8 +211,8 @@ const (
 // FromSteps(letter.C, steps, chromatic, ...): the octave of its position, not
 // the written octave (interval §4.9). The written octave, the number of
 // letter steps divided by seven, is an intermediate value and may lie beyond
-// int when the Octave fits (mode §4 on the errors of building notes, system
-// «Octave and written octave»).
+// int when the Octave fits (mode §4 on the errors of building notes; system
+// §5.9 «Регистр записи», ОП-21 and ОП-22).
 func (n exactName) octave(steps [letter.Count]int, chromatic int) (int, octaveFit) {
 	var classes int64
 	for _, step := range steps {
@@ -425,7 +425,7 @@ func TestNoteFromInExactCycles(t *testing.T) {
 			}
 		})
 	}
-	t.Run("ionian beyond seven max int letter steps", func(t *testing.T) {
+	t.Run("ionian at the largest octave", func(t *testing.T) {
 		t.Parallel()
 		d4 := note.MustFromASPN(spelling.D(), 4, cents.Zero(), nil)
 		_, err := mode.MustFromName("Ionian").NoteFromIn(traditional, d4, 7, math.MaxInt)
@@ -534,6 +534,114 @@ func TestWrittenOctaveBeyondInt(t *testing.T) {
 				assert.Equal(t, tc.lastASPN, ns[7].MustASPN())
 			})
 		}
+	})
+
+	// In these cases the letter steps of the structural cycles alone, divided
+	// by seven, lie beyond int, while the built note may still fit.
+	octaves := []interval.Interval{interval.PerfectOctave(), interval.PerfectOctave()}
+	widest := []interval.Interval{interval.MustFromDeviation(math.MaxInt, alteration.MustFromInt(0))}
+	bFive := spelling.MustNew(letter.B, alteration.MustFromInt(5))
+
+	t.Run("NoteFromIn with cycle letter steps beyond int", func(t *testing.T) {
+		t.Parallel()
+		tests := []struct {
+			name          string
+			adjacent      []interval.Interval
+			aspn          int
+			number, cycle int
+			want          spelling.Spelling
+			wantASPN      int
+			cannotBuildIt bool
+		}{
+			{name: "two octaves up to the octave below the largest", adjacent: octaves, aspn: math.MinInt, number: 1, cycle: math.MaxInt, want: spelling.C(), wantASPN: math.MaxInt - 1},
+			{name: "two octaves up to the largest octave", adjacent: octaves, aspn: math.MinInt, number: 2, cycle: math.MaxInt, want: spelling.C(), wantASPN: math.MaxInt},
+			{name: "two octaves down to the smallest octave", adjacent: octaves, aspn: math.MaxInt, number: 2, cycle: math.MinInt, want: spelling.C(), wantASPN: math.MinInt},
+			{name: "two octaves below the smallest octave", adjacent: octaves, aspn: math.MaxInt, number: 1, cycle: math.MinInt, cannotBuildIt: true},
+			{name: "widest interval eight cycles", adjacent: widest, aspn: math.MinInt, number: 1, cycle: 8, want: bFive, wantASPN: 1317624576693539399},
+			{name: "widest interval nine cycles", adjacent: widest, aspn: math.MinInt, number: 1, cycle: 9},
+			{name: "widest interval sixteen cycles", adjacent: widest, aspn: math.MinInt, number: 1, cycle: 16, cannotBuildIt: true},
+		}
+		for _, tc := range tests {
+			t.Run(tc.name, func(t *testing.T) {
+				t.Parallel()
+				m, err := mode.ClosedFromIntervals(tc.adjacent)
+				require.NoError(t, err)
+				exact := exactClosed(tc.adjacent)
+				c := exact.at(tc.number, tc.cycle)
+				require.False(t, intFits(new(big.Int).Quo(c.t, big.NewInt(letter.Count))),
+					"the letter steps of the cycles divided by seven must lie beyond int")
+				first := note.MustFromASPN(spelling.C(), tc.aspn, cents.Zero(), nil)
+				got, err := m.NoteFromIn(traditional, first, tc.number, tc.cycle)
+				want := nameAtASPN(spelling.C(), tc.aspn, traditionalSteps, 1).moved(c)
+				checkBuiltNote(t, want, rule, got, err, tc.name)
+				if tc.cannotBuildIt {
+					checkError(t, err, mode.ErrCannotBuildNote)
+					return
+				}
+				if tc.wantASPN == 0 {
+					return
+				}
+				require.NoError(t, err)
+				assert.True(t, tc.want.Equal(got.Spelling()), "got %s", got.Spelling())
+				assert.Equal(t, tc.wantASPN, got.MustASPN())
+			})
+		}
+	})
+
+	t.Run("FromTonicCountIn with a start cycle beyond int letter steps", func(t *testing.T) {
+		t.Parallel()
+		tests := []struct {
+			name      string
+			adjacent  []interval.Interval
+			aspn      int
+			start     mode.Start
+			count     int
+			direction scale.Direction
+			buildable bool
+		}{
+			{name: "two octaves up to the largest octave", adjacent: octaves, aspn: math.MinInt, start: mode.Start{Cycle: math.MaxInt}, count: 2, direction: scale.Forward, buildable: true},
+			{name: "two octaves above the largest octave", adjacent: octaves, aspn: math.MinInt, start: mode.Start{Cycle: math.MaxInt}, count: 3, direction: scale.Forward},
+			{name: "two octaves from the second degree", adjacent: octaves, aspn: math.MinInt, start: mode.Start{Index: 1, Cycle: math.MaxInt}, count: 2, direction: scale.Forward},
+			{name: "two octaves down to the smallest octave", adjacent: octaves, aspn: math.MaxInt, start: mode.Start{Index: 1, Cycle: math.MinInt}, count: 1, direction: scale.Backward, buildable: true},
+			{name: "two octaves below the smallest octave", adjacent: octaves, aspn: math.MaxInt, start: mode.Start{Index: 1, Cycle: math.MinInt}, count: 2, direction: scale.Backward},
+			{name: "widest interval from eight cycles", adjacent: widest, aspn: math.MinInt, start: mode.Start{Cycle: 8}, count: 2, direction: scale.Forward, buildable: true},
+			{name: "widest interval back from eight cycles", adjacent: widest, aspn: math.MinInt, start: mode.Start{Cycle: 8}, count: 3, direction: scale.Backward, buildable: true},
+			{name: "widest interval from sixteen cycles", adjacent: widest, aspn: math.MinInt, start: mode.Start{Cycle: 16}, count: 1, direction: scale.Forward},
+		}
+		for _, tc := range tests {
+			t.Run(tc.name, func(t *testing.T) {
+				t.Parallel()
+				m, err := mode.ClosedFromIntervals(tc.adjacent)
+				require.NoError(t, err)
+				exact := exactClosed(tc.adjacent)
+				step := 1
+				if tc.direction == scale.Backward {
+					step = -1
+				}
+				origin := nameAtASPN(spelling.C(), tc.aspn, traditionalSteps, 1)
+				want, ok := expectedExpansion(origin, exact, tc.start, tc.count, step)
+				first := note.MustFromASPN(spelling.C(), tc.aspn, cents.Zero(), nil)
+				got, err := m.FromTonicCountIn(traditional, first, tc.count, mode.BuildOptions{Start: tc.start, Direction: tc.direction})
+				checkExpansion(t, want, ok, rule, got, err)
+				if tc.buildable {
+					require.NoError(t, err)
+				} else {
+					checkError(t, err, mode.ErrCannotBuildNote)
+				}
+			})
+		}
+		t.Run("widest interval eight cycles is B quintuple sharp", func(t *testing.T) {
+			t.Parallel()
+			m, err := mode.ClosedFromIntervals(widest)
+			require.NoError(t, err)
+			first := note.MustFromASPN(spelling.C(), math.MinInt, cents.Zero(), nil)
+			got, err := m.FromTonicCountIn(traditional, first, 1, mode.BuildOptions{Start: mode.Start{Cycle: 8}, Direction: scale.Forward})
+			require.NoError(t, err)
+			ns := got.Notes()
+			require.Len(t, ns, 1)
+			assert.True(t, bFive.Equal(ns[0].Spelling()), "got %s", ns[0].Spelling())
+			assert.Equal(t, 1317624576693539399, ns[0].MustASPN())
+		})
 	})
 
 	t.Run("FromTonicOctavesIn", func(t *testing.T) {
@@ -863,6 +971,194 @@ func TestRepositoryWithAccumulatedTemplates(t *testing.T) {
 		require.NoError(t, err)
 		assert.Equal(t, []string{"balanced"}, codes(got))
 	})
+
+	t.Run("numbers of other lengths", func(t *testing.T) {
+		t.Parallel()
+		checkIdentifyNumbersOfOtherLengths(t, accumulated)
+	})
+}
+
+// numbersOracle is the system FromSteps(letter.C, steps, chromatic,
+// Multiples(den), ...) for the expected numbers of catalog entries.
+type numbersOracle struct {
+	sys       *system.System
+	steps     [letter.Count]int
+	chromatic int
+	den       int64
+	regular   bool
+}
+
+func (o numbersOracle) admissible(n exactName) bool {
+	if _, ok := n.spelling(); !ok {
+		return false
+	}
+	return new(big.Rat).Mul(n.alt, new(big.Rat).SetInt64(o.den)).IsInt()
+}
+
+// adjacent returns the numbers of the adjacent intervals of a closed structure
+// placed at origin (П-21), or false when they cannot be computed: a position
+// that is not whole or lies beyond int, or, with a name, a degree name or the
+// first name of the next cycle that is not admissible.
+func (o numbersOracle) adjacent(exact exactStructure, origin exactName, named bool) ([]system.Step, bool) {
+	base := origin.position(o.steps, o.chromatic)
+	previous := base
+	result := make([]system.Step, 0, len(exact.degrees))
+	for i, c := range append(slices.Clone(exact.degrees), exact.cycle) {
+		name := origin.moved(c)
+		if named && !o.admissible(name) {
+			return nil, false
+		}
+		pos := name.position(o.steps, o.chromatic)
+		fromFirst := new(big.Rat).Sub(pos, base)
+		diff := new(big.Rat).Sub(pos, previous)
+		if !fromFirst.IsInt() || !intFits(fromFirst.Num()) || !diff.IsInt() || !intFits(diff.Num()) {
+			return nil, false
+		}
+		if i > 0 {
+			result = append(result, system.Step(diff.Num().Int64()))
+		}
+		previous = pos
+	}
+	return result, true
+}
+
+// checkIdentifyNumbersOfOtherLengths searches by numbers whose length equals
+// the length of the accumulated entry or of an entry whose inner place
+// intervals are not representable, so that these entries are examined and
+// not filtered out by length.
+func checkIdentifyNumbersOfOtherLengths(t *testing.T, accumulated template.Entry) {
+	t.Helper()
+	const magnitude = alteration.MaxMagnitude
+	wide := []interval.Interval{
+		deviated("M2", magnitude, 1), deviated("M2", magnitude, 1),
+		deviated("M2", -magnitude, 1), deviated("M2", -magnitude, 1),
+	}
+	halfWide := []interval.Interval{
+		deviated("M2", 2*magnitude-1, 2), deviated("M2", 2*magnitude-1, 2),
+		deviated("M2", 1-2*magnitude, 2), deviated("M2", 1-2*magnitude, 2),
+	}
+	seconds := slices.Repeat([]interval.Interval{interval.MajorSecond()}, 36)
+
+	type candidate struct {
+		code     string
+		adjacent []interval.Interval
+	}
+	candidates := []candidate{
+		{code: "accumulated", adjacent: accumulated.Template().AdjacentIntervals()},
+		{code: "wide", adjacent: wide},
+		{code: "half-wide", adjacent: halfWide},
+		{code: "seconds", adjacent: seconds},
+	}
+	require.Len(t, candidates[0].adjacent, 36)
+	entries := []template.Entry{accumulated}
+	for _, c := range candidates[1:] {
+		tmpl, err := template.ClosedFromIntervals(c.adjacent)
+		require.NoError(t, err, c.code)
+		entries = append(entries, template.MustNewEntry(c.code, []string{c.code}, tmpl))
+	}
+	for _, e := range entries[1:3] {
+		_, err := e.Template().PlaceIntervals()
+		require.ErrorIs(t, err, template.ErrOutOfRange, e.Code())
+		_, err = mode.FromEntry(e)
+		checkError(t, err, mode.ErrOutOfRange)
+	}
+	catalog := template.MustNewCatalog(entries...)
+	repo := mode.MustNewRepository(&catalog)
+
+	oracles := []numbersOracle{
+		{sys: system.Traditional(), steps: traditionalSteps, chromatic: 1, den: 1, regular: true},
+		{
+			sys:   system.MustNewRegular(4, 2, letter.C, system.MustMultiples(2), "4/2 test system"),
+			steps: [letter.Count]int{4, 4, 2, 4, 4, 4, 2}, chromatic: 2, den: 2, regular: true,
+		},
+		{sys: fractionalSystem(), steps: fractionalSteps, chromatic: primeP, den: primeP},
+	}
+	origin := nameOf(spelling.C(), 0)
+	numbersOf := func(o numbersOracle, c candidate, named bool) ([]system.Step, bool) {
+		return o.adjacent(exactClosed(c.adjacent), origin, named)
+	}
+
+	// Cross-checks of the oracle against values computed by hand from the
+	// definitions: M2 ± 2^24 is 2 ± 2^24 positions in the traditional system
+	// and (2 ± 2^24)·2 in the 4/2 system; M2 ± (2^24 − 1/2) is whole only
+	// there; place 3 of both has the alteration 2^25 or 2^25 − 1 from C.
+	reviewed := stepList(16777218, 16777218, -16777214, -16777214)
+	got, ok := numbersOf(oracles[0], candidates[1], false)
+	require.True(t, ok)
+	require.Equal(t, reviewed, got)
+	got, ok = numbersOf(oracles[1], candidates[1], false)
+	require.True(t, ok)
+	require.Equal(t, stepList(2*magnitude+4, 2*magnitude+4, 4-2*magnitude, 4-2*magnitude), got)
+	got, ok = numbersOf(oracles[1], candidates[2], false)
+	require.True(t, ok)
+	require.Equal(t, stepList(2*magnitude+3, 2*magnitude+3, 5-2*magnitude, 5-2*magnitude), got)
+	for _, o := range oracles {
+		for _, c := range candidates[:3] {
+			_, ok := numbersOf(o, c, true)
+			require.False(t, ok, "%s from C in %s", c.code, o.sys.Name())
+		}
+	}
+	for _, o := range oracles[:2] {
+		_, ok := numbersOf(o, candidates[0], false)
+		require.False(t, ok, "accumulated in %s", o.sys.Name())
+	}
+	_, ok = numbersOf(oracles[0], candidates[2], false)
+	require.False(t, ok)
+
+	queries := [][]system.Step{reviewed, slices.Repeat(stepList(2), 36), slices.Repeat(stepList(1), 36)}
+	for _, o := range oracles {
+		for _, c := range candidates {
+			for _, named := range []bool{false, true} {
+				if q, ok := numbersOf(o, c, named); ok {
+					queries = append(queries, q)
+				}
+			}
+		}
+	}
+	expected := func(o numbersOracle, query []system.Step, named bool) []string {
+		result := []string{}
+		for _, c := range candidates {
+			if len(c.adjacent) != len(query) {
+				continue
+			}
+			if numbers, ok := numbersOf(o, c, named); ok && slices.Equal(numbers, query) {
+				result = append(result, c.code)
+			}
+		}
+		return result
+	}
+	for _, o := range oracles {
+		for qi, query := range queries {
+			context := o.sys.Name() + " query " + strconv.Itoa(qi)
+			if o.regular {
+				got, err := repo.IdentifyNumbers(mode.Closed, o.sys, query)
+				require.NoError(t, err, context)
+				assert.NotNil(t, got, context)
+				assert.Equal(t, expected(o, query, false), codes(got), context)
+			}
+			got, err := repo.IdentifyNumbersFrom(mode.Closed, o.sys, query, spelling.C())
+			require.NoError(t, err, context)
+			assert.NotNil(t, got, context)
+			assert.Equal(t, expected(o, query, true), codes(got), context+" from C")
+		}
+	}
+
+	found, err := repo.IdentifyNumbers(mode.Closed, system.Traditional(), reviewed)
+	require.NoError(t, err)
+	assert.Equal(t, []string{"wide"}, codes(found))
+	found, err = repo.IdentifyNumbersFrom(mode.Closed, system.Traditional(), reviewed, spelling.C())
+	require.NoError(t, err)
+	assert.Empty(t, codes(found))
+	found, err = repo.IdentifyNumbersFrom(mode.Closed, system.Traditional(), slices.Repeat(stepList(2), 36), spelling.C())
+	require.NoError(t, err)
+	assert.Equal(t, []string{"seconds"}, codes(found))
+	halves, _ := numbersOf(oracles[1], candidates[2], false)
+	found, err = repo.IdentifyNumbers(mode.Closed, oracles[1].sys, halves)
+	require.NoError(t, err)
+	assert.Equal(t, []string{"half-wide"}, codes(found))
+	found, err = repo.IdentifyNumbers(mode.Closed, system.Traditional(), halves)
+	require.NoError(t, err)
+	assert.Empty(t, codes(found))
 }
 
 // expectedExpansion returns the names of count notes from start in direction,
