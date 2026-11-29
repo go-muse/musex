@@ -130,7 +130,7 @@ Definitions may differ from conventional ones. Each linked term has a chapter in
 
 **[Scale choice](guide/packages/problemsolving/scalechoice.md)** supports a composer's choice of pitch collection: compatible modal readings, common and missing notes, possible continuations, and the consequences of one trial replacement. The caller chooses the scope, comparison, condition, and optional center.
 
-**[Tendency and resolution](problemsolving/tendency/README.md)** answers questions of support, degree role, direction, target, consonance, and two-voice resolution under explicit built-in or finite user rules. Explanations preserve missing context and uncertainty.
+**[Tendency and resolution](guide/packages/problemsolving/tendency.md)** answers questions of support, degree role, direction, target, consonance, and two-voice resolution under explicit built-in or finite user rules. Explanations preserve missing context and uncertainty.
 
 **[Hindemith analysis](guide/packages/problemsolving/hindemith.md)** reads dyads, voiced chords, and progressions through Hindemith's harmonic theory: Series II, interval roots, the chord groups I–VI, and harmonic fluctuation. It assumes twelve-tone equal temperament; the result is an analysis under stated rules, not a heard center.
 

@@ -1,4 +1,3 @@
-// Package tendency answers finite musical questions under explicitly selected rules.
 package tendency
 
 import (
