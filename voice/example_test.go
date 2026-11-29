@@ -112,6 +112,40 @@ func ExampleLine_ImitateAfter() {
 	// 3 1/1 5/4
 }
 
+// A subject for the soprano answered at the fifth after a half rest, and the
+// tessitura of the subject against the reference range of the soprano role
+// (КП-5, КП-11, КП-16, ОП-26).
+func ExampleLine_subjectAndAnswer() {
+	q, h := exampleDuration(duration.Quarter), exampleDuration(duration.Half)
+	subject := voice.MustNew(
+		voice.MustNewSound(exampleNote(spelling.C(), 4), q),
+		voice.MustNewSound(exampleNote(spelling.D(), 4), q),
+		voice.MustNewSound(exampleNote(spelling.E(), 4), h),
+	).MustWithName("Subject").MustWithPlacement(voice.Soprano)
+	for _, m := range subject.MustIntervals() {
+		fmt.Println(m.Interval)
+	}
+
+	answer := subject.MustImitateAfter(interval.PerfectFifth(), h)
+	fmt.Println(answer.MustThematic(), answer.MustLength())
+	fmt.Printf("%q %v\n", answer.MustName(), answer.MustPlacement())
+	k, ok := answer.MustAt(duration.MustNewPosition(3, 4))
+	fmt.Println(k, ok)
+	a4, ok := answer.MustSoundAt(duration.MustNewPosition(3, 4))
+	fmt.Println(ok, a4.Equal(exampleNote(spelling.A(), 4)))
+
+	t := subject.MustTessitura(voice.PlacementReference(voice.Soprano))
+	fmt.Println(t.Number, t.Kind)
+	// Output:
+	// M2
+	// M2
+	// imitating 3/2
+	// "" Placement(unset)
+	// 2 true
+	// true true
+	// 5/38 low
+}
+
 // An exact inversion around C4 (КП-13): C4, B flat 3, A flat 3.
 func ExampleLine_Invert() {
 	q := exampleDuration(duration.Quarter)
