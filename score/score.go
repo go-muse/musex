@@ -1,4 +1,3 @@
-// Package score composes immutable tracks on one musical timeline and tempo map.
 package score
 
 import (
