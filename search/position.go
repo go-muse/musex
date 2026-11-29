@@ -114,7 +114,8 @@ func (f TonicFamily) Spellings(limit alteration.Alteration) (iter.Seq[spelling.S
 	}
 
 	solver := f.solver(nil)
-	return solver.spellings(ratOfAlteration(limit)), nil
+	bound := ratOfAlteration(limit)
+	return solver.spellings(&bound), nil
 }
 
 // MustSpellings is like Spellings but panics with its error.

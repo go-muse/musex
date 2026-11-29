@@ -1,25 +1,31 @@
 package search
 
 import (
-	"math/big"
 	"slices"
 
 	"github.com/go-muse/musex/alteration"
+	"github.com/go-muse/musex/common/fraction"
 	"github.com/go-muse/musex/interval"
 	"github.com/go-muse/musex/letter"
 	"github.com/go-muse/musex/spelling"
 	"github.com/go-muse/musex/system"
 )
 
+// The solver works on exact fractions without a fallback to math/big: the
+// alterations, progression parameters and stream indices it combines are
+// bounded by the system and alteration limits, and every intermediate
+// numerator and denominator stays far below fraction.MaxComponentBits (at most
+// about 2^209). The Must variants of fraction operations therefore cannot
+// fail; a panic from them means that this bound is broken.
+
 // degreeData contains exact interval alterations and their positional offsets
 // from one possible letter of the first degree.
 type degreeData struct {
-	deltas  []big.Rat
+	deltas  []fraction.Fraction
 	offsets []int
 }
 
 // familySolver solves the finite alteration constraints of one tonic family.
-// All big.Rat values reached through it are treated as immutable.
 type familySolver struct {
 	sys        *system.System
 	class      int
@@ -30,17 +36,17 @@ type familySolver struct {
 
 func makeDegreeData(sys *system.System, intervals []interval.Interval, first letter.Letter) (degreeData, bool) {
 	data := degreeData{
-		deltas:  make([]big.Rat, len(intervals)),
+		deltas:  make([]fraction.Fraction, len(intervals)),
 		offsets: make([]int, len(intervals)),
 	}
-	chromatic := int64(sys.Chromatic())
+	chromatic := sys.Chromatic()
 	modulus := sys.Classes()
 
 	for i, current := range intervals {
 		r := (current.Size() - 1) % letter.Count
-		delta := new(big.Rat).Sub(ratOfAlteration(current.Deviation()), big.NewRat(naturalDeviation(first, r), 1))
-		scaled := new(big.Rat).Mul(delta, big.NewRat(chromatic, 1))
-		if !scaled.IsInt() {
+		delta := ratOfAlteration(current.Deviation()).MustSubInt(int(naturalDeviation(first, r)))
+		scaled := delta.MustMulInt(chromatic)
+		if !scaled.IsInteger() {
 			return degreeData{}, false
 		}
 
@@ -53,8 +59,8 @@ func makeDegreeData(sys *system.System, intervals []interval.Interval, first let
 			steps += int64(step)
 		}
 
-		data.deltas[i] = *delta
-		data.offsets[i] = int(floorMod(steps+scaled.Num().Int64(), int64(modulus)))
+		data.deltas[i] = delta
+		data.offsets[i] = int(floorMod(steps+int64(exactInt(scaled)), int64(modulus)))
 	}
 
 	return data, true
@@ -70,35 +76,39 @@ func naturalDeviation(first letter.Letter, r int) int64 {
 	return steps - basicSemitones[r]
 }
 
-func ratOfAlteration(value alteration.Alteration) *big.Rat {
-	num, den := value.Fraction()
-	return new(big.Rat).SetFrac(big.NewInt(int64(num)), big.NewInt(int64(den)))
+func ratOfAlteration(value alteration.Alteration) fraction.Fraction {
+	return fraction.MustNew(value.Fraction())
 }
 
-func alterationOfRat(value *big.Rat) (alteration.Alteration, bool) {
-	num, den := value.Num(), value.Denom()
-	if !num.IsInt64() || !den.IsInt64() {
+func alterationOfRat(value fraction.Fraction) (alteration.Alteration, bool) {
+	num, den, ok := value.ReducedPair()
+	if !ok {
 		return alteration.Alteration{}, false
 	}
 
-	n, d := num.Int64(), den.Int64()
-	if int64(int(n)) != n || int64(int(d)) != d {
-		return alteration.Alteration{}, false
-	}
-
-	result, err := alteration.FromFraction(int(n), int(d))
+	result, err := alteration.FromFraction(num, den)
 	return result, err == nil
 }
 
-func streamValue(base, step *big.Rat, t int64) *big.Rat {
-	return new(big.Rat).Add(base, new(big.Rat).Mul(step, big.NewRat(t, 1)))
+// exactInt returns the value of an integer fraction that is known to fit in
+// int.
+func exactInt(value fraction.Fraction) int {
+	result, ok := value.Int()
+	if !ok {
+		panic("search: internal invariant violated: exact value is not an int")
+	}
+	return result
+}
+
+func streamValue(base, step fraction.Fraction, t int64) fraction.Fraction {
+	return base.MustAdd(step.MustMulInt(int(t)))
 }
 
 // solutionStream is an ordered arithmetic stream of compatible alterations.
 // Its values are base + step*(first + stride*n), within first..last.
 type solutionStream struct {
 	letter      letter.Letter
-	base, step  *big.Rat
+	base, step  fraction.Fraction
 	first, last int64
 	stride      int64
 	single      bool
@@ -109,8 +119,29 @@ type valueConstraint struct {
 	progression system.Progression
 }
 
-func (s familySolver) streams(limit *big.Rat) []solutionStream {
-	progressions := s.sys.Alterations().Progressions()
+// exactProgression keeps the exact bounds of a progression so that they are
+// converted from alterations once per solver run.
+type exactProgression struct {
+	progression system.Progression
+	first, last fraction.Fraction
+}
+
+func exactProgressions(progressions []system.Progression) []exactProgression {
+	result := make([]exactProgression, len(progressions))
+	for i, progression := range progressions {
+		result[i] = exactProgression{
+			progression: progression,
+			first:       ratOfAlteration(progression.First()),
+			last:        ratOfAlteration(progression.Last()),
+		}
+	}
+	return result
+}
+
+// streams returns the solution streams of every letter; a nil limit means no
+// limit on the absolute alteration.
+func (s familySolver) streams(limit *fraction.Fraction) []solutionStream {
+	progressions := exactProgressions(s.sys.Alterations().Progressions())
 	result := make([]solutionStream, 0)
 
 	for _, currentLetter := range s.letters {
@@ -120,7 +151,7 @@ func (s familySolver) streams(limit *big.Rat) []solutionStream {
 		}
 
 		for _, progression := range progressions {
-			result = append(result, s.streamsForProgression(currentLetter, data, progression, limit)...)
+			result = append(result, s.streamsForProgression(currentLetter, data, progression, progressions, limit)...)
 		}
 	}
 
@@ -128,10 +159,11 @@ func (s familySolver) streams(limit *big.Rat) []solutionStream {
 }
 
 func (s familySolver) streamsForProgression(currentLetter letter.Letter, data degreeData,
-	progression system.Progression, limit *big.Rat,
+	exact exactProgression, progressions []exactProgression, limit *fraction.Fraction,
 ) []solutionStream {
+	progression := exact.progression
 	if progression.Den() == 0 {
-		value := ratOfAlteration(progression.First())
+		value := exact.first
 		if !s.singleMatches(currentLetter, value) || !withinLimit(value, limit) || !s.compatible(value, data) {
 			return nil
 		}
@@ -139,19 +171,18 @@ func (s familySolver) streamsForProgression(currentLetter letter.Letter, data de
 		return []solutionStream{{
 			letter: currentLetter,
 			base:   value,
-			step:   new(big.Rat),
+			step:   fraction.Zero(),
 			stride: 1,
 			single: true,
 		}}
 	}
 
 	d := int64(progression.Den())
-	first := ratOfAlteration(progression.First())
-	last := ratOfAlteration(progression.Last())
+	first, last := exact.first, exact.last
 	chromatic := int64(s.sys.Chromatic())
 	stepShift := chromatic / d
-	firstShift := new(big.Rat).Mul(first, big.NewRat(chromatic, 1))
-	if !firstShift.IsInt() {
+	firstShift := first.MustMulInt(int(chromatic))
+	if !firstShift.IsInteger() {
 		return nil
 	}
 
@@ -160,26 +191,24 @@ func (s familySolver) streamsForProgression(currentLetter letter.Letter, data de
 		return nil
 	}
 
-	right := int64(s.class-offset) - firstShift.Num().Int64()
+	right := int64(s.class-offset) - int64(exactInt(firstShift))
 	n0, period, ok := solveCongruence(stepShift, right, int64(s.sys.Classes()))
 	if !ok {
 		return nil
 	}
 
-	base := new(big.Rat).Add(first, big.NewRat(n0, d))
-	step := big.NewRat(period, d)
-	nMax := new(big.Rat).Mul(new(big.Rat).Sub(last, first), big.NewRat(d, 1))
-	if !nMax.IsInt() {
+	base := first.MustAdd(fraction.MustNew(int(n0), int(d)))
+	step := fraction.MustNew(int(period), int(d))
+	nMax := last.MustSub(first).MustMulInt(int(d))
+	if !nMax.IsInteger() {
 		return nil
 	}
 
 	lo := ceilDiv(-n0, period)
-	hi := floorDiv(nMax.Num().Int64()-n0, period)
+	hi := floorDiv(int64(exactInt(nMax))-n0, period)
 	if limit != nil {
-		lower := new(big.Rat).Sub(new(big.Rat).Neg(limit), base)
-		lower.Quo(lower, step)
-		upper := new(big.Rat).Sub(limit, base)
-		upper.Quo(upper, step)
+		lower := limit.MustNeg().MustSub(base).MustDiv(step)
+		upper := limit.MustSub(base).MustDiv(step)
 		lo = max(lo, ceilRat(lower))
 		hi = min(hi, floorRat(upper))
 	}
@@ -201,31 +230,31 @@ func (s familySolver) streamsForProgression(currentLetter letter.Letter, data de
 		}}
 	}
 
-	return s.compatibleStreams(currentLetter, data, base, step, d, lo, hi)
+	return s.compatibleStreams(currentLetter, data, progressions, base, step, d, period, lo, hi)
 }
 
-func (s familySolver) singleMatches(currentLetter letter.Letter, value *big.Rat) bool {
+func (s familySolver) singleMatches(currentLetter letter.Letter, value fraction.Fraction) bool {
 	offset, err := s.sys.Offset(currentLetter)
 	if err != nil {
 		return false
 	}
 
-	shift := new(big.Rat).Mul(value, big.NewRat(int64(s.sys.Chromatic()), 1))
-	if !shift.IsInt() {
+	shift := value.MustMulInt(s.sys.Chromatic())
+	if !shift.IsInteger() {
 		return false
 	}
 
-	return floorMod(int64(offset)+shift.Num().Int64(), int64(s.sys.Classes())) == int64(s.class)
+	return floorMod(int64(offset)+int64(exactInt(shift)), int64(s.sys.Classes())) == int64(s.class)
 }
 
-func withinLimit(value, limit *big.Rat) bool {
-	return limit == nil || new(big.Rat).Abs(value).Cmp(limit) <= 0
+func withinLimit(value fraction.Fraction, limit *fraction.Fraction) bool {
+	return limit == nil || value.MustAbs().Compare(*limit) <= 0
 }
 
-func (s familySolver) compatible(value *big.Rat, data degreeData) bool {
+func (s familySolver) compatible(value fraction.Fraction, data degreeData) bool {
 	rule := s.sys.Alterations()
 	for _, delta := range data.deltas {
-		altered, ok := alterationOfRat(new(big.Rat).Add(value, &delta))
+		altered, ok := alterationOfRat(value.MustAdd(delta))
 		if !ok {
 			return false
 		}
@@ -240,22 +269,32 @@ func (s familySolver) compatible(value *big.Rat, data degreeData) bool {
 }
 
 func (s familySolver) compatibleStreams(currentLetter letter.Letter, data degreeData,
-	base, step *big.Rat, d, lo, hi int64,
+	progressions []exactProgression, base, step fraction.Fraction, d, period, lo, hi int64,
 ) []solutionStream {
 	constraints := make([][]valueConstraint, len(data.deltas))
-	events := []int64{lo, hi + 1}
-	progressions := s.sys.Alterations().Progressions()
+	for j := range constraints {
+		constraints[j] = make([]valueConstraint, len(progressions))
+	}
+	events := make([]int64, 0, 2+2*len(data.deltas)*len(progressions))
+	events = append(events, lo, hi+1)
 
+	// The stream index of a value v is (v - base)/step = (v - base)*d/period;
+	// scaling the bounds and deltas once leaves one subtraction per pair.
+	scaledDeltas := make([]fraction.Fraction, len(data.deltas))
 	for j, delta := range data.deltas {
-		for _, progression := range progressions {
-			lower := shiftedBound(progression.First(), base, &delta, step)
-			upper := shiftedBound(progression.Last(), base, &delta, step)
+		scaledDeltas[j] = toStreamIndex(delta, d, period)
+	}
+
+	for k, exact := range progressions {
+		lower := toStreamIndex(exact.first.MustSub(base), d, period)
+		upper := toStreamIndex(exact.last.MustSub(base), d, period)
+		for j, delta := range scaledDeltas {
 			constraint := valueConstraint{
-				lo:          ceilRat(lower),
-				hi:          floorRat(upper),
-				progression: progression,
+				lo:          ceilRat(lower.MustSub(delta)),
+				hi:          floorRat(upper.MustSub(delta)),
+				progression: exact.progression,
 			}
-			constraints[j] = append(constraints[j], constraint)
+			constraints[j][k] = constraint
 			events = append(events, constraint.lo, constraint.hi+1)
 		}
 	}
@@ -305,16 +344,14 @@ func (s familySolver) compatibleStreams(currentLetter letter.Letter, data degree
 	return result
 }
 
-func shiftedBound(bound alteration.Alteration, base, delta, step *big.Rat) *big.Rat {
-	value := new(big.Rat).Sub(ratOfAlteration(bound), base)
-	value.Sub(value, delta)
-	return value.Quo(value, step)
+func toStreamIndex(value fraction.Fraction, d, period int64) fraction.Fraction {
+	return value.MustMulInt(int(d)).MustDivInt(int(period))
 }
 
-func compatibleResidue(base, step *big.Rat, deltas []big.Rat, active [][]system.Progression, t int64) bool {
+func compatibleResidue(base, step fraction.Fraction, deltas []fraction.Fraction, active [][]system.Progression, t int64) bool {
 	value := streamValue(base, step, t)
 	for j, delta := range deltas {
-		altered, ok := alterationOfRat(new(big.Rat).Add(value, &delta))
+		altered, ok := alterationOfRat(value.MustAdd(delta))
 		if !ok {
 			return false
 		}
@@ -345,24 +382,27 @@ func (s familySolver) representative() (spelling.Spelling, bool) {
 	)
 
 	for {
-		var best *big.Rat
+		var (
+			best     fraction.Fraction
+			haveBest bool
+		)
 		for i := range cursors {
 			if cursors[i].done {
 				continue
 			}
 
-			magnitude := new(big.Rat).Abs(cursors[i].value())
-			if best == nil || magnitude.Cmp(best) < 0 {
-				best = magnitude
+			magnitude := cursors[i].value().MustAbs()
+			if !haveBest || magnitude.Compare(best) < 0 {
+				best, haveBest = magnitude, true
 			}
 		}
-		if best == nil {
+		if !haveBest {
 			return spelling.Spelling{}, false
 		}
 
 		for i := range cursors {
 			cursor := &cursors[i]
-			if cursor.done || new(big.Rat).Abs(cursor.value()).Cmp(best) != 0 {
+			if cursor.done || cursor.value().MustAbs().Compare(best) != 0 {
 				continue
 			}
 
@@ -402,7 +442,7 @@ func newSolutionCursors(streams []solutionStream) []solutionCursor {
 			continue
 		}
 
-		zero := new(big.Rat).Quo(new(big.Rat).Neg(stream.base), stream.step)
+		zero := stream.base.MustNeg().MustDiv(stream.step)
 		up := alignUp(ceilRat(zero), stream.first, stream.stride)
 		if up <= stream.last {
 			result = append(result, solutionCursor{stream: stream, t: up, up: true})
@@ -417,7 +457,7 @@ func newSolutionCursors(streams []solutionStream) []solutionCursor {
 	return result
 }
 
-func (c solutionCursor) value() *big.Rat {
+func (c solutionCursor) value() fraction.Fraction {
 	return streamValue(c.stream.base, c.stream.step, c.t)
 }
 
@@ -453,7 +493,9 @@ func (c *solutionCursor) advance() {
 	}
 }
 
-func (s familySolver) spellings(limit *big.Rat) func(func(spelling.Spelling) bool) {
+// spellings enumerates the names of the family; a nil limit means no limit on
+// the absolute alteration.
+func (s familySolver) spellings(limit *fraction.Fraction) func(func(spelling.Spelling) bool) {
 	streams := s.streams(limit)
 	return func(yield func(spelling.Spelling) bool) {
 		for _, currentLetter := range s.letters {
@@ -470,13 +512,13 @@ func (s familySolver) spellings(limit *big.Rat) func(func(spelling.Spelling) boo
 			)
 			for {
 				best := -1
-				var value *big.Rat
+				var value fraction.Fraction
 				for i := range cursors {
 					if cursors[i].done {
 						continue
 					}
 					current := cursors[i].value()
-					if best < 0 || current.Cmp(value) < 0 {
+					if best < 0 || current.Compare(value) < 0 {
 						best, value = i, current
 					}
 				}
@@ -522,22 +564,12 @@ func ceilDiv(a, b int64) int64 {
 	return q
 }
 
-func floorRat(value *big.Rat) int64 {
-	var quotient, remainder big.Int
-	quotient.QuoRem(value.Num(), value.Denom(), &remainder)
-	if value.Sign() < 0 && remainder.Sign() != 0 {
-		quotient.Sub(&quotient, big.NewInt(1))
-	}
-	return quotient.Int64()
+func floorRat(value fraction.Fraction) int64 {
+	return int64(value.MustRoundToInt(fraction.RoundFloor))
 }
 
-func ceilRat(value *big.Rat) int64 {
-	var quotient, remainder big.Int
-	quotient.QuoRem(value.Num(), value.Denom(), &remainder)
-	if value.Sign() > 0 && remainder.Sign() != 0 {
-		quotient.Add(&quotient, big.NewInt(1))
-	}
-	return quotient.Int64()
+func ceilRat(value fraction.Fraction) int64 {
+	return int64(value.MustRoundToInt(fraction.RoundCeil))
 }
 
 func floorMod(a, b int64) int64 {
