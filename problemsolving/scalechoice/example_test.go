@@ -3,6 +3,8 @@ package scalechoice_test
 import (
 	"fmt"
 
+	"github.com/go-muse/musex/cents"
+	"github.com/go-muse/musex/note"
 	"github.com/go-muse/musex/problemsolving/scalechoice"
 	"github.com/go-muse/musex/spelling"
 	"github.com/go-muse/musex/system"
@@ -45,4 +47,25 @@ func ExampleAnalysis_ReplaceAll() {
 	// ionian lydian
 	// 1 2
 	// 2 1
+}
+
+// Replacing only the first of two Fs keeps the second one: the phrase now
+// has eight names, so no classical collection fits and the C Ionian reading
+// is removed. The trial itself and its changed motions remain available.
+func ExampleAnalysis_ReplaceAt() {
+	o := full()
+	o.Center = spelling.C()
+	o.System = system.Traditional()
+	line := scalechoice.MustAnalyzePhrase(pitched("C D E F G A B F", 4, nil), scalechoice.Classical(), o)
+	trial := line.MustReplaceAt(3, note.MustFromASPN(spelling.FSharp(), 4, cents.Zero(), nil))
+	fmt.Println(trial.Matched, trial.Changed, len(trial.After.Groups()))
+	fmt.Println(trial.Readings.Removed[0].Entry().Code(), len(trial.Readings.Added))
+	for _, edge := range trial.Neighbors {
+		fmt.Println(edge.From, edge.To, edge.Before.Chromatic.Steps(), edge.After.Chromatic.Steps())
+	}
+	// Output:
+	// [3] [3] 0
+	// ionian 0
+	// 2 3 1 2
+	// 3 4 2 1
 }

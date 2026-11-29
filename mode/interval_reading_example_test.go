@@ -31,3 +31,40 @@ func ExampleMode_ResolveRole_needContext() {
 	// Output:
 	// true false
 }
+
+// The ascending augmented fifth needs four whole tones in a row. Rotation 0 of
+// family II is the melodic minor, C D E♭ F G A B, where it lies only between
+// III and VII; each further rotation starts one degree later and moves the
+// same span. Rotation 0 of family III is the Neapolitan major,
+// C D♭ E♭ F G A B, with two spans: II to VI and III to VII.
+func ExampleFindInterval() {
+	witnesses := mode.MustFindInterval(interval.AugmentedFifth(), mode.IntervalScope{
+		Families: []mode.IntervalFamily{mode.FamilyII, mode.FamilyIII},
+	})
+	for _, w := range witnesses {
+		fmt.Printf("family %d rotation %d: %d -> %d (cycle %d) %s\n",
+			w.Family, w.Rotation, w.From.Number, w.To.Number, w.To.Cycle, w.Interval)
+	}
+	// Output:
+	// family 2 rotation 0: 3 -> 7 (cycle 0) A5
+	// family 2 rotation 1: 2 -> 6 (cycle 0) A5
+	// family 2 rotation 2: 1 -> 5 (cycle 0) A5
+	// family 2 rotation 3: 7 -> 4 (cycle 1) A5
+	// family 2 rotation 4: 6 -> 3 (cycle 1) A5
+	// family 2 rotation 5: 5 -> 2 (cycle 1) A5
+	// family 2 rotation 6: 4 -> 1 (cycle 1) A5
+	// family 3 rotation 0: 2 -> 6 (cycle 0) A5
+	// family 3 rotation 0: 3 -> 7 (cycle 0) A5
+	// family 3 rotation 1: 1 -> 5 (cycle 0) A5
+	// family 3 rotation 1: 2 -> 6 (cycle 0) A5
+	// family 3 rotation 2: 1 -> 5 (cycle 0) A5
+	// family 3 rotation 2: 7 -> 4 (cycle 1) A5
+	// family 3 rotation 3: 6 -> 3 (cycle 1) A5
+	// family 3 rotation 3: 7 -> 4 (cycle 1) A5
+	// family 3 rotation 4: 5 -> 2 (cycle 1) A5
+	// family 3 rotation 4: 6 -> 3 (cycle 1) A5
+	// family 3 rotation 5: 4 -> 1 (cycle 1) A5
+	// family 3 rotation 5: 5 -> 2 (cycle 1) A5
+	// family 3 rotation 6: 3 -> 7 (cycle 0) A5
+	// family 3 rotation 6: 4 -> 1 (cycle 1) A5
+}

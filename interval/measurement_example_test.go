@@ -70,6 +70,20 @@ func ExampleGeneric_Resolve() {
 	// m3
 }
 
+// The default palette admits single alterations in the major-minor group, so
+// an ascending third has four qualities, listed from the narrowest.
+func ExampleGeneric_Variants() {
+	third := interval.MustNewGeneric(3)
+	for candidate := range third.MustVariants(interval.Up, interval.DefaultPalette()) {
+		fmt.Println(candidate)
+	}
+	// Output:
+	// d3
+	// m3
+	// M3
+	// A3
+}
+
 func TestMeasurementIteratorsConcurrent(t *testing.T) {
 	t.Parallel()
 	sys := trad()
