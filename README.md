@@ -8,6 +8,7 @@
 [![Go version](https://img.shields.io/github/go-mod/go-version/go-muse/musex?style=flat&logo=go)](https://github.com/go-muse/musex/blob/main/go.mod)
 [![Go Reference](https://pkg.go.dev/badge/github.com/go-muse/musex.svg)](https://pkg.go.dev/github.com/go-muse/musex)
 [![Roadmap](https://go-muse.github.io/musex/roadmap.svg)](ROADMAP.md)
+[![Package map](https://custom-icon-badges.demolab.com/badge/package%20map-all%20packages-4f46e5?style=flat&logo=workflow&logoColor=white)](https://raw.githubusercontent.com/go-muse/musex/main/guide/package-map.excalidraw.svg)
 <br>
 [![CI](https://img.shields.io/github/actions/workflow/status/go-muse/musex/ci.yml?branch=main&style=flat&logo=github&label=CI)](https://github.com/go-muse/musex/actions/workflows/ci.yml?query=branch%3Amain)
 [![coverage](https://go-muse.github.io/musex/coverage.svg)](https://go-muse.github.io/musex/)
@@ -25,20 +26,11 @@ The [Roadmap and package guide](ROADMAP.md) lists the planned packages and links
 
 `musex` keeps what is written apart from how it sounds. A note is a written record: a spelling such as C♯, usually placed in an octave, with a correction in cents that is zero unless given. It holds no musical system and no tuning. It reads them from a set of settings, for example the one an instrument owns, so retuning the instrument changes the sound of the notes bound to it without rewriting them. Time is kept apart in the same way: a note and a chord have no duration, and an event of a voice gives them one.
 
-The packages build on each other in areas. Each area answers one kind of question:
+Notes sound together as chords and are measured by intervals. Intervals describe a mode, and a mode built from a tonic gives a scale. An event gives a note, a chord, or a rest a duration; events form voices, voices are written in measures as tracks, and tracks play together as a score with one tempo map. Problem-solving packages analyze and choose on top of all this.
 
-- **Note names and octaves**: what is written. Letters, accidentals, spellings, octaves and their labels, and written pitches.
-- **Pitch-class theory**: positions within an octave regardless of spelling. Pitch classes, their sets, set classes, and rows.
-- **Musical system, tuning, and settings**: how a spelling becomes a position, a position becomes a frequency, and a record becomes text. An instrument owns one set of settings.
-- **Notes and chords**: notes that read their settings, chords of notes that sound together, and MIDI note numbers.
-- **Intervals, scales, and modes**: written intervals, mode templates, degrees, modes, scales, mode search, and modal positions.
-- **Musical time**: durations and positions in whole notes, tuplets, time signatures, measure grids, tempo, and tempo maps.
-- **Voices, parts, and scores**: events, melodic lines, parts written in measures, and ensembles on one timeline.
-- **Problem solving**: analyses and choices built on the other areas. Scale choice, tendency and resolution, Hindemith analysis, sonance, and voice leading.
+![musex concepts: pitch, harmony and melody, voices and scores, musical time, and problem solving, with an arrow from each concept to the concepts built on it](guide/concept.excalidraw.svg)
 
-In the diagram an arrow leads from a package to a package that imports it directly. Every package may also use exact fractions and explicit rounding from `common/fraction` and `common/rounding`, and `format/ticks` translates musical time into the units of exchange formats. The diagram leaves these helpers out.
-
-![musex packages grouped by area, with an arrow from each package to the packages that import it directly](guide/concept.excalidraw.svg)
+The diagram shows only the main ideas. The [package map](guide/package-map.excalidraw.svg) shows every package and its direct imports.
 
 ## Definitions
 

@@ -1,0 +1,278 @@
+<?xml version="1.0" encoding="utf-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" version="1.1" viewBox="10 -6 2233 1376.5" width="2233" height="1376.5" role="img" aria-labelledby="title desc">
+  <title id="title">musex packages by area</title>
+  <desc id="desc">An arrow leads from a package to a package that imports it directly; indirect imports are not drawn. The helper packages common/* and format/* are omitted.</desc>
+  <metadata>{&quot;source&quot;: &quot;package-map.excalidraw&quot;, &quot;sha256&quot;: &quot;a4e5f80d4b72b74d37a69dfc1271468e44189633b5fd977a0d059aac279467c9&quot;}</metadata>
+  <rect x="10" y="-6" width="2233" height="1376.5" fill="#ffffff"/>
+  <rect x="512" y="70" width="1156" height="304" rx="24" fill="#f7f8ff" stroke="#4338ca" stroke-width="1" stroke-dasharray="8 6"/>
+  <text x="528" y="95" font-family="-apple-system, BlinkMacSystemFont, &#x27;Segoe UI&#x27;, Helvetica, Arial, sans-serif" font-size="15" fill="#4338ca" text-anchor="start" font-weight="600">Note names and octaves</text>
+  <rect x="42" y="410" width="451" height="304" rx="24" fill="#faf8ff" stroke="#6d28d9" stroke-width="1" stroke-dasharray="8 6"/>
+  <text x="58" y="435" font-family="-apple-system, BlinkMacSystemFont, &#x27;Segoe UI&#x27;, Helvetica, Arial, sans-serif" font-size="15" fill="#6d28d9" text-anchor="start" font-weight="600">Pitch-class theory</text>
+  <rect x="512" y="410" width="1156" height="304" rx="24" fill="#f5fbfa" stroke="#0f766e" stroke-width="1" stroke-dasharray="8 6"/>
+  <text x="528" y="435" font-family="-apple-system, BlinkMacSystemFont, &#x27;Segoe UI&#x27;, Helvetica, Arial, sans-serif" font-size="15" fill="#0f766e" text-anchor="start" font-weight="600">Musical system, tuning, and settings</text>
+  <rect x="982" y="750" width="451" height="399" rx="24" fill="#f6f9ff" stroke="#1d4ed8" stroke-width="1" stroke-dasharray="8 6"/>
+  <text x="1417" y="775" font-family="-apple-system, BlinkMacSystemFont, &#x27;Segoe UI&#x27;, Helvetica, Arial, sans-serif" font-size="15" fill="#1d4ed8" text-anchor="end" font-weight="600">Notes and chords</text>
+  <rect x="277" y="750" width="686" height="399" rx="24" fill="#fffaf2" stroke="#b45309" stroke-width="1" stroke-dasharray="8 6"/>
+  <text x="947" y="775" font-family="-apple-system, BlinkMacSystemFont, &#x27;Segoe UI&#x27;, Helvetica, Arial, sans-serif" font-size="15" fill="#b45309" text-anchor="end" font-weight="600">Intervals, scales, and modes</text>
+  <rect x="1772" y="70" width="451" height="399" rx="24" fill="#fff7f8" stroke="#be123c" stroke-width="1" stroke-dasharray="8 6"/>
+  <text x="1788" y="95" font-family="-apple-system, BlinkMacSystemFont, &#x27;Segoe UI&#x27;, Helvetica, Arial, sans-serif" font-size="15" fill="#be123c" text-anchor="start" font-weight="600">Musical time</text>
+  <rect x="1772" y="750" width="451" height="399" rx="24" fill="#f6fcf8" stroke="#15803d" stroke-width="1" stroke-dasharray="8 6"/>
+  <text x="1788" y="775" font-family="-apple-system, BlinkMacSystemFont, &#x27;Segoe UI&#x27;, Helvetica, Arial, sans-serif" font-size="15" fill="#15803d" text-anchor="start" font-weight="600">Voices, parts, and scores</text>
+  <rect x="42" y="1185" width="2181" height="114" rx="24" fill="#f8fafc" stroke="#475569" stroke-width="1" stroke-dasharray="8 6"/>
+  <text x="2207" y="1210" font-family="-apple-system, BlinkMacSystemFont, &#x27;Segoe UI&#x27;, Helvetica, Arial, sans-serif" font-size="15" fill="#475569" text-anchor="end" font-weight="600">Problem solving · problemsolving/*</text>
+  <polyline points="654.63,166 695.48,199.03" fill="none" stroke="#64748b" stroke-width="1.5" stroke-linejoin="round"/>
+  <path d="M702.87 205 L697.92 195.21 L692.26 202.21 Z" fill="#64748b"/>
+  <polyline points="820.37,166 779.52,199.03" fill="none" stroke="#64748b" stroke-width="1.5" stroke-linejoin="round"/>
+  <path d="M772.13 205 L782.74 202.21 L777.08 195.21 Z" fill="#64748b"/>
+  <polyline points="1124.63,166 1165.48,199.03" fill="none" stroke="#64748b" stroke-width="1.5" stroke-linejoin="round"/>
+  <path d="M1172.87 205 L1167.92 195.21 L1162.26 202.21 Z" fill="#64748b"/>
+  <polyline points="1290.37,166 1249.52,199.03" fill="none" stroke="#64748b" stroke-width="1.5" stroke-linejoin="round"/>
+  <path d="M1242.13 205 L1252.74 202.21 L1247.08 195.21 Z" fill="#64748b"/>
+  <polyline points="806.76,261 894.42,296.44" fill="none" stroke="#64748b" stroke-width="1.5" stroke-linejoin="round"/>
+  <path d="M903.23 300 L895.65 292.08 L892.27 300.42 Z" fill="#64748b"/>
+  <polyline points="1138.24,261 1050.58,296.44" fill="none" stroke="#64748b" stroke-width="1.5" stroke-linejoin="round"/>
+  <path d="M1041.77 300 L1052.73 300.42 L1049.35 292.08 Z" fill="#64748b"/>
+  <polyline points="385,506 385,535.5" fill="none" stroke="#64748b" stroke-width="1.5" stroke-linejoin="round"/>
+  <path d="M385 545 L389.5 535 L380.5 535 Z" fill="#64748b"/>
+  <polyline points="295,573 249.5,573" fill="none" stroke="#64748b" stroke-width="1.5" stroke-linejoin="round"/>
+  <path d="M240 573 L250 577.5 L250 568.5 Z" fill="#64748b"/>
+  <polyline points="150,506 150,535.5" fill="none" stroke="#64748b" stroke-width="1.5" stroke-linejoin="round"/>
+  <path d="M150 545 L154.5 535 L145.5 535 Z" fill="#64748b"/>
+  <polyline points="150,601 150,630.5" fill="none" stroke="#64748b" stroke-width="1.5" stroke-linejoin="round"/>
+  <path d="M150 640 L154.5 630 L145.5 630 Z" fill="#64748b"/>
+  <polyline points="950.57,356 882.8,442.52" fill="none" stroke="#64748b" stroke-width="1.5" stroke-linejoin="round"/>
+  <path d="M876.94 450 L886.65 444.9 L879.56 439.35 Z" fill="#64748b"/>
+  <polyline points="475,478 755.5,478" fill="none" stroke="#64748b" stroke-width="1.5" stroke-linejoin="round"/>
+  <path d="M765 478 L755 473.5 L755 482.5 Z" fill="#64748b"/>
+  <polyline points="785.74,506 698.08,541.44" fill="none" stroke="#64748b" stroke-width="1.5" stroke-linejoin="round"/>
+  <path d="M689.27 545 L700.23 545.42 L696.85 537.08 Z" fill="#64748b"/>
+  <polyline points="924.26,506 1011.92,541.44" fill="none" stroke="#64748b" stroke-width="1.5" stroke-linejoin="round"/>
+  <path d="M1020.73 545 L1013.15 537.08 L1009.77 545.42 Z" fill="#64748b"/>
+  <polyline points="1255.74,506 1168.08,541.44" fill="none" stroke="#64748b" stroke-width="1.5" stroke-linejoin="round"/>
+  <path d="M1159.27 545 L1170.23 545.42 L1166.85 537.08 Z" fill="#64748b"/>
+  <polyline points="1470,478 1424.5,478" fill="none" stroke="#64748b" stroke-width="1.5" stroke-linejoin="round"/>
+  <path d="M1415 478 L1425 482.5 L1425 473.5 Z" fill="#64748b"/>
+  <polyline points="1560,506 1560,535.5" fill="none" stroke="#64748b" stroke-width="1.5" stroke-linejoin="round"/>
+  <path d="M1560 545 L1564.5 535 L1555.5 535 Z" fill="#64748b"/>
+  <polyline points="1470,573 1189.5,573" fill="none" stroke="#64748b" stroke-width="1.5" stroke-linejoin="round"/>
+  <path d="M1180 573 L1190 577.5 L1190 568.5 Z" fill="#64748b"/>
+  <polyline points="710,591.19 990.69,647.93" fill="none" stroke="#64748b" stroke-width="1.5" stroke-linejoin="round"/>
+  <path d="M1000 649.81 L991.09 643.42 L989.31 652.24 Z" fill="#64748b"/>
+  <polyline points="1090,601 1090,630.5" fill="none" stroke="#64748b" stroke-width="1.5" stroke-linejoin="round"/>
+  <path d="M1090 640 L1094.5 630 L1085.5 630 Z" fill="#64748b"/>
+  <polyline points="1180,668 1225.5,668" fill="none" stroke="#64748b" stroke-width="1.5" stroke-linejoin="round"/>
+  <path d="M1235 668 L1225 663.5 L1225 672.5 Z" fill="#64748b"/>
+  <polyline points="1090,696 1090,780.5" fill="none" stroke="#64748b" stroke-width="1.5" stroke-linejoin="round"/>
+  <path d="M1090 790 L1094.5 780 L1085.5 780 Z" fill="#64748b"/>
+  <polyline points="1180,818 1225.5,818" fill="none" stroke="#64748b" stroke-width="1.5" stroke-linejoin="round"/>
+  <path d="M1235 818 L1225 813.5 L1225 822.5 Z" fill="#64748b"/>
+  <polyline points="1159.26,846 1246.92,881.44" fill="none" stroke="#64748b" stroke-width="1.5" stroke-linejoin="round"/>
+  <path d="M1255.73 885 L1248.15 877.08 L1244.77 885.42 Z" fill="#64748b"/>
+  <polyline points="1000,818 719.5,818" fill="none" stroke="#64748b" stroke-width="1.5" stroke-linejoin="round"/>
+  <path d="M710 818 L720 822.5 L720 813.5 Z" fill="#64748b"/>
+  <polyline points="1020.74,846 933.08,881.44" fill="none" stroke="#64748b" stroke-width="1.5" stroke-linejoin="round"/>
+  <path d="M924.27 885 L935.23 885.42 L931.85 877.08 Z" fill="#64748b"/>
+  <polyline points="530,818 484.5,818" fill="none" stroke="#64748b" stroke-width="1.5" stroke-linejoin="round"/>
+  <path d="M475 818 L485 822.5 L485 813.5 Z" fill="#64748b"/>
+  <polyline points="620,846 620,875.5" fill="none" stroke="#64748b" stroke-width="1.5" stroke-linejoin="round"/>
+  <path d="M620 885 L624.5 875 L615.5 875 Z" fill="#64748b"/>
+  <polyline points="550.74,846 463.08,881.44" fill="none" stroke="#64748b" stroke-width="1.5" stroke-linejoin="round"/>
+  <path d="M454.27 885 L465.23 885.42 L461.85 877.08 Z" fill="#64748b"/>
+  <polyline points="150,696 150,865 385,865 385,875.5" fill="none" stroke="#64748b" stroke-width="1.5" stroke-linejoin="round"/>
+  <path d="M385 885 L389.5 875 L380.5 875 Z" fill="#64748b"/>
+  <polyline points="785.74,941 698.08,976.44" fill="none" stroke="#64748b" stroke-width="1.5" stroke-linejoin="round"/>
+  <path d="M689.27 980 L700.23 980.42 L696.85 972.08 Z" fill="#64748b"/>
+  <polyline points="620,941 620,970.5" fill="none" stroke="#64748b" stroke-width="1.5" stroke-linejoin="round"/>
+  <path d="M620 980 L624.5 970 L615.5 970 Z" fill="#64748b"/>
+  <polyline points="454.26,941 541.92,976.44" fill="none" stroke="#64748b" stroke-width="1.5" stroke-linejoin="round"/>
+  <path d="M550.73 980 L543.15 972.08 L539.77 980.42 Z" fill="#64748b"/>
+  <polyline points="550.74,1036 463.08,1071.44" fill="none" stroke="#64748b" stroke-width="1.5" stroke-linejoin="round"/>
+  <path d="M454.27 1075 L465.23 1075.42 L461.85 1067.08 Z" fill="#64748b"/>
+  <polyline points="689.26,1036 776.92,1071.44" fill="none" stroke="#64748b" stroke-width="1.5" stroke-linejoin="round"/>
+  <path d="M785.73 1075 L778.15 1067.08 L774.77 1075.42 Z" fill="#64748b"/>
+  <polyline points="1880,166 1880,195.5" fill="none" stroke="#64748b" stroke-width="1.5" stroke-linejoin="round"/>
+  <path d="M1880 205 L1884.5 195 L1875.5 195 Z" fill="#64748b"/>
+  <polyline points="1880,261 1880,290.5" fill="none" stroke="#64748b" stroke-width="1.5" stroke-linejoin="round"/>
+  <path d="M1880 300 L1884.5 290 L1875.5 290 Z" fill="#64748b"/>
+  <polyline points="1880,356 1880,385.5" fill="none" stroke="#64748b" stroke-width="1.5" stroke-linejoin="round"/>
+  <path d="M1880 395 L1884.5 385 L1875.5 385 Z" fill="#64748b"/>
+  <polyline points="1949.26,261 2036.92,296.44" fill="none" stroke="#64748b" stroke-width="1.5" stroke-linejoin="round"/>
+  <path d="M2045.73 300 L2038.15 292.08 L2034.77 300.42 Z" fill="#64748b"/>
+  <polyline points="2115,166 2115,290.5" fill="none" stroke="#64748b" stroke-width="1.5" stroke-linejoin="round"/>
+  <path d="M2115 300 L2119.5 290 L2110.5 290 Z" fill="#64748b"/>
+  <polyline points="1970,423 2015.5,423" fill="none" stroke="#64748b" stroke-width="1.5" stroke-linejoin="round"/>
+  <path d="M2025 423 L2015 418.5 L2015 427.5 Z" fill="#64748b"/>
+  <polyline points="2115,356 2115,385.5" fill="none" stroke="#64748b" stroke-width="1.5" stroke-linejoin="round"/>
+  <path d="M2115 395 L2119.5 385 L2110.5 385 Z" fill="#64748b"/>
+  <polyline points="1415,829.2 1780.5,829.2" fill="none" stroke="#64748b" stroke-width="1.5" stroke-linejoin="round"/>
+  <path d="M1790 829.2 L1780 824.7 L1780 833.7 Z" fill="#64748b"/>
+  <polyline points="1790,233 1750,233 1750,806.8 1780.5,806.8" fill="none" stroke="#64748b" stroke-width="1.5" stroke-linejoin="round"/>
+  <path d="M1790 806.8 L1780 802.3 L1780 811.3 Z" fill="#64748b"/>
+  <polyline points="1880,846 1880,875.5" fill="none" stroke="#64748b" stroke-width="1.5" stroke-linejoin="round"/>
+  <path d="M1880 885 L1884.5 875 L1875.5 875 Z" fill="#64748b"/>
+  <polyline points="1415,668 1720,668 1720,901.8 1780.5,901.8" fill="none" stroke="#64748b" stroke-width="1.5" stroke-linejoin="round"/>
+  <path d="M1790 901.8 L1780 897.3 L1780 906.3 Z" fill="#64748b"/>
+  <polyline points="620,790 620,733 1690,733 1690,924.2 1780.5,924.2" fill="none" stroke="#64748b" stroke-width="1.5" stroke-linejoin="round"/>
+  <path d="M1790 924.2 L1780 919.7 L1780 928.7 Z" fill="#64748b"/>
+  <polyline points="2115,451 2115,913 1979.5,913" fill="none" stroke="#64748b" stroke-width="1.5" stroke-linejoin="round"/>
+  <path d="M1970 913 L1980 917.5 L1980 908.5 Z" fill="#64748b"/>
+  <polyline points="1949.26,941 2036.92,976.44" fill="none" stroke="#64748b" stroke-width="1.5" stroke-linejoin="round"/>
+  <path d="M2045.73 980 L2038.15 972.08 L2034.77 980.42 Z" fill="#64748b"/>
+  <polyline points="2115,1036 2115,1065.5" fill="none" stroke="#64748b" stroke-width="1.5" stroke-linejoin="round"/>
+  <path d="M2115 1075 L2119.5 1065 L2110.5 1065 Z" fill="#64748b"/>
+  <polyline points="1117,846 1117,1215.5" fill="none" stroke="#64748b" stroke-width="1.5" stroke-linejoin="round"/>
+  <path d="M1117 1225 L1121.5 1215 L1112.5 1215 Z" fill="#64748b"/>
+  <polyline points="1054,846 1054,1167 150,1167 150,1215.5" fill="none" stroke="#64748b" stroke-width="1.5" stroke-linejoin="round"/>
+  <path d="M150 1225 L154.5 1215 L145.5 1215 Z" fill="#64748b"/>
+  <polyline points="385,601 385,620 30,620 30,1253 50.5,1253" fill="none" stroke="#64748b" stroke-width="1.5" stroke-linejoin="round"/>
+  <path d="M60 1253 L50 1248.5 L50 1257.5 Z" fill="#64748b"/>
+  <polyline points="385,1131 385,1215.5" fill="none" stroke="#64748b" stroke-width="1.5" stroke-linejoin="round"/>
+  <path d="M385 1225 L389.5 1215 L380.5 1215 Z" fill="#64748b"/>
+  <polyline points="855,1131 855,1215.5" fill="none" stroke="#64748b" stroke-width="1.5" stroke-linejoin="round"/>
+  <path d="M855 1225 L859.5 1215 L850.5 1215 Z" fill="#64748b"/>
+  <polyline points="1880,941 1880,1215.5" fill="none" stroke="#64748b" stroke-width="1.5" stroke-linejoin="round"/>
+  <path d="M1880 1225 L1884.5 1215 L1875.5 1215 Z" fill="#64748b"/>
+  <rect x="530" y="110" width="180" height="56" rx="12" fill="#eef2ff" stroke="#4338ca" stroke-width="1.5"/>
+  <text x="620" y="134" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, &#x27;Liberation Mono&#x27;, monospace" font-size="15" fill="#0f172a" text-anchor="middle" font-weight="600">letter</text>
+  <text x="620" y="153" font-family="-apple-system, BlinkMacSystemFont, &#x27;Segoe UI&#x27;, Helvetica, Arial, sans-serif" font-size="12" fill="#475569" text-anchor="middle">seven letters C–B</text>
+  <rect x="765" y="110" width="180" height="56" rx="12" fill="#eef2ff" stroke="#4338ca" stroke-width="1.5"/>
+  <text x="855" y="134" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, &#x27;Liberation Mono&#x27;, monospace" font-size="15" fill="#0f172a" text-anchor="middle" font-weight="600">alteration</text>
+  <text x="855" y="153" font-family="-apple-system, BlinkMacSystemFont, &#x27;Segoe UI&#x27;, Helvetica, Arial, sans-serif" font-size="12" fill="#475569" text-anchor="middle">accidental value</text>
+  <rect x="1000" y="110" width="180" height="56" rx="12" fill="#eef2ff" stroke="#4338ca" stroke-width="1.5"/>
+  <text x="1090" y="134" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, &#x27;Liberation Mono&#x27;, monospace" font-size="15" fill="#0f172a" text-anchor="middle" font-weight="600">octave/number</text>
+  <text x="1090" y="153" font-family="-apple-system, BlinkMacSystemFont, &#x27;Segoe UI&#x27;, Helvetica, Arial, sans-serif" font-size="12" fill="#475569" text-anchor="middle">octave numberings</text>
+  <rect x="1235" y="110" width="180" height="56" rx="12" fill="#eef2ff" stroke="#4338ca" stroke-width="1.5"/>
+  <text x="1325" y="134" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, &#x27;Liberation Mono&#x27;, monospace" font-size="15" fill="#0f172a" text-anchor="middle" font-weight="600">octave/naming</text>
+  <text x="1325" y="153" font-family="-apple-system, BlinkMacSystemFont, &#x27;Segoe UI&#x27;, Helvetica, Arial, sans-serif" font-size="12" fill="#475569" text-anchor="middle">octave names</text>
+  <rect x="647.5" y="205" width="180" height="56" rx="12" fill="#eef2ff" stroke="#4338ca" stroke-width="1.5"/>
+  <text x="737.5" y="229" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, &#x27;Liberation Mono&#x27;, monospace" font-size="15" fill="#0f172a" text-anchor="middle" font-weight="600">spelling</text>
+  <text x="737.5" y="248" font-family="-apple-system, BlinkMacSystemFont, &#x27;Segoe UI&#x27;, Helvetica, Arial, sans-serif" font-size="12" fill="#475569" text-anchor="middle">letter + alteration</text>
+  <rect x="1117.5" y="205" width="180" height="56" rx="12" fill="#eef2ff" stroke="#4338ca" stroke-width="1.5"/>
+  <text x="1207.5" y="229" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, &#x27;Liberation Mono&#x27;, monospace" font-size="15" fill="#0f172a" text-anchor="middle" font-weight="600">octave</text>
+  <text x="1207.5" y="248" font-family="-apple-system, BlinkMacSystemFont, &#x27;Segoe UI&#x27;, Helvetica, Arial, sans-serif" font-size="12" fill="#475569" text-anchor="middle">register axis</text>
+  <rect x="882.5" y="300" width="180" height="56" rx="12" fill="#eef2ff" stroke="#4338ca" stroke-width="1.5"/>
+  <text x="972.5" y="324" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, &#x27;Liberation Mono&#x27;, monospace" font-size="15" fill="#0f172a" text-anchor="middle" font-weight="600">pitch</text>
+  <text x="972.5" y="343" font-family="-apple-system, BlinkMacSystemFont, &#x27;Segoe UI&#x27;, Helvetica, Arial, sans-serif" font-size="12" fill="#475569" text-anchor="middle">spelling in an octave</text>
+  <rect x="60" y="450" width="180" height="56" rx="12" fill="#f3efff" stroke="#6d28d9" stroke-width="1.5"/>
+  <text x="150" y="474" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, &#x27;Liberation Mono&#x27;, monospace" font-size="15" fill="#0f172a" text-anchor="middle" font-weight="600">setclass/catalog</text>
+  <text x="150" y="493" font-family="-apple-system, BlinkMacSystemFont, &#x27;Segoe UI&#x27;, Helvetica, Arial, sans-serif" font-size="12" fill="#475569" text-anchor="middle">Forte and Carter</text>
+  <rect x="295" y="450" width="180" height="56" rx="12" fill="#f3efff" stroke="#6d28d9" stroke-width="1.5"/>
+  <text x="385" y="474" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, &#x27;Liberation Mono&#x27;, monospace" font-size="15" fill="#0f172a" text-anchor="middle" font-weight="600">pitchclass</text>
+  <text x="385" y="493" font-family="-apple-system, BlinkMacSystemFont, &#x27;Segoe UI&#x27;, Helvetica, Arial, sans-serif" font-size="12" fill="#475569" text-anchor="middle">position in an octave</text>
+  <rect x="60" y="545" width="180" height="56" rx="12" fill="#f3efff" stroke="#6d28d9" stroke-width="1.5"/>
+  <text x="150" y="569" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, &#x27;Liberation Mono&#x27;, monospace" font-size="15" fill="#0f172a" text-anchor="middle" font-weight="600">setclass</text>
+  <text x="150" y="588" font-family="-apple-system, BlinkMacSystemFont, &#x27;Segoe UI&#x27;, Helvetica, Arial, sans-serif" font-size="12" fill="#475569" text-anchor="middle">classes of sets</text>
+  <rect x="295" y="545" width="180" height="56" rx="12" fill="#f3efff" stroke="#6d28d9" stroke-width="1.5"/>
+  <text x="385" y="569" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, &#x27;Liberation Mono&#x27;, monospace" font-size="15" fill="#0f172a" text-anchor="middle" font-weight="600">pcset</text>
+  <text x="385" y="588" font-family="-apple-system, BlinkMacSystemFont, &#x27;Segoe UI&#x27;, Helvetica, Arial, sans-serif" font-size="12" fill="#475569" text-anchor="middle">pitch-class sets</text>
+  <rect x="60" y="640" width="180" height="56" rx="12" fill="#f3efff" stroke="#6d28d9" stroke-width="1.5"/>
+  <text x="150" y="664" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, &#x27;Liberation Mono&#x27;, monospace" font-size="15" fill="#0f172a" text-anchor="middle" font-weight="600">pcseq</text>
+  <text x="150" y="683" font-family="-apple-system, BlinkMacSystemFont, &#x27;Segoe UI&#x27;, Helvetica, Arial, sans-serif" font-size="12" fill="#475569" text-anchor="middle">sequences and rows</text>
+  <rect x="765" y="450" width="180" height="56" rx="12" fill="#e6f6f3" stroke="#0f766e" stroke-width="1.5"/>
+  <text x="855" y="474" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, &#x27;Liberation Mono&#x27;, monospace" font-size="15" fill="#0f172a" text-anchor="middle" font-weight="600">system</text>
+  <text x="855" y="493" font-family="-apple-system, BlinkMacSystemFont, &#x27;Segoe UI&#x27;, Helvetica, Arial, sans-serif" font-size="12" fill="#475569" text-anchor="middle">names to positions</text>
+  <rect x="1235" y="450" width="180" height="56" rx="12" fill="#e6f6f3" stroke="#0f766e" stroke-width="1.5"/>
+  <text x="1325" y="474" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, &#x27;Liberation Mono&#x27;, monospace" font-size="15" fill="#0f172a" text-anchor="middle" font-weight="600">tuning/temperament</text>
+  <text x="1325" y="493" font-family="-apple-system, BlinkMacSystemFont, &#x27;Segoe UI&#x27;, Helvetica, Arial, sans-serif" font-size="12" fill="#475569" text-anchor="middle">octave in cents</text>
+  <rect x="1470" y="450" width="180" height="56" rx="12" fill="#e6f6f3" stroke="#0f766e" stroke-width="1.5"/>
+  <text x="1560" y="474" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, &#x27;Liberation Mono&#x27;, monospace" font-size="15" fill="#0f172a" text-anchor="middle" font-weight="600">cents</text>
+  <text x="1560" y="493" font-family="-apple-system, BlinkMacSystemFont, &#x27;Segoe UI&#x27;, Helvetica, Arial, sans-serif" font-size="12" fill="#475569" text-anchor="middle">logarithmic ratios</text>
+  <rect x="530" y="545" width="180" height="56" rx="12" fill="#e6f6f3" stroke="#0f766e" stroke-width="1.5"/>
+  <text x="620" y="569" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, &#x27;Liberation Mono&#x27;, monospace" font-size="15" fill="#0f172a" text-anchor="middle" font-weight="600">notation</text>
+  <text x="620" y="588" font-family="-apple-system, BlinkMacSystemFont, &#x27;Segoe UI&#x27;, Helvetica, Arial, sans-serif" font-size="12" fill="#475569" text-anchor="middle">names as text</text>
+  <rect x="1000" y="545" width="180" height="56" rx="12" fill="#e6f6f3" stroke="#0f766e" stroke-width="1.5"/>
+  <text x="1090" y="569" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, &#x27;Liberation Mono&#x27;, monospace" font-size="15" fill="#0f172a" text-anchor="middle" font-weight="600">tuning</text>
+  <text x="1090" y="588" font-family="-apple-system, BlinkMacSystemFont, &#x27;Segoe UI&#x27;, Helvetica, Arial, sans-serif" font-size="12" fill="#475569" text-anchor="middle">pitches to hertz</text>
+  <rect x="1470" y="545" width="180" height="56" rx="12" fill="#e6f6f3" stroke="#0f766e" stroke-width="1.5"/>
+  <text x="1560" y="569" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, &#x27;Liberation Mono&#x27;, monospace" font-size="15" fill="#0f172a" text-anchor="middle" font-weight="600">frequency</text>
+  <text x="1560" y="588" font-family="-apple-system, BlinkMacSystemFont, &#x27;Segoe UI&#x27;, Helvetica, Arial, sans-serif" font-size="12" fill="#475569" text-anchor="middle">comparing hertz</text>
+  <rect x="1000" y="640" width="180" height="56" rx="12" fill="#e6f6f3" stroke="#0f766e" stroke-width="1.5"/>
+  <text x="1090" y="664" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, &#x27;Liberation Mono&#x27;, monospace" font-size="15" fill="#0f172a" text-anchor="middle" font-weight="600">settings</text>
+  <text x="1090" y="683" font-family="-apple-system, BlinkMacSystemFont, &#x27;Segoe UI&#x27;, Helvetica, Arial, sans-serif" font-size="12" fill="#475569" text-anchor="middle">one consistent set</text>
+  <rect x="1235" y="640" width="180" height="56" rx="12" fill="#e6f6f3" stroke="#0f766e" stroke-width="1.5"/>
+  <text x="1325" y="664" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, &#x27;Liberation Mono&#x27;, monospace" font-size="15" fill="#0f172a" text-anchor="middle" font-weight="600">instrument</text>
+  <text x="1325" y="683" font-family="-apple-system, BlinkMacSystemFont, &#x27;Segoe UI&#x27;, Helvetica, Arial, sans-serif" font-size="12" fill="#475569" text-anchor="middle">owner of settings</text>
+  <rect x="295" y="790" width="180" height="56" rx="12" fill="#fdf3e2" stroke="#b45309" stroke-width="1.5"/>
+  <text x="385" y="814" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, &#x27;Liberation Mono&#x27;, monospace" font-size="15" fill="#0f172a" text-anchor="middle" font-weight="600">interval/naming</text>
+  <text x="385" y="833" font-family="-apple-system, BlinkMacSystemFont, &#x27;Segoe UI&#x27;, Helvetica, Arial, sans-serif" font-size="12" fill="#475569" text-anchor="middle">names of intervals</text>
+  <rect x="530" y="790" width="180" height="56" rx="12" fill="#fdf3e2" stroke="#b45309" stroke-width="1.5"/>
+  <text x="620" y="814" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, &#x27;Liberation Mono&#x27;, monospace" font-size="15" fill="#0f172a" text-anchor="middle" font-weight="600">interval</text>
+  <text x="620" y="833" font-family="-apple-system, BlinkMacSystemFont, &#x27;Segoe UI&#x27;, Helvetica, Arial, sans-serif" font-size="12" fill="#475569" text-anchor="middle">written distance</text>
+  <rect x="295" y="885" width="180" height="56" rx="12" fill="#fdf3e2" stroke="#b45309" stroke-width="1.5"/>
+  <text x="385" y="909" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, &#x27;Liberation Mono&#x27;, monospace" font-size="15" fill="#0f172a" text-anchor="middle" font-weight="600">scale</text>
+  <text x="385" y="928" font-family="-apple-system, BlinkMacSystemFont, &#x27;Segoe UI&#x27;, Helvetica, Arial, sans-serif" font-size="12" fill="#475569" text-anchor="middle">list of notes</text>
+  <rect x="530" y="885" width="180" height="56" rx="12" fill="#fdf3e2" stroke="#b45309" stroke-width="1.5"/>
+  <text x="620" y="909" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, &#x27;Liberation Mono&#x27;, monospace" font-size="15" fill="#0f172a" text-anchor="middle" font-weight="600">template</text>
+  <text x="620" y="928" font-family="-apple-system, BlinkMacSystemFont, &#x27;Segoe UI&#x27;, Helvetica, Arial, sans-serif" font-size="12" fill="#475569" text-anchor="middle">adjacent intervals</text>
+  <rect x="765" y="885" width="180" height="56" rx="12" fill="#fdf3e2" stroke="#b45309" stroke-width="1.5"/>
+  <text x="855" y="909" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, &#x27;Liberation Mono&#x27;, monospace" font-size="15" fill="#0f172a" text-anchor="middle" font-weight="600">degree</text>
+  <text x="855" y="928" font-family="-apple-system, BlinkMacSystemFont, &#x27;Segoe UI&#x27;, Helvetica, Arial, sans-serif" font-size="12" fill="#475569" text-anchor="middle">numbered place</text>
+  <rect x="530" y="980" width="180" height="56" rx="12" fill="#fdf3e2" stroke="#b45309" stroke-width="1.5"/>
+  <text x="620" y="1004" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, &#x27;Liberation Mono&#x27;, monospace" font-size="15" fill="#0f172a" text-anchor="middle" font-weight="600">mode</text>
+  <text x="620" y="1023" font-family="-apple-system, BlinkMacSystemFont, &#x27;Segoe UI&#x27;, Helvetica, Arial, sans-serif" font-size="12" fill="#475569" text-anchor="middle">degrees by intervals</text>
+  <rect x="295" y="1075" width="180" height="56" rx="12" fill="#fdf3e2" stroke="#b45309" stroke-width="1.5"/>
+  <text x="385" y="1099" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, &#x27;Liberation Mono&#x27;, monospace" font-size="15" fill="#0f172a" text-anchor="middle" font-weight="600">search</text>
+  <text x="385" y="1118" font-family="-apple-system, BlinkMacSystemFont, &#x27;Segoe UI&#x27;, Helvetica, Arial, sans-serif" font-size="12" fill="#475569" text-anchor="middle">modes from notes</text>
+  <rect x="765" y="1075" width="180" height="56" rx="12" fill="#fdf3e2" stroke="#b45309" stroke-width="1.5"/>
+  <text x="855" y="1099" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, &#x27;Liberation Mono&#x27;, monospace" font-size="15" fill="#0f172a" text-anchor="middle" font-weight="600">modal</text>
+  <text x="855" y="1118" font-family="-apple-system, BlinkMacSystemFont, &#x27;Segoe UI&#x27;, Helvetica, Arial, sans-serif" font-size="12" fill="#475569" text-anchor="middle">modal positions</text>
+  <rect x="1000" y="790" width="180" height="56" rx="12" fill="#e8f0ff" stroke="#1d4ed8" stroke-width="1.5"/>
+  <text x="1090" y="814" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, &#x27;Liberation Mono&#x27;, monospace" font-size="15" fill="#0f172a" text-anchor="middle" font-weight="600">note</text>
+  <text x="1090" y="833" font-family="-apple-system, BlinkMacSystemFont, &#x27;Segoe UI&#x27;, Helvetica, Arial, sans-serif" font-size="12" fill="#475569" text-anchor="middle">record + correction</text>
+  <rect x="1235" y="790" width="180" height="56" rx="12" fill="#e8f0ff" stroke="#1d4ed8" stroke-width="1.5"/>
+  <text x="1325" y="814" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, &#x27;Liberation Mono&#x27;, monospace" font-size="15" fill="#0f172a" text-anchor="middle" font-weight="600">chord</text>
+  <text x="1325" y="833" font-family="-apple-system, BlinkMacSystemFont, &#x27;Segoe UI&#x27;, Helvetica, Arial, sans-serif" font-size="12" fill="#475569" text-anchor="middle">notes together</text>
+  <rect x="1235" y="885" width="180" height="56" rx="12" fill="#e8f0ff" stroke="#1d4ed8" stroke-width="1.5"/>
+  <text x="1325" y="909" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, &#x27;Liberation Mono&#x27;, monospace" font-size="15" fill="#0f172a" text-anchor="middle" font-weight="600">midi</text>
+  <text x="1325" y="928" font-family="-apple-system, BlinkMacSystemFont, &#x27;Segoe UI&#x27;, Helvetica, Arial, sans-serif" font-size="12" fill="#475569" text-anchor="middle">MIDI note numbers</text>
+  <rect x="1790" y="110" width="180" height="56" rx="12" fill="#fdecef" stroke="#be123c" stroke-width="1.5"/>
+  <text x="1880" y="134" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, &#x27;Liberation Mono&#x27;, monospace" font-size="15" fill="#0f172a" text-anchor="middle" font-weight="600">tuplet</text>
+  <text x="1880" y="153" font-family="-apple-system, BlinkMacSystemFont, &#x27;Segoe UI&#x27;, Helvetica, Arial, sans-serif" font-size="12" fill="#475569" text-anchor="middle">tuplet ratios</text>
+  <rect x="2025" y="110" width="180" height="56" rx="12" fill="#fdecef" stroke="#be123c" stroke-width="1.5"/>
+  <text x="2115" y="134" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, &#x27;Liberation Mono&#x27;, monospace" font-size="15" fill="#0f172a" text-anchor="middle" font-weight="600">tempo/term</text>
+  <text x="2115" y="153" font-family="-apple-system, BlinkMacSystemFont, &#x27;Segoe UI&#x27;, Helvetica, Arial, sans-serif" font-size="12" fill="#475569" text-anchor="middle">Largo, Allegro…</text>
+  <rect x="1790" y="205" width="180" height="56" rx="12" fill="#fdecef" stroke="#be123c" stroke-width="1.5"/>
+  <text x="1880" y="229" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, &#x27;Liberation Mono&#x27;, monospace" font-size="15" fill="#0f172a" text-anchor="middle" font-weight="600">duration</text>
+  <text x="1880" y="248" font-family="-apple-system, BlinkMacSystemFont, &#x27;Segoe UI&#x27;, Helvetica, Arial, sans-serif" font-size="12" fill="#475569" text-anchor="middle">lengths and positions</text>
+  <rect x="1790" y="300" width="180" height="56" rx="12" fill="#fdecef" stroke="#be123c" stroke-width="1.5"/>
+  <text x="1880" y="324" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, &#x27;Liberation Mono&#x27;, monospace" font-size="15" fill="#0f172a" text-anchor="middle" font-weight="600">meter</text>
+  <text x="1880" y="343" font-family="-apple-system, BlinkMacSystemFont, &#x27;Segoe UI&#x27;, Helvetica, Arial, sans-serif" font-size="12" fill="#475569" text-anchor="middle">time signatures</text>
+  <rect x="2025" y="300" width="180" height="56" rx="12" fill="#fdecef" stroke="#be123c" stroke-width="1.5"/>
+  <text x="2115" y="324" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, &#x27;Liberation Mono&#x27;, monospace" font-size="15" fill="#0f172a" text-anchor="middle" font-weight="600">tempo</text>
+  <text x="2115" y="343" font-family="-apple-system, BlinkMacSystemFont, &#x27;Segoe UI&#x27;, Helvetica, Arial, sans-serif" font-size="12" fill="#475569" text-anchor="middle">unit and BPM</text>
+  <rect x="1790" y="395" width="180" height="56" rx="12" fill="#fdecef" stroke="#be123c" stroke-width="1.5"/>
+  <text x="1880" y="419" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, &#x27;Liberation Mono&#x27;, monospace" font-size="15" fill="#0f172a" text-anchor="middle" font-weight="600">measure</text>
+  <text x="1880" y="438" font-family="-apple-system, BlinkMacSystemFont, &#x27;Segoe UI&#x27;, Helvetica, Arial, sans-serif" font-size="12" fill="#475569" text-anchor="middle">measure grids</text>
+  <rect x="2025" y="395" width="180" height="56" rx="12" fill="#fdecef" stroke="#be123c" stroke-width="1.5"/>
+  <text x="2115" y="419" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, &#x27;Liberation Mono&#x27;, monospace" font-size="15" fill="#0f172a" text-anchor="middle" font-weight="600">tempomap</text>
+  <text x="2115" y="438" font-family="-apple-system, BlinkMacSystemFont, &#x27;Segoe UI&#x27;, Helvetica, Arial, sans-serif" font-size="12" fill="#475569" text-anchor="middle">tempo over time</text>
+  <rect x="1790" y="790" width="180" height="56" rx="12" fill="#e7f6ec" stroke="#15803d" stroke-width="1.5"/>
+  <text x="1880" y="814" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, &#x27;Liberation Mono&#x27;, monospace" font-size="15" fill="#0f172a" text-anchor="middle" font-weight="600">event</text>
+  <text x="1880" y="833" font-family="-apple-system, BlinkMacSystemFont, &#x27;Segoe UI&#x27;, Helvetica, Arial, sans-serif" font-size="12" fill="#475569" text-anchor="middle">note, chord, or rest</text>
+  <rect x="1790" y="885" width="180" height="56" rx="12" fill="#e7f6ec" stroke="#15803d" stroke-width="1.5"/>
+  <text x="1880" y="909" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, &#x27;Liberation Mono&#x27;, monospace" font-size="15" fill="#0f172a" text-anchor="middle" font-weight="600">voice</text>
+  <text x="1880" y="928" font-family="-apple-system, BlinkMacSystemFont, &#x27;Segoe UI&#x27;, Helvetica, Arial, sans-serif" font-size="12" fill="#475569" text-anchor="middle">melodic line</text>
+  <rect x="2025" y="980" width="180" height="56" rx="12" fill="#e7f6ec" stroke="#15803d" stroke-width="1.5"/>
+  <text x="2115" y="1004" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, &#x27;Liberation Mono&#x27;, monospace" font-size="15" fill="#0f172a" text-anchor="middle" font-weight="600">track</text>
+  <text x="2115" y="1023" font-family="-apple-system, BlinkMacSystemFont, &#x27;Segoe UI&#x27;, Helvetica, Arial, sans-serif" font-size="12" fill="#475569" text-anchor="middle">part in measures</text>
+  <rect x="2025" y="1075" width="180" height="56" rx="12" fill="#e7f6ec" stroke="#15803d" stroke-width="1.5"/>
+  <text x="2115" y="1099" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, &#x27;Liberation Mono&#x27;, monospace" font-size="15" fill="#0f172a" text-anchor="middle" font-weight="600">score</text>
+  <text x="2115" y="1118" font-family="-apple-system, BlinkMacSystemFont, &#x27;Segoe UI&#x27;, Helvetica, Arial, sans-serif" font-size="12" fill="#475569" text-anchor="middle">ensemble of tracks</text>
+  <rect x="295" y="1225" width="180" height="56" rx="12" fill="#eef1f5" stroke="#475569" stroke-width="1.5"/>
+  <text x="385" y="1249" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, &#x27;Liberation Mono&#x27;, monospace" font-size="15" fill="#0f172a" text-anchor="middle" font-weight="600">scalechoice</text>
+  <text x="385" y="1268" font-family="-apple-system, BlinkMacSystemFont, &#x27;Segoe UI&#x27;, Helvetica, Arial, sans-serif" font-size="12" fill="#475569" text-anchor="middle">choosing a scale</text>
+  <rect x="60" y="1225" width="180" height="56" rx="12" fill="#eef1f5" stroke="#475569" stroke-width="1.5"/>
+  <text x="150" y="1249" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, &#x27;Liberation Mono&#x27;, monospace" font-size="15" fill="#0f172a" text-anchor="middle" font-weight="600">sonance</text>
+  <text x="150" y="1268" font-family="-apple-system, BlinkMacSystemFont, &#x27;Segoe UI&#x27;, Helvetica, Arial, sans-serif" font-size="12" fill="#475569" text-anchor="middle">consonance scores</text>
+  <rect x="765" y="1225" width="180" height="56" rx="12" fill="#eef1f5" stroke="#475569" stroke-width="1.5"/>
+  <text x="855" y="1249" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, &#x27;Liberation Mono&#x27;, monospace" font-size="15" fill="#0f172a" text-anchor="middle" font-weight="600">tendency</text>
+  <text x="855" y="1268" font-family="-apple-system, BlinkMacSystemFont, &#x27;Segoe UI&#x27;, Helvetica, Arial, sans-serif" font-size="12" fill="#475569" text-anchor="middle">tendency, resolution</text>
+  <rect x="1000" y="1225" width="180" height="56" rx="12" fill="#eef1f5" stroke="#475569" stroke-width="1.5"/>
+  <text x="1090" y="1249" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, &#x27;Liberation Mono&#x27;, monospace" font-size="15" fill="#0f172a" text-anchor="middle" font-weight="600">hindemith</text>
+  <text x="1090" y="1268" font-family="-apple-system, BlinkMacSystemFont, &#x27;Segoe UI&#x27;, Helvetica, Arial, sans-serif" font-size="12" fill="#475569" text-anchor="middle">Hindemith analysis</text>
+  <rect x="1790" y="1225" width="180" height="56" rx="12" fill="#eef1f5" stroke="#475569" stroke-width="1.5"/>
+  <text x="1880" y="1249" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, &#x27;Liberation Mono&#x27;, monospace" font-size="15" fill="#0f172a" text-anchor="middle" font-weight="600">voiceleading</text>
+  <text x="1880" y="1268" font-family="-apple-system, BlinkMacSystemFont, &#x27;Segoe UI&#x27;, Helvetica, Arial, sans-serif" font-size="12" fill="#475569" text-anchor="middle">voice leading</text>
+  <text x="42" y="36" font-family="-apple-system, BlinkMacSystemFont, &#x27;Segoe UI&#x27;, Helvetica, Arial, sans-serif" font-size="22" fill="#0f172a" text-anchor="start" font-weight="600">musex packages by area</text>
+  <text x="42" y="1347" font-family="-apple-system, BlinkMacSystemFont, &#x27;Segoe UI&#x27;, Helvetica, Arial, sans-serif" font-size="14" fill="#475569" text-anchor="start">An arrow leads from a package to a package that imports it directly; indirect imports are not drawn. The helper packages common/* and format/* are omitted.</text>
+</svg>
