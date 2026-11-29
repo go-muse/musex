@@ -3,9 +3,9 @@ package mode
 import (
 	"errors"
 	"fmt"
-	"math/big"
 	"slices"
 
+	"github.com/go-muse/musex/common/fraction"
 	"github.com/go-muse/musex/interval"
 	"github.com/go-muse/musex/spelling"
 	"github.com/go-muse/musex/system"
@@ -172,23 +172,22 @@ func suggestLetterPlan(op string, sys *system.System, adjacent []system.Step, st
 func writtenSize(sys *system.System, start, name spelling.Spelling, place int) (int, bool) {
 	from := start.Letter()
 	d := from.DistanceUp(name.Letter())
-	numerator := new(big.Rat).SetInt64(int64(place))
+	numerator := fraction.FromInt(place)
 	for i := range d {
 		step, _ := sys.StepAfter(from.Shift(i))
-		numerator.Sub(numerator, new(big.Rat).SetInt64(int64(step)))
+		numerator = numerator.MustSubInt(step)
 	}
-	shift := new(big.Rat).Sub(rational(name.Alteration()), rational(start.Alteration()))
-	shift.Mul(shift, new(big.Rat).SetInt64(int64(sys.Chromatic())))
-	numerator.Sub(numerator, shift)
-	octaves := numerator.Quo(numerator, new(big.Rat).SetInt64(int64(sys.Classes())))
-	if !octaves.IsInt() {
+	shift := alterationValue(name.Alteration()).MustSub(alterationValue(start.Alteration())).MustMulInt(sys.Chromatic())
+	octaves := numerator.MustSub(shift).MustDivInt(sys.Classes())
+	if !octaves.IsInteger() {
 		return 0, false
 	}
-	t := octaves.Num()
-	if t.Sign() < 0 || t.Cmp(big.NewInt(1)) > 0 {
+	// A value outside int is neither 0 nor 1.
+	t, ok := octaves.Int()
+	if !ok || t < 0 || t > 1 {
 		return 0, false
 	}
-	return d + 1 + lettersPerOctave*int(t.Int64()), true
+	return d + 1 + lettersPerOctave*t, true
 }
 
 // OpenFromNumbers creates an open mode of k = len(adjacent)+1 degrees in a
@@ -280,19 +279,20 @@ func openFromNumbers(op string, sys *system.System, adjacent []system.Step, star
 	// range failure of any degree, so both are collected in one pass.
 	degrees := make([]interval.Interval, len(sizes))
 	var nameErr, rangeErr error
-	position := new(big.Int)
+	position := fraction.Zero()
 	for i, size := range sizes {
 		if i > 0 {
-			position.Add(position, big.NewInt(int64(adjacent[i-1])))
+			position = plusInt(position, int(adjacent[i-1]))
 		}
-		if !position.IsInt64() {
+		steps, ok := intValue(position)
+		if !ok {
 			// Positions only grow, so no later degree can be built either.
 			if rangeErr == nil {
 				rangeErr = fmt.Errorf("%s: degree %d: %w: %w", op, i+1, ErrOutOfRange, interval.ErrOutOfRange)
 			}
 			break
 		}
-		degreeInterval, err := interval.FromSteps(sys, size, system.Step(position.Int64()), start)
+		degreeInterval, err := interval.FromSteps(sys, size, system.Step(steps), start)
 		switch {
 		case err == nil:
 			degrees[i] = degreeInterval

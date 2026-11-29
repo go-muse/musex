@@ -3,8 +3,8 @@ package mode
 import (
 	"errors"
 	"fmt"
-	"math/big"
 
+	"github.com/go-muse/musex/common/fraction"
 	"github.com/go-muse/musex/interval"
 	"github.com/go-muse/musex/letter"
 	"github.com/go-muse/musex/spelling"
@@ -83,7 +83,7 @@ func (m Mode) stepsBetween(op string, sys *system.System, start spelling.Spellin
 		return 0, err
 	}
 	a, b := m.placeCoordinates(from), m.placeCoordinates(to)
-	var distance *big.Rat
+	var distance rational
 	if named {
 		d, err := namedDistance(op, sys, start, a, b)
 		if err != nil {
@@ -97,13 +97,14 @@ func (m Mode) stepsBetween(op string, sys *system.System, start spelling.Spellin
 		}
 		distance = regularDistance(reg, b.sub(a))
 	}
-	if !distance.IsInt() {
+	if !distance.isInteger() {
 		return 0, fmt.Errorf("%s: %w", op, interval.ErrFractionalSteps)
 	}
-	if !distance.Num().IsInt64() {
+	steps, ok := distance.toInt()
+	if !ok {
 		return 0, fmt.Errorf("%s: %w: %w", op, ErrOutOfRange, interval.ErrOutOfRange)
 	}
-	return system.Step(distance.Num().Int64()), nil
+	return system.Step(steps), nil
 }
 
 // checkPlace validates a degree place without arithmetic on its fields.
@@ -123,36 +124,34 @@ func (m Mode) checkPlace(op, role string, p DegreePlace) error {
 // interval.Interval.Steps without a start name. For the step pattern
 // L L S L L L S with c = L − S it reduces to D·(2S − L) + V·c, which is
 // linear in (D, V) and therefore valid for a difference of any sign.
-func regularDistance(reg system.Regularity, d coordinates) *big.Rat {
-	perLetter := big.NewInt(int64(2*reg.Small - reg.Large))
-	chromatic := new(big.Rat).SetInt64(int64(reg.Large - reg.Small))
-	result := new(big.Rat).SetInt(perLetter.Mul(perLetter, d.letters))
-	return result.Add(result, chromatic.Mul(chromatic, d.chromatic))
+func regularDistance(reg system.Regularity, d coordinates) rational {
+	letters := fractionRational(times(d.letters, 2*reg.Small-reg.Large))
+	return letters.add(d.chromatic.mulInt(reg.Large - reg.Small))
 }
 
 // namedDistance builds the names of both places from start, checks them in
 // the documented order, and subtracts their exact positions.
-func namedDistance(op string, sys *system.System, start spelling.Spelling, a, b coordinates) (*big.Rat, error) {
+func namedDistance(op string, sys *system.System, start spelling.Spelling, a, b coordinates) (rational, error) {
 	if !admits(sys, start) {
-		return nil, fmt.Errorf("%s: start name %v: %w", op, start, system.ErrInadmissible)
+		return rational{}, fmt.Errorf("%s: start name %v: %w", op, start, system.ErrInadmissible)
 	}
 	nameFrom, errFrom := a.transposeName(start)
 	nameTo, errTo := b.transposeName(start)
 	if errFrom == nil && !admits(sys, nameFrom) {
-		return nil, fmt.Errorf("%s: name %v of the from place: %w", op, nameFrom, system.ErrInadmissible)
+		return rational{}, fmt.Errorf("%s: name %v of the from place: %w", op, nameFrom, system.ErrInadmissible)
 	}
 	if errTo == nil && !admits(sys, nameTo) {
-		return nil, fmt.Errorf("%s: name %v of the to place: %w", op, nameTo, system.ErrInadmissible)
+		return rational{}, fmt.Errorf("%s: name %v of the to place: %w", op, nameTo, system.ErrInadmissible)
 	}
 	if errFrom != nil {
-		return nil, nameRangeError(op, "from", errFrom)
+		return rational{}, nameRangeError(op, "from", errFrom)
 	}
 	if errTo != nil {
-		return nil, nameRangeError(op, "to", errTo)
+		return rational{}, nameRangeError(op, "to", errTo)
 	}
 	upper := namedPosition(sys, start.Letter(), b.letters, nameTo)
 	lower := namedPosition(sys, start.Letter(), a.letters, nameFrom)
-	return upper.Sub(upper, lower), nil
+	return fractionRational(minus(upper, lower)), nil
 }
 
 func admits(sys *system.System, name spelling.Spelling) bool {
@@ -173,14 +172,15 @@ func nameRangeError(op, role string, err error) error {
 // letter steps from the letter l, relative to the natural l:
 // q·N + S(l, r) + α·c, where (q, r) is the floor division of the letter steps
 // by 7 and α is the alteration value of name.
-func namedPosition(sys *system.System, l letter.Letter, letters *big.Int, name spelling.Spelling) *big.Rat {
+//
+// The letters of a place stay below 2^145, so every term fits in
+// fraction.Fraction.
+func namedPosition(sys *system.System, l letter.Letter, letters fraction.Fraction, name spelling.Spelling) fraction.Fraction {
 	octaves, rem := splitLetters(letters)
-	position := octaves.Mul(octaves, big.NewInt(int64(sys.Classes())))
+	position := times(octaves, sys.Classes())
 	for j := range rem {
 		step, _ := sys.StepAfter(l.Shift(j))
-		position.Add(position, big.NewInt(int64(step)))
+		position = plusInt(position, step)
 	}
-	shift := rational(name.Alteration())
-	shift.Mul(shift, new(big.Rat).SetInt64(int64(sys.Chromatic())))
-	return shift.Add(shift, new(big.Rat).SetInt(position))
+	return plus(times(alterationValue(name.Alteration()), sys.Chromatic()), position)
 }

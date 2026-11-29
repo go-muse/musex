@@ -2,9 +2,9 @@ package mode
 
 import (
 	"errors"
-	"math/big"
 
 	"github.com/go-muse/musex/alteration"
+	"github.com/go-muse/musex/common/fraction"
 	"github.com/go-muse/musex/interval"
 	"github.com/go-muse/musex/pitch"
 	"github.com/go-muse/musex/system"
@@ -103,9 +103,8 @@ func roleConclusion(sys *system.System, source pitch.Pitch, result RoleResult, o
 	if policy == StrictRole {
 		return result
 	}
-	difference := new(big.Int).Sub(big.NewInt(int64(observed.Steps())), big.NewInt(int64(result.Expected.Shift.Steps())))
-	change := new(big.Rat).SetFrac(difference, big.NewInt(int64(sys.Chromatic())))
-	a, err := alterationOf(change)
+	change := fraction.FromInt(observed.Steps()).MustSubInt(result.Expected.Shift.Steps()).MustDivInt(sys.Chromatic())
+	a, err := alterationOf(fractionRational(change))
 	if err != nil {
 		return result
 	}

@@ -112,7 +112,7 @@ func transposeNote(sys *system.System, first note.Note, shift coordinates) (note
 	if err != nil {
 		return note.Note{}, err
 	}
-	target, err := shift.transposeName(start)
+	target, octaves, rem, err := shift.transposeSplit(start)
 	if err != nil {
 		return note.Note{}, err
 	}
@@ -131,16 +131,12 @@ func transposeNote(sys *system.System, first note.Note, shift coordinates) (note
 	// The source's written octave is its ASPN octave minus its carry. The
 	// change in written octave is the number of boundary letters crossed.
 	h := sys.Boundary().DistanceUp(start.Letter())
-	letterSteps := new(big.Int).Add(shift.letters, big.NewInt(int64(h)))
-	writtenDelta, _ := splitLetters(letterSteps)
-	final := new(big.Int).SetInt64(int64(octave))
-	final.Sub(final, big.NewInt(int64(startCarry)))
-	final.Add(final, writtenDelta)
-	final.Add(final, big.NewInt(int64(targetCarry)))
-	if !final.IsInt64() {
+	writtenDelta := writtenOctaves(octaves, rem, h)
+	final, ok := intValue(plusInt(minusInt(plusInt(writtenDelta, octave), startCarry), targetCarry))
+	if !ok {
 		return note.Note{}, errors.Join(interval.ErrOutOfRange, system.ErrOutOfRange)
 	}
-	return note.FromASPN(target, int(final.Int64()), first.Cents(), first.Source())
+	return note.FromASPN(target, final, first.Cents(), first.Source())
 }
 
 func noteCarry(sys *system.System, name spelling.Spelling, explicit bool) (int, error) {

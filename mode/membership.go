@@ -43,7 +43,7 @@ func (m Mode) placePitch(sys *system.System, tonic pitch.Pitch, p DegreePlace) (
 	if err != nil {
 		return pitch.Pitch{}, queryError(err)
 	}
-	target, err := shift.transposeName(start)
+	target, octaves, rem, err := shift.transposeSplit(start)
 	if err != nil {
 		return pitch.Pitch{}, queryError(err)
 	}
@@ -51,16 +51,12 @@ func (m Mode) placePitch(sys *system.System, tonic pitch.Pitch, p DegreePlace) (
 	if err != nil {
 		return pitch.Pitch{}, queryError(err)
 	}
-	letterSteps := new(big.Int).Add(shift.letters, big.NewInt(int64(sys.Boundary().DistanceUp(start.Letter()))))
-	writtenDelta, _ := splitLetters(letterSteps)
-	final := big.NewInt(int64(tonic.MustASPN()))
-	final.Sub(final, big.NewInt(int64(startCarry)))
-	final.Add(final, writtenDelta)
-	final.Add(final, big.NewInt(int64(targetCarry)))
-	if !final.IsInt64() {
+	writtenDelta := writtenOctaves(octaves, rem, sys.Boundary().DistanceUp(start.Letter()))
+	final, ok := intValue(plusInt(minusInt(plusInt(writtenDelta, tonic.MustASPN()), startCarry), targetCarry))
+	if !ok {
 		return pitch.Pitch{}, errors.Join(ErrOutOfRange, interval.ErrOutOfRange, system.ErrOutOfRange)
 	}
-	return pitch.FromASPN(target, int(final.Int64()))
+	return pitch.FromASPN(target, final)
 }
 func queryError(err error) error {
 	if errors.Is(err, interval.ErrOutOfRange) || errors.Is(err, system.ErrOutOfRange) {
