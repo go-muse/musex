@@ -70,6 +70,28 @@ A doubling, an imitation, and an inversion have no name and no role by place or 
 
 Adding, inserting, replacing, removing, slicing, splitting, and joining elements, renaming a line, and changing its roles all give new lines. The original line, its elements, and the values passed in stay as they were, also when an operation fails. Reading a line returns copies. Lines can therefore be shared and read concurrently. A note in a line keeps the reference to its source of settings, so retuning that source changes how the note sounds.
 
+## Example
+
+Given `note.Note` values `c4`, `d4`, and `e4` bound to standard settings, build a subject, answer it at the fifth after a half rest, and measure its tessitura against the soprano range.
+
+```go
+q := voice.MustWrittenDuration(duration.MustNewWritten(duration.Quarter, 0))
+h := voice.MustWrittenDuration(duration.MustNewWritten(duration.Half, 0))
+subject := voice.MustNew(
+    voice.MustNewSound(c4, q),
+    voice.MustNewSound(d4, q),
+    voice.MustNewSound(e4, h),
+).MustWithName("Subject").MustWithPlacement(voice.Soprano)
+for _, m := range subject.MustIntervals() {
+    fmt.Println(m.Interval) // M2, then M2
+}
+answer := subject.MustImitateAfter(interval.PerfectFifth(), h) // a half rest, then G4, A4, B4
+fmt.Println(answer.MustThematic(), answer.MustLength())        // imitating 3/2
+fmt.Println(answer.MustAt(duration.MustNewPosition(3, 4)))       // 2 true: A4 sounds at 3/4
+t := subject.MustTessitura(voice.PlacementReference(voice.Soprano))
+fmt.Println(t.Number, t.Kind) // 5/38 low
+```
+
 Included in v0.42.0.
 
-[Package reference](https://pkg.go.dev/github.com/go-muse/musex/voice) · [Usage](../../README.md#build-a-melodic-line) · [Go examples](../../voice/example_test.go) · [Roadmap](../../ROADMAP.md)
+[Package reference](https://pkg.go.dev/github.com/go-muse/musex/voice) · [Go examples](../../voice/example_test.go) · [Roadmap](../../ROADMAP.md)
