@@ -30,6 +30,30 @@ func ExampleEvent_WithMarks_grace() {
 	// true
 }
 
+// A tie on the second note of a chord and a fermata added to a copy of the
+// event: the original keeps its marks, and neither sign changes the length of
+// a dotted quarter.
+func ExampleEvent_WithMarks_fermata() {
+	notation := settings.Standard()
+	c := chord.MustNew(note.MustParsePitch(notation, "C4"), note.MustParsePitch(notation, "E4"))
+	entry := event.MustNew(
+		event.MustChordContent(c),
+		event.MustWrittenDuration(duration.MustNewWritten(duration.Quarter, 1)),
+		event.Marks{Ties: []int{1}},
+	)
+	marks := entry.MustMarks()
+	marks.Fermata = true
+	held := entry.MustWithMarks(marks)
+	fmt.Println(held.MustMarks().Fermata, held.MustMarks().Ties)
+	fmt.Println(entry.MustMarks().Fermata, held.Equal(entry))
+	fmt.Println(entry.MustLength(), held.MustLength())
+
+	// Output:
+	// true [1]
+	// false false
+	// 3/8 3/8
+}
+
 func ExampleEvent_Length_measureRest() {
 	rest := event.MustNew(event.RestContent(), event.MustMeasureDuration(2), event.Marks{})
 	_, err := rest.Length()
