@@ -63,6 +63,44 @@ func ExampleAnalyzeDyad() {
 	// 13 tritone false
 }
 
+// The perfect fifth is the third member of Series II; its root is the lower
+// note.
+func ExampleAnalyzeDyad_fifth() {
+	sys := system.Traditional()
+	std := settings.Standard()
+	d := hindemith.MustAnalyzeDyad(sys,
+		note.MustFromASPN(spelling.C(), 4, cents.Zero(), nil),
+		note.MustFromASPN(spelling.G(), 4, cents.Zero(), nil))
+	fmt.Println(d.Series(), d.Name(), d.HasRoot(), d.Root().MustFormatIn(std))
+	// Output:
+	// 3 perfect fifth true C4
+}
+
+// The quartal triad has no tritone and is built of perfect fourths, so it is
+// group V in any voicing and has no root in isolation.
+func ExampleAnalyzeChord_quartal() {
+	sys := system.Traditional()
+	voicings := [][]note.Note{
+		{
+			note.MustFromASPN(spelling.C(), 4, cents.Zero(), nil),
+			note.MustFromASPN(spelling.F(), 4, cents.Zero(), nil),
+			note.MustFromASPN(spelling.BFlat(), 4, cents.Zero(), nil),
+		},
+		{
+			note.MustFromASPN(spelling.C(), 3, cents.Zero(), nil),
+			note.MustFromASPN(spelling.G(), 3, cents.Zero(), nil),
+			note.MustFromASPN(spelling.D(), 4, cents.Zero(), nil),
+		},
+	}
+	for _, ns := range voicings {
+		c := hindemith.MustAnalyzeChord(sys, ns)
+		fmt.Println(c.Group(), c.HasRoot())
+	}
+	// Output:
+	// V false
+	// V false
+}
+
 // Fluctuation rises from the root-position triad to its inversion and to
 // the dominant seventh, then falls back.
 func ExampleAnalyzeProgression() {
