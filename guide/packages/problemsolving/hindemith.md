@@ -117,3 +117,5 @@ Sources: Hindemith, *The Craft of Musical Composition*, Book I, pp. 68-106;
 the chord-group table reproduction at the UNT digital library; the group
 summary at https://ux1.eiu.edu/~pdhesterman/old/analysis/hindemith.html; and
 the ontocomc formalization (CEUR Vol-4091, paper 16).
+
+[Package reference](https://pkg.go.dev/github.com/go-muse/musex/problemsolving/hindemith) · [Go examples](../../../problemsolving/hindemith/example_test.go) · [Roadmap](../../../ROADMAP.md)

@@ -156,4 +156,4 @@ Intervals are values: they never change, and they are safe for concurrent use.
 
 First released in v0.27.0.
 
-[Package reference](https://pkg.go.dev/github.com/go-muse/musex/interval) · [Go examples](../../interval/example_test.go) · [Roadmap](../../ROADMAP.md)
+[Package reference](https://pkg.go.dev/github.com/go-muse/musex/interval) · [Go examples](../../interval/example_test.go) · [Naming examples](../../interval/naming/example_test.go) · [Roadmap](../../ROADMAP.md)

@@ -251,3 +251,5 @@ measurement.
 Sources: Open Music Theory; Wikipedia, Counterpoint; Music Theory for the
 21st-Century Classroom, 26.5-26.7; Alekseev and Myasoedov, Elementary Music
 Theory; Muzykalnaya entsiklopediya, Akkord.
+
+[Package reference](https://pkg.go.dev/github.com/go-muse/musex/problemsolving/voiceleading) · [Go examples](../../../problemsolving/voiceleading/example_test.go) · [Roadmap](../../../ROADMAP.md)

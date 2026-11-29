@@ -72,4 +72,4 @@ A measured `Clock.Map` schedules tempo changes and extensions inside the grid. `
 
 Snapshots are safe for concurrent reads and derived edits. Returned containers are independent; immutable events and the live instrument are intentionally shared. `nil` and zero tracks are unset. Error-returning public operations have `Must` wrappers that panic with the original error.
 
-[Package reference](https://pkg.go.dev/github.com/go-muse/musex/track) · [Roadmap](../../ROADMAP.md)
+[Package reference](https://pkg.go.dev/github.com/go-muse/musex/track) · [Go examples](../../track/example_test.go) · [Roadmap](../../ROADMAP.md)
