@@ -16,17 +16,23 @@ linters:
       # import must be allowed by each of them. A trailing "/" matches the
       # packages under a path; a trailing "$" matches exactly one package.
       rules:
-        # Non-test files: the standard library and musex packages only.
+        # Non-test files outside format/musicxml: the standard library, the
+        # musex packages except format/musicxml, and two golang.org/x/text
+        # packages. format/musicxml has its own complete rule below.
         module:
           list-mode: strict
           files:
             - "$all"
             - "!$test"
+            - "!**/format/musicxml/*.go"
           allow:
             - $gostd
             - github.com/go-muse/musex/
             - golang.org/x/text/cases$
             - golang.org/x/text/unicode/norm$
+          deny:
+            - pkg: github.com/go-muse/musex/format/musicxml
+              desc: format/musicxml imports the musex packages, not the other way round
         # Test files outside format/musicxml, including examples and fuzz
         # tests: the standard library, any musex package, and Testify.
         tests:
@@ -656,6 +662,27 @@ linters:
             - github.com/go-muse/musex/tempomap$
             - github.com/go-muse/musex/event$
             - github.com/go-muse/musex/track$
+        format-musicxml:
+          list-mode: strict
+          files:
+            - "**/format/musicxml/*.go"
+            - "!$test"
+          allow:
+            - $gostd
+            - github.com/go-muse/musicxml$
+            - github.com/go-muse/musex/common/
+            - github.com/go-muse/musex/duration$
+            - github.com/go-muse/musex/instrument$
+            - github.com/go-muse/musex/meter$
+            - github.com/go-muse/musex/score$
+            - github.com/go-muse/musex/tempo$
+            - github.com/go-muse/musex/tempomap$
+            - github.com/go-muse/musex/track$
+          deny:
+            - pkg: encoding/xml
+              desc: format/musicxml reads MusicXML only through go-muse/musicxml
+            - pkg: archive/zip
+              desc: format/musicxml reads MXL only through go-muse/musicxml
 
 # Format: golangci-lint fmt ./...
 # Check:  golangci-lint run ./...

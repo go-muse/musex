@@ -40,6 +40,10 @@ Every package outside `common/` may import the shared helper packages under
 `common/`: its rule allows the whole `common/` tree, so the helper packages
 need no entries of their own; keep that entry in new rules. `common/fraction`
 has no package rule, so only the module-wide rules restrict its imports.
+Only `format/musicxml` may import `github.com/go-muse/musicxml`, and it must
+not import `encoding/xml` or `archive/zip`: MusicXML and MXL are read only
+through go-muse/musicxml. No non-test file of another package may import
+`format/musicxml`.
 
 The tests run twice: once with the race detector in short mode, and once
 without it to measure coverage. In short mode, `testing.Short()` lets heavy
