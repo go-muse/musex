@@ -4,12 +4,14 @@ import (
 	"cmp"
 	"errors"
 	"fmt"
+	"math"
 	"math/big"
 	"reflect"
 	"slices"
 	"strconv"
 
 	"github.com/go-muse/musex/alteration"
+	"github.com/go-muse/musex/common/fraction"
 	"github.com/go-muse/musex/interval"
 	"github.com/go-muse/musex/mode"
 )
@@ -90,60 +92,72 @@ func intDifference(a, b int) (int, error) {
 }
 
 type coordinate struct {
-	letters   *big.Int
-	chromatic *big.Rat
+	letters   fraction.Fraction
+	chromatic fraction.Fraction
 }
 
-var natural = [7]int64{0, 2, 4, 5, 7, 9, 11}
+// Coordinates are exact fractions without a fallback to math/big. Letters are
+// integers. Place and interval coordinates combine at most four interval
+// coordinates and two cycle numbers, so every numerator and denominator stays
+// below 2^211, far inside fraction.MaxComponentBits; the Must variants of
+// fraction operations therefore cannot fail.
 
-func baseDistance(n *big.Int) *big.Rat {
-	q, r := new(big.Int), new(big.Int)
-	q.QuoRem(n, big.NewInt(7), r)
-	q.Mul(q, big.NewInt(12))
-	q.Add(q, big.NewInt(natural[int(r.Int64())]))
-	return new(big.Rat).SetInt(q)
+var natural = [7]int{0, 2, 4, 5, 7, 9, 11}
+
+// smallLetters bounds the letter distances whose chromatic coordinate is
+// computed in int: 12/7 of it, times an alteration denominator of at most
+// 2^16, plus an alteration numerator of at most 2^40 stays below 2^63.
+const smallLetters = 1 << 45
+
+// chromaticOf returns the chromatic coordinate of n >= 0 natural letters
+// shifted by the alteration num/den; it truncates n/7 like big.Int.QuoRem.
+func chromaticOf(n, num, den int) fraction.Fraction {
+	q, r := n/7, n%7
+	if n < smallLetters {
+		return fraction.MustNew((q*12+natural[r])*den+num, den)
+	}
+	return fraction.FromInt(q).MustMulInt(12).MustAddInt(natural[r]).MustAdd(fraction.MustNew(num, den))
 }
 func coord(i interval.Interval) coordinate {
-	n := big.NewInt(int64(i.Size() - 1))
-	x := baseDistance(n)
+	n := i.Size() - 1
 	a, b := i.Deviation().Fraction()
-	x.Add(x, new(big.Rat).SetFrac64(int64(a), int64(b)))
+	letters, chromatic := fraction.FromInt(n), chromaticOf(n, a, b)
 	if i.IsDescending() {
-		n.Neg(n)
-		x.Neg(x)
+		letters = letters.MustNeg()
+		chromatic = chromatic.MustNeg()
 	}
-	return coordinate{n, x}
+	return coordinate{letters, chromatic}
 }
 func (a coordinate) add(b coordinate) coordinate {
-	return coordinate{new(big.Int).Add(a.letters, b.letters), new(big.Rat).Add(a.chromatic, b.chromatic)}
+	return coordinate{a.letters.MustAdd(b.letters), a.chromatic.MustAdd(b.chromatic)}
 }
 func (a coordinate) sub(b coordinate) coordinate {
-	return coordinate{new(big.Int).Sub(a.letters, b.letters), new(big.Rat).Sub(a.chromatic, b.chromatic)}
+	return coordinate{a.letters.MustSub(b.letters), a.chromatic.MustSub(b.chromatic)}
 }
 func (a coordinate) mul(n int) coordinate {
-	return coordinate{new(big.Int).Mul(a.letters, big.NewInt(int64(n))), new(big.Rat).Mul(a.chromatic, new(big.Rat).SetInt64(int64(n)))}
+	return coordinate{a.letters.MustMulInt(n), a.chromatic.MustMulInt(n)}
 }
 func (a coordinate) value() (interval.Interval, error) {
-	n := new(big.Int).Set(a.letters)
-	x := new(big.Rat).Set(a.chromatic)
+	n, x := a.letters, a.chromatic
 	down := n.Sign() < 0 || (n.Sign() == 0 && x.Sign() < 0)
 	if down {
-		n.Neg(n)
-		x.Neg(x)
+		n = n.MustNeg()
+		x = x.MustNeg()
 	}
-	size := new(big.Int).Add(n, big.NewInt(1))
-	if !size.IsInt64() || size.Sign() <= 0 {
+	// n >= 0, so the size n + 1 is positive and fits in int exactly when n < MaxInt.
+	letters, ok := n.Int()
+	if !ok || letters == math.MaxInt {
 		return interval.Interval{}, errors.Join(ErrOutOfRange, interval.ErrOutOfRange)
 	}
-	d := new(big.Rat).Sub(x, baseDistance(n))
-	if !d.Num().IsInt64() || !d.Denom().IsInt64() {
+	num, den, ok := x.MustSub(chromaticOf(letters, 0, 1)).ReducedPair()
+	if !ok {
 		return interval.Interval{}, errors.Join(ErrOutOfRange, interval.ErrOutOfRange, alteration.ErrOutOfRange)
 	}
-	alt, e := alteration.FromFraction(int(d.Num().Int64()), int(d.Denom().Int64()))
+	alt, e := alteration.FromFraction(num, den)
 	if e != nil {
 		return interval.Interval{}, errors.Join(ErrOutOfRange, interval.ErrOutOfRange, e)
 	}
-	i, e := interval.FromDeviation(int(size.Int64()), alt)
+	i, e := interval.FromDeviation(letters+1, alt)
 	if e != nil {
 		return interval.Interval{}, errors.Join(ErrOutOfRange, e)
 	}
@@ -154,7 +168,7 @@ func (a coordinate) value() (interval.Interval, error) {
 }
 func placeCoord(m mode.Mode, p Place) coordinate {
 	c := coord(m.MustDegreeInterval(p.Degree))
-	if cyc, ok := m.Cycle(); ok {
+	if cyc, ok := m.Cycle(); ok && p.Cycle != 0 {
 		c = c.add(coord(cyc).mul(p.Cycle))
 	}
 	return c
@@ -162,25 +176,34 @@ func placeCoord(m mode.Mode, p Place) coordinate {
 
 // ValidatePlace checks the actual degree, cycle, and representability of the place coordinate.
 func ValidatePlace(m mode.Mode, p Place) error {
+	_, e := validPlaceCoord(m, p)
+	return e
+}
+func validPlaceCoord(m mode.Mode, p Place) (coordinate, error) {
 	if e := numberOK(m, p.Degree); e != nil {
-		return e
+		return coordinate{}, e
 	}
 	if m.IsOpen() && p.Cycle != 0 {
-		return failure("open mode cycle", ErrInvalidPlace)
+		return coordinate{}, failure("open mode cycle", ErrInvalidPlace)
 	}
-	_, e := placeCoord(m, p).value()
-	return e
+	c := placeCoord(m, p)
+	if _, e := c.value(); e != nil {
+		return coordinate{}, e
+	}
+	return c, nil
 }
 
 // Between computes an exact specific interval between two validated places.
 func Between(m mode.Mode, from, to Place) (Movement, error) {
-	if e := ValidatePlace(m, from); e != nil {
+	start, e := validPlaceCoord(m, from)
+	if e != nil {
 		return Movement{}, e
 	}
-	if e := ValidatePlace(m, to); e != nil {
+	end, e := validPlaceCoord(m, to)
+	if e != nil {
 		return Movement{}, e
 	}
-	i, e := placeCoord(m, to).sub(placeCoord(m, from)).value()
+	i, e := end.sub(start).value()
 	if e != nil {
 		return Movement{}, e
 	}
