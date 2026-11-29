@@ -1,7 +1,6 @@
 package mode
 
 import (
-	"math/big"
 	"slices"
 
 	"github.com/go-muse/musex/interval"
@@ -98,19 +97,19 @@ func sourceTemplates(scope IntervalScope) ([]IntervalWitness, error) {
 // place number, which could overflow even for a representable cycle count.
 func solveCycle(want, base, cycle coordinates) (int, bool) {
 	difference := want.sub(base)
-	var q *big.Rat
+	var q rational
 	if cycle.letters.Sign() != 0 {
-		q = new(big.Rat).SetFrac(difference.letters, cycle.letters)
+		q = fractionRational(difference.letters).div(fractionRational(cycle.letters))
 	} else {
-		if cycle.chromatic.Sign() == 0 {
+		if cycle.chromatic.sign() == 0 {
 			return 0, false
 		}
-		q = new(big.Rat).Quo(difference.chromatic, cycle.chromatic)
+		q = difference.chromatic.div(cycle.chromatic)
 	}
-	if !q.IsInt() || !q.Num().IsInt64() {
+	n, ok := q.toInt()
+	if !ok {
 		return 0, false
 	}
-	n := int(q.Num().Int64())
 	return n, base.add(cycle.mul(n)).equal(want)
 }
 

@@ -2,7 +2,6 @@ package mode
 
 import (
 	"fmt"
-	"math/big"
 	"slices"
 
 	"github.com/go-muse/musex/interval"
@@ -287,7 +286,7 @@ func numbersForTemplate(sys *system.System, start spelling.Spelling, t template.
 func exactSteps(sys *system.System, start spelling.Spelling, position coordinates) (system.Step, error) {
 	octaves, rem := splitLetters(position.letters)
 	initial := start
-	deviation := position.deviation()
+	var deviation rational
 	if start.IsValid() {
 		var err error
 		target, err := position.transposeName(start)
@@ -297,27 +296,28 @@ func exactSteps(sys *system.System, start spelling.Spelling, position coordinate
 		if _, err := sys.Carry(target); err != nil {
 			return 0, err
 		}
-		deviation = new(big.Rat).Sub(rational(target.Alteration()), rational(start.Alteration()))
+		deviation = fractionRational(minus(alterationValue(target.Alteration()), alterationValue(start.Alteration())))
 	} else {
 		// This natural letter only indexes the regular system's step
 		// pattern. No spelling is tested in the unanchored calculation.
 		initial = spelling.MustParse("C")
+		deviation = position.deviation()
 	}
-	deviation.Mul(deviation, new(big.Rat).SetInt64(int64(sys.Chromatic())))
-	if !deviation.IsInt() {
+	deviation = deviation.mulInt(sys.Chromatic())
+	if !deviation.isInteger() {
 		return 0, interval.ErrFractionalSteps
 	}
-	total := new(big.Int).Mul(octaves, big.NewInt(int64(sys.Classes())))
+	total := times(octaves, sys.Classes())
 	for j := range rem {
 		step, err := sys.StepAfter(initial.Letter().Shift(j))
 		if err != nil {
 			return 0, err
 		}
-		total.Add(total, big.NewInt(int64(step)))
+		total = plusInt(total, step)
 	}
-	total.Add(total, deviation.Num())
-	if !total.IsInt64() {
+	steps, ok := fractionRational(total).add(deviation).toInt()
+	if !ok {
 		return 0, interval.ErrOutOfRange
 	}
-	return system.Step(total.Int64()), nil
+	return system.Step(steps), nil
 }

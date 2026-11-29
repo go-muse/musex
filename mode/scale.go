@@ -2,9 +2,9 @@ package mode
 
 import (
 	"errors"
-	"math/big"
 	"unsafe"
 
+	"github.com/go-muse/musex/common/fraction"
 	"github.com/go-muse/musex/interval"
 	"github.com/go-muse/musex/note"
 	"github.com/go-muse/musex/pitch"
@@ -184,40 +184,33 @@ func (m Mode) FromTonicOctavesIn(sys *system.System, tonic note.Note, octaves in
 
 // shiftedPosition evaluates the mathematical position before constructing a
 // spelling. It can safely reject a trial note beyond the requested range.
-func shiftedPosition(sys *system.System, tonic note.Note, shift coordinates) (*big.Rat, error) {
+func shiftedPosition(sys *system.System, tonic note.Note, shift coordinates) (rational, error) {
 	start := tonic.Spelling()
 	carry, err := sys.Carry(start)
 	if err != nil {
-		return nil, err
+		return rational{}, err
 	}
 	octave, err := tonic.ASPN()
 	if err != nil {
-		return nil, err
+		return rational{}, err
 	}
-	letters := new(big.Int).Add(shift.letters, big.NewInt(int64(sys.Boundary().DistanceUp(start.Letter()))))
-	delta, _ := splitLetters(letters)
-	written := new(big.Int).Sub(big.NewInt(int64(octave)), big.NewInt(int64(carry)))
-	written.Add(written, delta).Mul(written, big.NewInt(int64(sys.Classes())))
-	_, rem := splitLetters(shift.letters)
+	octaves, rem := splitLetters(shift.letters)
+	delta := writtenOctaves(octaves, rem, sys.Boundary().DistanceUp(start.Letter()))
+	written := times(minusInt(plusInt(delta, octave), carry), sys.Classes())
 	target := start.Letter().Shift(rem)
-	alteration := new(big.Rat).Add(rational(start.Alteration()), shift.chromatic)
-	alteration.Sub(alteration, naturalDistance(shift.letters, start.Letter().Ordinal()))
-	alteration.Mul(alteration, new(big.Rat).SetInt64(int64(sys.Chromatic())))
-	alteration.Add(alteration, new(big.Rat).SetInt64(int64(sys.MustOffset(target))))
-	return alteration.Add(alteration, new(big.Rat).SetInt(written)), nil
+	alteration := accidental(shift.chromatic, octaves, rem, start).mulInt(sys.Chromatic())
+	return alteration.add(fractionRational(plusInt(written, sys.MustOffset(target)))), nil
 }
-func pitchPosition(sys *system.System, p pitch.Pitch) (*big.Rat, error) {
+func pitchPosition(sys *system.System, p pitch.Pitch) (rational, error) {
 	c, err := sys.Class(p.Spelling())
 	if err != nil {
-		return nil, err
+		return rational{}, err
 	}
 	octave, err := p.ASPN()
 	if err != nil {
-		return nil, err
+		return rational{}, err
 	}
-	total := new(big.Int).Mul(big.NewInt(int64(octave)), big.NewInt(int64(sys.Classes())))
-	total.Add(total, big.NewInt(int64(c.Number())))
-	return new(big.Rat).SetInt(total), nil
+	return fractionRational(plusInt(times(fraction.FromInt(octave), sys.Classes()), c.Number())), nil
 }
 func (m Mode) checkExpansion(sys *system.System, tonic note.Note, adjacent []coordinates) error {
 	if m.IsOpen() {
@@ -235,7 +228,7 @@ func (m Mode) checkExpansion(sys *system.System, tonic note.Note, adjacent []coo
 		if err != nil {
 			return err
 		}
-		if next.Cmp(previous) <= 0 {
+		if next.compare(previous) <= 0 {
 			return ErrNonMonotone
 		}
 		previous = next
@@ -245,7 +238,7 @@ func (m Mode) checkExpansion(sys *system.System, tonic note.Note, adjacent []coo
 
 // expansionSize counts each residue of the finite letter-phase period with
 // exact arithmetic, rejecting an unrepresentable result before allocation.
-func (m Mode) expansionSize(sys *system.System, tonic note.Note, start Start, end *big.Rat, direction scale.Direction, adjacent []coordinates) error {
+func (m Mode) expansionSize(sys *system.System, tonic note.Note, start Start, end rational, direction scale.Direction, adjacent []coordinates) error {
 	cursor := m.scaleCursor(start)
 	period := coordinatesOf(m.cycle).mul(7)
 	first, err := shiftedPosition(sys, tonic, cursor.shift)
@@ -256,24 +249,23 @@ func (m Mode) expansionSize(sys *system.System, tonic note.Note, start Start, en
 	if err != nil {
 		return err
 	}
-	delta := new(big.Rat).Sub(shifted, first)
-	total := new(big.Int)
-	limit := new(big.Int).SetUint64(uint64(maxScaleNotes))
+	delta := shifted.sub(first)
+	total := zeroRational()
+	limit := fractionRational(fraction.FromInt(maxScaleNotes))
+	one := fractionRational(fraction.One())
 	for range 7 * m.Len() {
 		at, err := shiftedPosition(sys, tonic, cursor.shift)
 		if err != nil {
 			return err
 		}
-		remaining := new(big.Rat).Sub(end, at)
-		if remaining.Sign()*int(direction) >= 0 {
-			quotient := new(big.Rat).Quo(remaining, delta)
+		remaining := end.sub(at)
+		if remaining.sign()*int(direction) >= 0 {
+			quotient := remaining.div(delta)
 			if direction == scale.Backward {
-				quotient.Neg(quotient)
+				quotient = quotient.neg()
 			}
-			count := new(big.Int).Quo(quotient.Num(), quotient.Denom())
-			count.Add(count, big.NewInt(1))
-			total.Add(total, count)
-			if total.Cmp(limit) > 0 {
+			total = total.add(quotient.trunc().add(one))
+			if total.compare(limit) > 0 {
 				return ErrOutOfRange
 			}
 		}
@@ -333,7 +325,7 @@ func (m Mode) fromTonicRange(sys *system.System, tonic note.Note, end pitch.Pitc
 		return nil, buildNoteError("FromTonicRange", err)
 	}
 	sign := int(options.Direction)
-	if endPosition.Cmp(startPosition)*sign < 0 {
+	if endPosition.compare(startPosition)*sign < 0 {
 		return nil, ErrInvalidArgument
 	}
 	adjacent := m.scaleAdjacent()
@@ -351,11 +343,11 @@ func (m Mode) fromTonicRange(sys *system.System, tonic note.Note, end pitch.Pitc
 		if err != nil {
 			return nil, buildNoteError("FromTonicRange", err)
 		}
-		pastEnd := position.Cmp(endPosition)*sign > 0
+		pastEnd := position.compare(endPosition)*sign > 0
 		if pastEnd && m.IsClosed() {
 			break
 		}
-		if !pastEnd && position.Cmp(startPosition)*sign >= 0 {
+		if !pastEnd && position.compare(startPosition)*sign >= 0 {
 			n, err := transposeNote(sys, tonic, cursor.shift)
 			if err != nil {
 				return nil, buildNoteError("FromTonicRange", err)
