@@ -536,8 +536,9 @@ func TestWrittenOctaveBeyondInt(t *testing.T) {
 		}
 	})
 
-	// In these cases the letter steps of the structural cycles alone, divided
-	// by seven, lie beyond int, while the built note may still fit.
+	// In these cases the modes have cycles longer than seven letter steps, and
+	// the letter steps of the transfer, divided by seven, lie beyond int, while
+	// the built note may still fit.
 	octaves := []interval.Interval{interval.PerfectOctave(), interval.PerfectOctave()}
 	widest := []interval.Interval{interval.MustFromDeviation(math.MaxInt, alteration.MustFromInt(0))}
 	bFive := spelling.MustNew(letter.B, alteration.MustFromInt(5))
@@ -555,6 +556,7 @@ func TestWrittenOctaveBeyondInt(t *testing.T) {
 		}{
 			{name: "two octaves up to the octave below the largest", adjacent: octaves, aspn: math.MinInt, number: 1, cycle: math.MaxInt, want: spelling.C(), wantASPN: math.MaxInt - 1},
 			{name: "two octaves up to the largest octave", adjacent: octaves, aspn: math.MinInt, number: 2, cycle: math.MaxInt, want: spelling.C(), wantASPN: math.MaxInt},
+			{name: "two octaves down to the octave above the smallest", adjacent: octaves, aspn: math.MaxInt, number: 1, cycle: -math.MaxInt, want: spelling.C(), wantASPN: math.MinInt + 1},
 			{name: "two octaves down to the smallest octave", adjacent: octaves, aspn: math.MaxInt, number: 2, cycle: math.MinInt, want: spelling.C(), wantASPN: math.MinInt},
 			{name: "two octaves below the smallest octave", adjacent: octaves, aspn: math.MaxInt, number: 1, cycle: math.MinInt, cannotBuildIt: true},
 			{name: "widest interval eight cycles", adjacent: widest, aspn: math.MinInt, number: 1, cycle: 8, want: bFive, wantASPN: 1317624576693539399},
@@ -568,8 +570,10 @@ func TestWrittenOctaveBeyondInt(t *testing.T) {
 				require.NoError(t, err)
 				exact := exactClosed(tc.adjacent)
 				c := exact.at(tc.number, tc.cycle)
-				require.False(t, intFits(new(big.Int).Quo(c.t, big.NewInt(letter.Count))),
-					"the letter steps of the cycles divided by seven must lie beyond int")
+				// The class of inputs: letter steps of at least 7·MaxInt + 7 or
+				// below 7·MinInt, that is, ⌊letters/7⌋ beyond int.
+				require.False(t, intFits(new(big.Int).Div(c.t, big.NewInt(letter.Count))),
+					"the letter steps of the transfer divided by seven must lie beyond int")
 				first := note.MustFromASPN(spelling.C(), tc.aspn, cents.Zero(), nil)
 				got, err := m.NoteFromIn(traditional, first, tc.number, tc.cycle)
 				want := nameAtASPN(spelling.C(), tc.aspn, traditionalSteps, 1).moved(c)
