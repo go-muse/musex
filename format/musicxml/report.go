@@ -1,0 +1,392 @@
+package musicxml
+
+import (
+	"slices"
+
+	"github.com/go-muse/musex/duration"
+)
+
+// Report is an immutable ordered list of report entries: the content of the
+// document that the import did not transfer, and the content that it
+// converted. A nil Report and the zero Report are empty.
+//
+// The entries come in the order of the document: the header entries first,
+// then the parts in the order of the part-list; in a part, its part-level
+// entries, then the measures in order, and in a measure, its elements in the
+// order of the document.
+//
+// Every method accepts a nil receiver as an empty report. Methods that return
+// entries return new slices in report order, including new Components slices;
+// changing them does not change the report. An empty list is nil. In this
+// version only empty reports exist: a filled report is made by the import.
+type Report struct {
+	entries []Entry
+}
+
+// Len returns the number of entries; 0 for an empty report.
+func (r *Report) Len() int {
+	if r == nil {
+		return 0
+	}
+	return len(r.entries)
+}
+
+// Entries returns all entries.
+func (r *Report) Entries() []Entry {
+	return r.filter(func(Entry) bool { return true })
+}
+
+// ByKind returns the entries of kind k.
+func (r *Report) ByKind(k EntryKind) []Entry {
+	return r.filter(func(e Entry) bool { return e.Kind == k })
+}
+
+// ByElement returns the entries of element e.
+func (r *Report) ByElement(e Element) []Entry {
+	return r.filter(func(x Entry) bool { return x.Element == e })
+}
+
+// ByConversion returns the conversion entries with conversion c. It returns
+// nil for the zero c.
+func (r *Report) ByConversion(c Conversion) []Entry {
+	if c == 0 {
+		return nil
+	}
+	return r.filter(func(e Entry) bool { return e.Kind == EntryConversion && e.Conversion == c })
+}
+
+// ByPart returns the entries of the file part with the 1-based ordinal n:
+// the entries at the part and measure levels whose PartOrdinal is n.
+func (r *Report) ByPart(n int) []Entry {
+	return r.filter(func(e Entry) bool {
+		return (e.Place.Level == LevelPart || e.Place.Level == LevelMeasure) && e.Place.PartOrdinal == n
+	})
+}
+
+// Header returns the entries at the header level.
+func (r *Report) Header() []Entry {
+	return r.filter(func(e Entry) bool { return e.Place.Level == LevelHeader })
+}
+
+// ByReason returns the loss entries with reason reason. For the zero reason it
+// returns the losses without a reason.
+func (r *Report) ByReason(reason Reason) []Entry {
+	return r.filter(func(e Entry) bool { return e.Kind == EntryLoss && e.Reason == reason })
+}
+
+// Totals returns one ElementTotal per element, in the order of the first
+// entry of the element; its Count is the sum of the Count of the entries of
+// the element.
+func (r *Report) Totals() []ElementTotal {
+	if r.Len() == 0 {
+		return nil
+	}
+	var out []ElementTotal
+	index := make(map[Element]int)
+	for _, e := range r.entries {
+		i, ok := index[e.Element]
+		if !ok {
+			i = len(out)
+			index[e.Element] = i
+			out = append(out, ElementTotal{Element: e.Element})
+		}
+		out[i].Count += e.Count
+	}
+	return out
+}
+
+// Total returns the sum of the Count of the entries of element e; 0 when there
+// are none.
+func (r *Report) Total(e Element) int {
+	if r == nil {
+		return 0
+	}
+	total := 0
+	for _, x := range r.entries {
+		if x.Element == e {
+			total += x.Count
+		}
+	}
+	return total
+}
+
+// Equal reports whether r and other have the same entries in the same order
+// by Entry.Equal. A nil and an empty report are equal.
+func (r *Report) Equal(other *Report) bool {
+	if r.Len() != other.Len() {
+		return false
+	}
+	if r.Len() == 0 {
+		return true
+	}
+	return slices.EqualFunc(r.entries, other.entries, Entry.Equal)
+}
+
+// filter returns new copies of the entries that keep accepts, or nil.
+func (r *Report) filter(keep func(Entry) bool) []Entry {
+	if r == nil {
+		return nil
+	}
+	var out []Entry
+	for _, e := range r.entries {
+		if keep(e) {
+			e.Components = slices.Clone(e.Components)
+			out = append(out, e)
+		}
+	}
+	return out
+}
+
+// EntryKind is the kind of a report entry. The zero value is invalid.
+type EntryKind uint8
+
+// Entry kinds.
+const (
+	// EntryLoss is content of the document that is not transferred.
+	EntryLoss EntryKind = iota + 1
+	// EntryConversion is content that is transferred in another form.
+	EntryConversion
+)
+
+// IsValid reports whether k is one of the named entry kinds.
+func (k EntryKind) IsValid() bool {
+	return k == EntryLoss || k == EntryConversion
+}
+
+// String returns "loss" or "conversion", or "EntryKind(invalid)" for any
+// other value.
+func (k EntryKind) String() string {
+	switch k {
+	case EntryLoss:
+		return "loss"
+	case EntryConversion:
+		return "conversion"
+	default:
+		return "EntryKind(invalid)"
+	}
+}
+
+// Entry is one report entry. Copying an Entry copies its fields; the copies
+// share the Components slice.
+type Entry struct {
+	// Kind is the kind of the entry.
+	Kind EntryKind
+	// Element is the element of the parsed document.
+	Element Element
+	// Components names the attributes and child elements of the element that
+	// are not transferred, in the order of the document; losses only. It is
+	// empty when the element is not transferred at all.
+	Components []Component
+	// Conversion names the conversion; conversions only.
+	Conversion Conversion
+	// Reason is the reason of the loss; losses only, zero when there is none.
+	Reason Reason
+	// Count is the number of occurrences that the entry stands for, at least
+	// 1.
+	Count int
+	// Place is the address of the entry.
+	Place Place
+	// Comment is free text for people; programs do not rely on it.
+	Comment string
+}
+
+// Equal reports whether e and other have equal fields: all fields by ==, and
+// Components element by element, with a nil and an empty slice equal.
+func (e Entry) Equal(other Entry) bool {
+	return e.Kind == other.Kind &&
+		e.Element == other.Element &&
+		slices.Equal(e.Components, other.Components) &&
+		e.Conversion == other.Conversion &&
+		e.Reason == other.Reason &&
+		e.Count == other.Count &&
+		e.Place == other.Place &&
+		e.Comment == other.Comment
+}
+
+// Element names an element of the parsed document by its parent and its name,
+// such as direction-type/dynamics or note/lyric. The header and the musical
+// data of a measure have the parents ParentScore and ParentMeasure, which do
+// not depend on the kind of the document. An element outside the list of
+// MusicXML elements has the name of its parent element in the document.
+// Elements are comparable with ==, which matches Equal.
+type Element struct {
+	// Parent is the level of the element list, or the parent element.
+	Parent string
+	// Name is the name of the element.
+	Name string
+}
+
+// The parents of the header and the measure levels, which do not depend on
+// the kind of the document.
+const (
+	// ParentScore is the parent of the elements of the score header, such as
+	// score/work and score/credit.
+	ParentScore = "score"
+	// ParentMeasure is the parent of the musical data of a measure, such as
+	// measure/harmony and measure/sound.
+	ParentMeasure = "measure"
+)
+
+// String returns Parent + "/" + Name.
+func (e Element) String() string {
+	return e.Parent + "/" + e.Name
+}
+
+// Equal reports whether e == other.
+func (e Element) Equal(other Element) bool {
+	return e == other
+}
+
+// Component is an attribute or a child element of an element. Components are
+// comparable with ==, which matches Equal.
+type Component struct {
+	// Name is the name of the attribute or child element. Attribute names
+	// with a namespace have their prefix, such as xml:lang.
+	Name string
+	// Attribute reports whether the component is an attribute.
+	Attribute bool
+}
+
+// String returns "@" + Name for an attribute and Name for a child element.
+func (c Component) String() string {
+	if c.Attribute {
+		return "@" + c.Name
+	}
+	return c.Name
+}
+
+// Equal reports whether c == other.
+func (c Component) Equal(other Component) bool {
+	return c == other
+}
+
+// Conversion names a conversion. The zero value means none. The closed list
+// of conversions is introduced by later versions; programs must handle values
+// that they do not know.
+type Conversion uint8
+
+// IsValid reports whether c is a named conversion. This version names none.
+func (c Conversion) IsValid() bool {
+	return false
+}
+
+// String returns "Conversion(none)" for zero and "Conversion(invalid)" for any
+// other value.
+func (c Conversion) String() string {
+	if c == 0 {
+		return "Conversion(none)"
+	}
+	return "Conversion(invalid)"
+}
+
+// Reason is the reason of a loss. The zero value means none. The closed list
+// of reasons is introduced by later versions; programs must handle values
+// that they do not know.
+type Reason uint8
+
+// IsValid reports whether r is a named reason. This version names none.
+func (r Reason) IsValid() bool {
+	return false
+}
+
+// String returns "Reason(none)" for zero and "Reason(invalid)" for any other
+// value.
+func (r Reason) String() string {
+	if r == 0 {
+		return "Reason(none)"
+	}
+	return "Reason(invalid)"
+}
+
+// Level is the level of a place. The zero value means no place.
+type Level uint8
+
+// Levels.
+const (
+	// LevelHeader is the header of the document.
+	LevelHeader Level = iota + 1
+	// LevelPart is a part of the file.
+	LevelPart
+	// LevelMeasure is a measure of a part of the file.
+	LevelMeasure
+)
+
+// IsValid reports whether l is one of the named levels.
+func (l Level) IsValid() bool {
+	return l >= LevelHeader && l <= LevelMeasure
+}
+
+// String returns "header", "part" or "measure"; "Level(none)" for zero and
+// "Level(invalid)" for any other value.
+func (l Level) String() string {
+	switch l {
+	case 0:
+		return "Level(none)"
+	case LevelHeader:
+		return "header"
+	case LevelPart:
+		return "part"
+	case LevelMeasure:
+		return "measure"
+	default:
+		return "Level(invalid)"
+	}
+}
+
+// Place is the address of an entry or a refusal. Fields that do not belong to
+// the level are zero; programs read the fields by Level:
+//
+//   - 0: nothing, no place (refusals only);
+//   - LevelHeader: only Level;
+//   - LevelPart: PartID and PartOrdinal;
+//   - LevelMeasure: PartID, PartOrdinal, MeasureOrdinal, MeasureNumber, Bar
+//     and Offset; Voice when HasVoice; Staff when the element has a staff
+//     number.
+//
+// Places are comparable with ==, which matches Equal.
+type Place struct {
+	// Level is the level of the place.
+	Level Level
+	// PartID is the id of the file part; part and measure levels.
+	PartID string
+	// PartOrdinal is the 1-based ordinal of the file part; part and measure
+	// levels.
+	PartOrdinal int
+	// MeasureOrdinal is the 1-based ordinal of the measure in its file part;
+	// measure level.
+	MeasureOrdinal int
+	// MeasureNumber is the number attribute of the measure; measure level.
+	MeasureNumber string
+	// Bar is the bar of the track; measure level. It is -1 when it is not
+	// known yet, which only refusals allow.
+	Bar int
+	// Offset is the position in the bar; measure level. It is unset when it
+	// is not known yet, which only refusals allow.
+	Offset duration.Position
+	// Voice is the voice value of the file as it is; measure level, when
+	// HasVoice.
+	Voice string
+	// HasVoice reports whether the element has a voice value.
+	HasVoice bool
+	// Staff is the staff number, at least 1; measure level, 0 when the element
+	// has none.
+	Staff int
+}
+
+// IsSet reports whether p names a place: whether its Level is valid.
+func (p Place) IsSet() bool {
+	return p.Level.IsValid()
+}
+
+// Equal reports whether p == other.
+func (p Place) Equal(other Place) bool {
+	return p == other
+}
+
+// ElementTotal is the sum of the occurrence counts of one element.
+type ElementTotal struct {
+	// Element is the element.
+	Element Element
+	// Count is the sum of the Count of its entries.
+	Count int
+}
