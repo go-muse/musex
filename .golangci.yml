@@ -27,14 +27,25 @@ linters:
             - github.com/go-muse/musex/
             - golang.org/x/text/cases$
             - golang.org/x/text/unicode/norm$
-        # Test files, including examples and fuzz tests: the standard library,
-        # any musex package, and Testify.
+        # Test files outside format/musicxml, including examples and fuzz
+        # tests: the standard library, any musex package, and Testify.
         tests:
           list-mode: strict
           files:
             - "$test"
+            - "!**/format/musicxml/*_test.go"
           allow:
             - $gostd
+            - github.com/go-muse/musex/
+            - github.com/stretchr/testify/
+        # Test files of format/musicxml: as tests, plus go-muse/musicxml.
+        format-musicxml-tests:
+          list-mode: strict
+          files:
+            - "**/format/musicxml/*_test.go"
+          allow:
+            - $gostd
+            - github.com/go-muse/musicxml$
             - github.com/go-muse/musex/
             - github.com/stretchr/testify/
 
