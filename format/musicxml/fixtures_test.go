@@ -196,6 +196,9 @@ func directionType(child string) string { return "<direction-type>" + child + "<
 type xmeasure struct {
 	attrs   string // attributes of the measure element, each with a leading space
 	content []string
+	// absentInTimewise leaves the part out of this measure of
+	// score-timewise; score-partwise has the measure with its content.
+	absentInTimewise bool
 }
 
 // measureN is a measure with the number attribute and music data.
@@ -210,6 +213,12 @@ func (m xmeasure) withAttrs(a string) xmeasure {
 
 // implicit marks the measure implicit="yes".
 func (m xmeasure) implicit() xmeasure { return m.withAttrs(` implicit="yes"`) }
+
+// absent leaves the part out of this measure in score-timewise.
+func (m xmeasure) absent() xmeasure {
+	m.absentInTimewise = true
+	return m
+}
 
 // stringify turns notes and other values into the strings of content.
 func stringify(items ...any) []string {
@@ -317,7 +326,7 @@ func (d xdoc) timewise() string {
 		}
 		b.WriteString("<measure" + attrs + ">")
 		for _, p := range d.parts {
-			if i < len(p.measures) {
+			if i < len(p.measures) && !p.measures[i].absentInTimewise {
 				b.WriteString(`<part id="` + p.id + `">` + strings.Join(p.measures[i].content, "") + "</part>")
 			}
 		}

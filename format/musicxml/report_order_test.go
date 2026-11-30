@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/go-muse/musex/format/musicxml"
+	"github.com/go-muse/musex/measure"
 	"github.com/go-muse/musex/meter"
 
 	"github.com/stretchr/testify/assert"
@@ -207,21 +208,26 @@ func TestTimewiseEqualsPartwise(t *testing.T) {
 func TestTimewiseMissingParts(t *testing.T) {
 	t.Parallel()
 
-	t.Run("score-part in no measure has no time: Е-6 without a fallback meter", func(t *testing.T) {
+	t.Run("part that first appears in measure 2 has no time: Е-6", func(t *testing.T) {
 		t.Parallel()
-		res, err := importText(t, kp33().timewise())
-		refusal := requireRefusal(t, res, err, musicxml.ErrNoMeter)
-		assert.Equal(t, inPart(refusalPlace(1, "1", "0"), "P2", 2), refusal.Place)
+		for _, text := range []string{docLatePart().partwise(), docLatePart().timewise()} {
+			res, err := importText(t, text)
+			refusal := requireRefusal(t, res, err, musicxml.ErrNoMeter)
+			assert.Equal(t, inPart(refusalPlace(1, "1", "0"), "P2", 2), refusal.Place)
+		}
 	})
-	t.Run("score-part in no measure gives a part of empty bars", func(t *testing.T) {
+	t.Run("part that first appears in measure 2 with a fallback meter", func(t *testing.T) {
 		t.Parallel()
-		res := mustImportText(t, kp33().timewise(), musicxml.WithFallbackMeter(meter.FourFour()))
+		fallback := musicxml.WithFallbackMeter(meter.FourFour())
+		partwise := viewOf(t, mustImportText(t, docLatePart().partwise(), fallback))
+		res := mustImportText(t, docLatePart().timewise(), fallback)
+		assert.Equal(t, partwise, viewOf(t, res))
+
 		require.Len(t, res.Parts, 2)
 		p2 := res.Parts[1]
-		assert.Equal(t, musicxml.FilePart{ID: "P2", Name: "Part 2", Ordinal: 2}, p2.File)
-		assert.Equal(t, grid4(1), gridText(p2))
-		assert.Equal(t, []musicxml.VoiceSource{unmatched()}, sources(t, p2))
-		assert.Equal(t, [][]ev{nil}, allEvents(t, p2))
+		assert.Equal(t, measure.MustNew(meter.FourFour()).MustWithMark(2, meter.FourFour()).MustWithBarCount(2).String(),
+			gridText(p2))
+		assert.Equal(t, [][]ev{{at("1/1", "E4", "w:1")}}, allEvents(t, p2))
 		assertEntries(t, nil, res.Report)
 	})
 	t.Run("part missing in a later measure", func(t *testing.T) {

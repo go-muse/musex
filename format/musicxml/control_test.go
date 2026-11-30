@@ -72,6 +72,7 @@ func TestControlExamples(t *testing.T) {
 		{"КП-43 concert-score in defaults", testKP43},
 		{"КП-44 single implicit measure", testKP44},
 		{"КП-45 implicit measure before another meter", testKP45},
+		{"КП-46 score-timewise score-part without part", testKP46},
 	}
 
 	for _, tt := range tests {
@@ -590,4 +591,15 @@ func testKP45(t *testing.T) {
 	assert.Equal(t, []musicxml.MeasureSource{{Bar: 1, Ordinal: 1, Number: "0"}, {Bar: 2, Ordinal: 2, Number: "1"}},
 		p.Measures)
 	assertEntries(t, nil, res.Report)
+}
+
+func testKP46(t *testing.T) {
+	res := mustImportText(t, kp33().timewise())
+	p := onlyPart(t, res)
+
+	assert.Equal(t, p1(), p.File)
+	assertEntries(t, []musicxml.Entry{
+		loss("part-list/score-part", partPlace("P2", 2), musicxml.ReasonNoMeasures),
+	}, res.Report)
+	assert.Equal(t, viewOf(t, mustImportText(t, kp33().partwise())), viewOf(t, res), "the result of КП-33")
 }
