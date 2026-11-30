@@ -1,0 +1,1393 @@
+package musicxml
+
+import (
+	"cmp"
+	"errors"
+	"reflect"
+	"slices"
+	"strconv"
+	"strings"
+
+	"github.com/go-muse/musex/alteration"
+	"github.com/go-muse/musex/cents"
+	"github.com/go-muse/musex/common/fraction"
+	"github.com/go-muse/musex/duration"
+	"github.com/go-muse/musex/instrument"
+	"github.com/go-muse/musex/letter"
+	"github.com/go-muse/musex/meter"
+	"github.com/go-muse/musex/note"
+	"github.com/go-muse/musex/settings"
+	"github.com/go-muse/musex/spelling"
+	"github.com/go-muse/musex/tuplet"
+
+	gomusicxml "github.com/go-muse/musicxml"
+)
+
+// The walk of the document (stage 4 of the import): the header, then the parts
+// in the order of the part-list; in a part, its part-level entries, its
+// instrument and its measures in order. The walk reads the document only. It
+// collects the events and the entries of every measure; the lengths of the
+// measures, the grids and the tracks are made afterwards (assemble.go),
+// because the length of a measure depends on the measures of all parts.
+
+// config is the applied settings of an import.
+type config struct {
+	pitchMode  PitchMode
+	microtones MicrotoneMode
+	rule       InstrumentRule
+	fallback   meter.Meter
+}
+
+// importer holds the state of one import.
+type importer struct {
+	cfg    config
+	doc    *docInput
+	header block
+	parts  []*partState
+}
+
+// voiceKey identifies a voice of a part: a voice value of the file, or a
+// layer of notes without a voice value.
+type voiceKey struct {
+	layer int // the 1-based layer; 0 for a voice value of the file
+	value string
+}
+
+// appearance is the place of the first appearance of a voice value.
+type appearance struct {
+	measure, index int
+}
+
+// less reports whether a comes before b.
+func (a appearance) less(b appearance) bool {
+	return a.measure < b.measure || (a.measure == b.measure && a.index < b.index)
+}
+
+// partState is the state of the walk of one file part.
+type partState struct {
+	in      *partInput
+	id      string
+	inst    *instrument.Instrument
+	blk     block // the part-level entries: score-part and its children
+	pitches PitchMode
+
+	staffNotes int // notes with staff (П-16)
+	unvoiced   int // notes without voice, except grace notes (П-17)
+	maxStaves  int
+	transposed bool
+
+	divisions    fraction.Fraction
+	hasDivisions bool
+	current      meter.Meter // the last declared meter of the part
+	pending      meter.Meter // set: the meter applies from the next measure
+	slashAll     bool
+	slashStaves  map[int]bool
+	layers       int
+	usedLayers   map[int]bool
+	first        map[string]appearance
+
+	measures []*measureState
+}
+
+// measureState is a measure of a part: its entries, its events and, after
+// assembling, its length and bar.
+type measureState struct {
+	ordinal  int
+	in       *measureInput
+	blk      *block // the block of score/measure
+	meter    meter.Meter
+	mark     bool // a time signature of the part applies from this measure
+	content  fraction.Fraction
+	events   []*evt
+	others   []span
+	layerEnd map[int]fraction.Fraction
+
+	nominal fraction.Fraction
+	length  fraction.Fraction
+	bar     int
+}
+
+// span is the time of a note that is not an event, which becomes part of a gap
+// of its voice (П-24).
+type span struct {
+	start, end fraction.Fraction
+	voice      voiceKey
+	index      int
+}
+
+// evt is an event of a voice in a measure.
+type evt struct {
+	index         int
+	start, length fraction.Fraction
+	notes         []note.Note
+	rest          bool
+	measureRest   bool // a rest with measure="yes"
+	fullMeasure   bool // the only event of its voice: a rest of the whole bar
+	mismatch      bool // the written value differs from the duration
+	written       duration.Written
+	hasWritten    bool
+	voice         voiceKey
+	gap           fraction.Fraction // the gap before the event, 0 when none
+	stop          fraction.Fraction // the end of the event in its measure
+	blk, restBlk  *block
+	at            where
+}
+
+// end returns the end of e in its measure.
+func (e *evt) end() fraction.Fraction {
+	return e.stop
+}
+
+// noteHead is the last note without chord in a measure: the first note of the
+// chord of the following notes with chord.
+type noteHead struct {
+	start, length fraction.Fraction
+	ev            *evt // nil when the note is not an event
+	voice         voiceKey
+}
+
+// walkHeader adds the entries of the header of the document (П-30, П-31).
+func (im *importer) walkHeader() {
+	at := where{level: LevelHeader, pos: fraction.Zero()}
+	for _, c := range im.doc.header {
+		e := Element{ParentScore, c.name}
+		switch c.name {
+		case "part", "measure":
+		case "part-list":
+			b := im.header.sub()
+			for _, pc := range nodeOf(im.doc.partList).children() {
+				if pc.name == "part-group" {
+					im.element(b, Element{"part-list", pc.name}, pc.value, at)
+				}
+			}
+		case "defaults":
+			if d, ok := as[gomusicxml.Defaults](c.value); ok && d.ConcertScore != nil {
+				im.header.add(loss(Element{"defaults", "concert-score"}, at, ReasonTranspositionNotApplied))
+			}
+		default:
+			im.element(&im.header, e, c.value, at)
+		}
+	}
+}
+
+// walkParts walks the parts in the order of the part-list and returns the
+// first refusal.
+func (im *importer) walkParts() error {
+	for _, in := range im.doc.parts {
+		p := &partState{
+			in:          in,
+			id:          in.scorePart.ID,
+			pitches:     im.cfg.pitchMode,
+			slashStaves: make(map[int]bool),
+			usedLayers:  make(map[int]bool),
+			first:       make(map[string]appearance),
+		}
+		im.parts = append(im.parts, p)
+		if !in.hasPart {
+			continue
+		}
+		if err := im.walkPart(p); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// partWhere returns the place of the part-level entries of p.
+func (p *partState) partWhere() where {
+	return where{level: LevelPart, partID: p.id, partOrdinal: p.in.ordinal, pos: fraction.Zero()}
+}
+
+// walkPart walks one part that has a part element.
+func (im *importer) walkPart(p *partState) error {
+	sp := p.in.scorePart
+	at := p.partWhere()
+	for _, c := range nodeOf(sp).children() {
+		switch c.name {
+		case "part-name", "part-abbreviation":
+		default:
+			im.element(&p.blk, Element{"score-part", c.name}, c.value, at)
+		}
+	}
+	if len(p.in.measures) == 0 {
+		return &Error{Kind: ErrInconsistent, Place: partPlace(p.id, p.in.ordinal)}
+	}
+	if err := im.instrument(p); err != nil {
+		return err
+	}
+	if im.cfg.fallback.IsSet() {
+		p.current = im.cfg.fallback
+	}
+	for i := range p.in.measures {
+		if err := im.walkMeasure(p, i); err != nil {
+			return err
+		}
+	}
+	if p.transposed {
+		p.pitches = PitchWritten
+	}
+	if p.maxStaves > 1 && p.staffNotes > 0 {
+		r := loss(Element{"note", "staff"}, at, 0)
+		r.entry.Count = p.staffNotes
+		p.blk.add(r)
+	}
+	if p.unvoiced > 0 {
+		r := conversion(Element{ParentMeasure, "note"}, at, ConversionVoiceNotGiven)
+		r.entry.Count = p.unvoiced
+		p.blk.add(r)
+	}
+	return nil
+}
+
+// filePart returns the information about the file part of p.
+func (p *partState) filePart() FilePart {
+	sp := p.in.scorePart
+	fp := FilePart{ID: sp.ID, Name: sp.PartName.Value, Ordinal: p.in.ordinal}
+	if sp.PartAbbreviation != nil {
+		fp.Abbreviation = sp.PartAbbreviation.Value
+	}
+	return fp
+}
+
+// instrument obtains the instrument of p (П-7, 4.4).
+func (im *importer) instrument(p *partState) error {
+	place := partPlace(p.id, p.in.ordinal)
+	if im.cfg.rule != nil {
+		inst, err := im.cfg.rule(p.filePart())
+		if err != nil {
+			return &Error{Kind: ErrNoInstrument, Place: place, Cause: err}
+		}
+		if inst == nil || !inst.IsValid() {
+			return &Error{Kind: ErrNoInstrument, Place: place}
+		}
+		p.inst = inst
+		return nil
+	}
+	name := p.in.scorePart.PartName.Value
+	if name == "" {
+		name = p.id
+	}
+	inst, err := instrument.FromParts(name, settings.Standard(), instrument.Range{})
+	if err != nil {
+		e := fromMusex(err)
+		e.Place = place
+		return e
+	}
+	p.inst = inst
+	return nil
+}
+
+// measureWalk is the walk of one measure of a part.
+type measureWalk struct {
+	im      *importer
+	p       *partState
+	ms      *measureState
+	base    where
+	counter fraction.Fraction
+	head    *noteHead
+	timeAt0 bool // a time signature of the part at the position 0
+}
+
+// walkMeasure walks the measure with the index i of p and returns the first
+// refusal in it (12.4).
+func (im *importer) walkMeasure(p *partState, i int) error {
+	in := &p.in.measures[i]
+	ms := &measureState{ordinal: i + 1, in: in, content: fraction.Zero(), layerEnd: make(map[int]fraction.Fraction)}
+	p.measures = append(p.measures, ms)
+	if p.pending.IsSet() {
+		p.current, p.pending = p.pending, meter.Meter{}
+		ms.mark = true
+	}
+	ms.meter = p.current
+	mw := &measureWalk{
+		im: im, p: p, ms: ms,
+		base: where{
+			level: LevelMeasure, partID: p.id, partOrdinal: p.in.ordinal,
+			measure: ms.ordinal, number: in.number, pos: fraction.Zero(),
+		},
+		counter: fraction.Zero(),
+	}
+	ms.blk = &block{}
+	ms.blk.partial = partialLoss(Element{ParentScore, "measure"}, mw.base, measureComponents(in.element))
+
+	failed, failIndex := error(nil), -1
+	for j, c := range in.content {
+		if err := mw.element(j, c); err != nil {
+			failed, failIndex = err, j
+			break
+		}
+	}
+	type keyed struct {
+		key int
+		err error
+	}
+	var found []keyed
+	if failed != nil {
+		found = append(found, keyed{failIndex, failed})
+	}
+	if e := mw.overlaps(); e != nil {
+		found = append(found, keyed{e.index, e.err})
+	}
+	if ms.ordinal == 1 && !mw.timeAt0 && !im.cfg.fallback.IsSet() &&
+		(failed == nil || !hasPartTime(in.content[failIndex:])) {
+		pl := placeOf(mw.base)
+		found = append(found, keyed{-1, &Error{Kind: ErrNoMeter, Place: pl}})
+	}
+	if len(found) > 0 {
+		best := slices.MinFunc(found, func(a, b keyed) int { return cmp.Compare(a.key, b.key) })
+		return best.err
+	}
+	mw.finish()
+	return nil
+}
+
+// hasPartTime reports whether the content cs holds a time signature that
+// could set the meter of the part.
+func hasPartTime(cs []content) bool {
+	for _, c := range cs {
+		if c.Attributes == nil {
+			continue
+		}
+		for _, t := range c.Attributes.Time {
+			if t.SenzaMisura == nil && (t.Number == nil || *t.Number <= 1) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// measureComponents returns the untransferred attributes of the measure
+// element m: text, and non-controlling="yes" (П-14).
+func measureComponents(m any) []Component {
+	var text *gomusicxml.MeasureText
+	var nonControlling *gomusicxml.YesNo
+	switch v := m.(type) {
+	case *gomusicxml.ScorePartwisePartMeasure:
+		text, nonControlling = v.Text, v.NonControlling
+	case *gomusicxml.ScoreTimewiseMeasure:
+		text, nonControlling = v.Text, v.NonControlling
+	}
+	var out []Component
+	if text != nil {
+		out = append(out, Component{Name: "text", Attribute: true})
+	}
+	if isYes(nonControlling) {
+		out = append(out, Component{Name: "non-controlling", Attribute: true})
+	}
+	return out
+}
+
+// placeOf returns the place of a refusal of the walk at w: its bar is not
+// known yet (КР-MX-18).
+func placeOf(w where) Place {
+	p := Place{Level: w.level, PartID: w.partID, PartOrdinal: w.partOrdinal}
+	if w.level == LevelMeasure {
+		p.MeasureOrdinal = w.measure
+		p.MeasureNumber = w.number
+		p.Bar = -1
+		p.Offset = duration.MustPositionFromFraction(w.pos)
+		p.Voice, p.HasVoice, p.Staff = w.voice, w.hasVoice, w.staff
+	}
+	return p
+}
+
+// refuse returns a new refusal of kind kind with the cause cause at w.
+func (mw *measureWalk) refuse(kind, cause error, w where) *Error {
+	return &Error{Kind: kind, Place: placeOf(w), Cause: cause}
+}
+
+// placed returns err, a refusal without a place or an error of a musex
+// package, as a refusal at w.
+func (mw *measureWalk) placed(err error, w where) error {
+	e := fromMusex(err)
+	if !e.Place.IsSet() {
+		e.Place = placeOf(w)
+	}
+	return e
+}
+
+// at returns the place of an element at the counter.
+func (mw *measureWalk) at() where {
+	w := mw.base
+	w.pos = mw.counter
+	return w
+}
+
+// advance moves the counter by d; it refuses a position out of the range of
+// exact arithmetic with ErrOutOfRange at w.
+func (mw *measureWalk) advance(d fraction.Fraction, w where) error {
+	next, err := mw.counter.Add(d)
+	if err != nil {
+		return mw.placed(err, w)
+	}
+	mw.counter = next
+	if mw.counter.Greater(mw.ms.content) {
+		mw.ms.content = mw.counter
+	}
+	return nil
+}
+
+// length returns the length of the duration value dur in divisions of the
+// current divisions, in whole notes.
+func (mw *measureWalk) length(dur float64, w where) (fraction.Fraction, error) {
+	if !mw.p.hasDivisions {
+		return fraction.Fraction{}, mw.refuse(ErrInconsistent, nil, w)
+	}
+	d, err := positiveDecimal(dur)
+	if err != nil {
+		return fraction.Fraction{}, mw.placed(err, w)
+	}
+	den, err := mw.p.divisions.MulInt(4)
+	if err != nil {
+		return fraction.Fraction{}, mw.placed(err, w)
+	}
+	l, err := d.Div(den)
+	if err != nil {
+		return fraction.Fraction{}, mw.placed(err, w)
+	}
+	return l, nil
+}
+
+// element walks the element with the index j of the musical data.
+func (mw *measureWalk) element(j int, c content) error {
+	at := mw.at()
+	switch {
+	case c.Note != nil:
+		return mw.note(j, c.Note)
+	case c.Backup != nil:
+		l, err := mw.length(float64(c.Backup.Duration), at)
+		if err != nil {
+			return err
+		}
+		next, err := mw.counter.Sub(l)
+		if err != nil {
+			return mw.placed(err, at)
+		}
+		if next.Sign() < 0 {
+			return mw.refuse(ErrInconsistent, nil, at)
+		}
+		mw.ms.blk.add(transferredParts(Element{ParentMeasure, "backup"}, at, nodeOf(c.Backup), "duration"))
+		mw.counter = next
+	case c.Forward != nil:
+		w := at.withVoice(c.Forward.Voice).withStaff(staffOf(c.Forward.Staff))
+		l, err := mw.length(float64(c.Forward.Duration), w)
+		if err != nil {
+			return err
+		}
+		mw.ms.blk.add(transferredParts(Element{ParentMeasure, "forward"}, w, nodeOf(c.Forward), "duration", "voice", "staff"))
+		return mw.advance(l, w)
+	case c.Attributes != nil:
+		return mw.attributes(c.Attributes, at)
+	case c.Direction != nil:
+		return mw.direction(c.Direction, at)
+	case c.Harmony != nil:
+		mw.ms.blk.add(loss(Element{ParentMeasure, "harmony"}, at.withStaff(staffOf(c.Harmony.Staff)), 0))
+	case c.Sound != nil:
+		mw.ms.blk.add(soundLoss(Element{ParentMeasure, "sound"}, c.Sound, at))
+	case c.Barline != nil:
+		mw.im.container(mw.ms.blk, Element{ParentMeasure, "barline"}, reflect.ValueOf(c.Barline), at)
+	case c.Print != nil:
+	default:
+		name := ""
+		switch {
+		case c.FiguredBass != nil:
+			name = "figured-bass"
+		case c.Listening != nil:
+			name = "listening"
+		case c.Grouping != nil:
+			name = "grouping"
+		case c.Link != nil:
+			name = "link"
+		case c.Bookmark != nil:
+			name = "bookmark"
+		}
+		if name != "" {
+			mw.ms.blk.add(loss(Element{ParentMeasure, name}, at, 0))
+		}
+	}
+	return nil
+}
+
+// transferredParts returns the loss of parts of the transferred element e:
+// its attributes and children that are neither in transferred nor layout, or
+// nil when there are none.
+func transferredParts(e Element, w where, n node, transferred ...string) *rec {
+	keep := setOf(transferred...)
+	var comps []Component
+	for _, a := range n.attrs() {
+		if !keep[a] && !layoutAttrs[a] {
+			comps = append(comps, Component{Name: a, Attribute: true})
+		}
+	}
+	seen := make(map[string]bool)
+	for _, c := range n.children() {
+		if !keep[c.name] && !seen[c.name] {
+			seen[c.name] = true
+			comps = append(comps, Component{Name: c.name})
+		}
+	}
+	return partialLoss(e, w, comps)
+}
+
+// staffOf returns the staff number s, or 0 when it is absent.
+func staffOf[T ~uint64](s *T) int {
+	if s == nil || uint64(*s) > uint64(^uint(0)>>1) {
+		return 0
+	}
+	return int(*s)
+}
+
+// soundLoss returns the loss of a sound element: with the reason "not yet
+// imported" when it has a tempo (П-27, П-31).
+func soundLoss(e Element, s *gomusicxml.Sound, w where) *rec {
+	reason := Reason(0)
+	if s.Tempo != nil {
+		reason = ReasonNotYetImported
+	}
+	return loss(e, w, reason)
+}
+
+// attributes walks an attributes element (П-10, П-26, П-30).
+func (mw *measureWalk) attributes(a *gomusicxml.Attributes, at where) error {
+	b := mw.ms.blk.sub()
+	for _, c := range nodeOf(a).children() {
+		e := Element{"attributes", c.name}
+		w := at.withStaff(numberAttr(c.value))
+		switch c.name {
+		case "divisions":
+			d, err := positiveDecimal(float64(*a.Divisions))
+			if err != nil {
+				return mw.placed(err, w)
+			}
+			mw.p.divisions, mw.p.hasDivisions = d, true
+		case "time":
+			t, _ := as[gomusicxml.Time](c.value)
+			if err := mw.time(b, t, w); err != nil {
+				return err
+			}
+		case "staves":
+			if n, err := toInt(*a.Staves); err == nil && n > mw.p.maxStaves {
+				mw.p.maxStaves = n
+			}
+			b.add(loss(e, w, 0))
+		case "transpose":
+			mw.p.transposed = true
+			b.add(loss(e, w, ReasonTranspositionNotApplied))
+		case "staff-details":
+			for _, sc := range (node{value: c.value}).children() {
+				if sc.name == "staff-tuning" || sc.name == "capo" {
+					b.add(loss(Element{"staff-details", sc.name}, w, 0))
+				}
+			}
+		case "measure-style":
+			ms, _ := as[gomusicxml.MeasureStyle](c.value)
+			mw.measureStyle(b, ms, w)
+		default:
+			mw.im.element(b, e, c.value, w)
+		}
+	}
+	return nil
+}
+
+// measureStyle walks a measure-style element: its named children are
+// reported, the rest is layout (П-24, П-25, П-28, П-30).
+func (mw *measureWalk) measureStyle(b *block, ms *gomusicxml.MeasureStyle, w where) {
+	for _, c := range nodeOf(ms).children() {
+		e := Element{"measure-style", c.name}
+		switch c.name {
+		case "multiple-rest":
+			b.add(loss(e, w, ReasonNotYetImported))
+		case "measure-repeat", "beat-repeat":
+			b.add(loss(e, w, 0))
+		case "slash":
+			b.add(loss(e, w, 0))
+			on := ms.Slash.Type == gomusicxml.StartStopStart
+			if ms.Number == nil {
+				mw.p.slashAll = on
+				if !on {
+					clear(mw.p.slashStaves)
+				}
+			} else {
+				mw.p.slashStaves[staffOf(ms.Number)] = on
+			}
+		}
+	}
+}
+
+// time walks a time element (П-10, П-11).
+func (mw *measureWalk) time(b *block, t *gomusicxml.Time, w where) error {
+	e := Element{"attributes", "time"}
+	if t.SenzaMisura != nil {
+		b.add(loss(e, w, 0))
+		return nil
+	}
+	m, err := meterOf(t)
+	if err != nil {
+		return mw.placed(err, w)
+	}
+	if t.Number != nil && *t.Number > 1 {
+		declared := mw.p.current
+		if mw.p.pending.IsSet() {
+			declared = mw.p.pending
+		}
+		if !declared.IsSet() || !m.Equal(declared) {
+			b.add(loss(e, w, 0))
+		}
+		return nil
+	}
+	var comps []Component
+	if t.Symbol != nil {
+		switch *t.Symbol {
+		case gomusicxml.TimeSymbolCommon:
+			if m.Equal(meter.FourFour()) {
+				m = meter.CommonTime()
+			} else {
+				comps = append(comps, Component{Name: "symbol", Attribute: true})
+			}
+		case gomusicxml.TimeSymbolCut:
+			if m.Equal(meter.TwoTwo()) {
+				m = meter.CutTime()
+			} else {
+				comps = append(comps, Component{Name: "symbol", Attribute: true})
+			}
+		case gomusicxml.TimeSymbolNormal:
+		default:
+			comps = append(comps, Component{Name: "symbol", Attribute: true})
+		}
+	}
+	if t.Interchangeable != nil {
+		comps = append(comps, Component{Name: "interchangeable"})
+	}
+	if mw.counter.Sign() == 0 {
+		mw.p.current = m
+		mw.ms.meter = m
+		mw.ms.mark = true
+		mw.timeAt0 = true
+		if r := partialLoss(e, w, comps); r != nil {
+			b.add(r)
+		}
+		return nil
+	}
+	if mw.ms.ordinal == len(mw.p.in.measures) {
+		b.add(loss(e, w, ReasonNowhereToMove))
+		return nil
+	}
+	mw.p.pending = m
+	tb := b.sub()
+	tb.partial = partialLoss(e, w, comps)
+	tb.convert(conversion(e, w, ConversionMeterMoved))
+	return nil
+}
+
+// meterOf returns the meter of the beats and beat-type pairs of t
+// (time-signature.var-4, var-5, var-9): an error of kind ErrNoMeter when they
+// are not read as a meter, or ErrOutOfRange.
+func meterOf(t *gomusicxml.Time) (meter.Meter, error) {
+	var parts []meter.Meter
+	var beats *string
+	for _, c := range t.Content {
+		switch {
+		case c.Beats != nil:
+			if beats != nil {
+				return meter.Meter{}, refuse(ErrNoMeter, nil)
+			}
+			beats = c.Beats
+		case c.BeatType != nil:
+			if beats == nil {
+				return meter.Meter{}, refuse(ErrNoMeter, nil)
+			}
+			m, err := pairMeter(*beats, *c.BeatType)
+			if err != nil {
+				return meter.Meter{}, err
+			}
+			parts = append(parts, m)
+			beats = nil
+		}
+	}
+	if beats != nil || len(parts) == 0 {
+		return meter.Meter{}, refuse(ErrNoMeter, nil)
+	}
+	if len(parts) == 1 {
+		return parts[0], nil
+	}
+	m, err := meter.NewSum(parts...)
+	if err != nil {
+		return meter.Meter{}, meterError(err)
+	}
+	return m, nil
+}
+
+// pairMeter returns the meter of one pair of beats and beat-type: a simple
+// signature, or a compound numerator such as 3+2.
+func pairMeter(beats, beatType string) (meter.Meter, error) {
+	den, err := atoi(beatType)
+	if err != nil {
+		return meter.Meter{}, err
+	}
+	var addends []int
+	for s := range strings.SplitSeq(beats, "+") {
+		n, err := atoi(s)
+		if err != nil {
+			return meter.Meter{}, err
+		}
+		addends = append(addends, n)
+	}
+	var m meter.Meter
+	if len(addends) == 1 {
+		m, err = meter.New(addends[0], den)
+	} else {
+		m, err = meter.NewAdditive(addends, den)
+	}
+	if err != nil {
+		return meter.Meter{}, meterError(err)
+	}
+	return m, nil
+}
+
+// atoi reads a number of a time signature.
+func atoi(s string) (int, error) {
+	n, err := strconv.Atoi(strings.TrimSpace(s))
+	if err != nil {
+		if errors.Is(err, strconv.ErrRange) {
+			return 0, refuse(ErrOutOfRange, err)
+		}
+		return 0, refuse(ErrNoMeter, err)
+	}
+	return n, nil
+}
+
+// meterError returns the refusal for an error of meter: ErrOutOfRange for a
+// range error, ErrNoMeter otherwise.
+func meterError(err error) error {
+	if outOfRange(err) {
+		return refuse(ErrOutOfRange, err)
+	}
+	return refuse(ErrNoMeter, err)
+}
+
+// direction walks a direction element: a container whose children have the
+// position of the counter plus its offset, its voice and its staff (П-31).
+func (mw *measureWalk) direction(d *gomusicxml.Direction, at where) error {
+	w := at.withVoice(d.Voice).withStaff(staffOf(d.Staff))
+	if d.Offset != nil {
+		off, err := decimal(float64(d.Offset.Value))
+		if err != nil {
+			return mw.placed(err, w)
+		}
+		if mw.p.hasDivisions {
+			den, err := mw.p.divisions.MulInt(4)
+			if err != nil {
+				return mw.placed(err, w)
+			}
+			shift, err := off.Div(den)
+			if err != nil {
+				return mw.placed(err, w)
+			}
+			pos, err := w.pos.Add(shift)
+			if err != nil {
+				return mw.placed(err, w)
+			}
+			if pos.Sign() < 0 {
+				pos = fraction.Zero()
+			}
+			w.pos = pos
+		}
+	}
+	mw.im.container(mw.ms.blk, Element{ParentMeasure, "direction"}, reflect.ValueOf(d), w)
+	return nil
+}
+
+// noteKind is the kind of a note of the file (П-19).
+type noteKind uint8
+
+const (
+	kindGrace noteKind = iota + 1
+	kindCue
+	kindUnpitched
+	kindSlash
+	kindRest
+	kindPitch
+)
+
+// kindOf returns the kind of the note n by the first matching sign.
+func (mw *measureWalk) kindOf(n *gomusicxml.Note) noteKind {
+	switch {
+	case n.Grace != nil:
+		return kindGrace
+	case n.Cue != nil:
+		return kindCue
+	case n.Unpitched != nil:
+		return kindUnpitched
+	case mw.inSlash(n):
+		return kindSlash
+	case n.Rest != nil:
+		return kindRest
+	default:
+		return kindPitch
+	}
+}
+
+// inSlash reports whether the note n is inside slash notation (П-24).
+func (mw *measureWalk) inSlash(n *gomusicxml.Note) bool {
+	if mw.p.slashAll {
+		return true
+	}
+	staff := staffOf(n.Staff)
+	if staff == 0 {
+		staff = 1
+	}
+	return mw.p.slashStaves[staff]
+}
+
+// note walks a note element (П-15…П-25).
+func (mw *measureWalk) note(j int, n *gomusicxml.Note) error {
+	p := mw.p
+	at := mw.at().withVoice(n.Voice).withStaff(staffOf(n.Staff))
+	if n.Staff != nil {
+		p.staffNotes++
+	}
+	if n.Voice == nil && n.Grace == nil {
+		p.unvoiced++
+	}
+	if n.Pitch == nil && n.Rest == nil && n.Unpitched == nil {
+		return mw.refuse(ErrInconsistent, nil, at)
+	}
+	chord := n.Chord != nil
+	head := mw.head
+	if chord {
+		if head == nil {
+			return mw.refuse(ErrInconsistent, nil, at)
+		}
+		at.pos = head.start
+	}
+	kind := mw.kindOf(n)
+
+	var pitched note.Note
+	var micro bool
+	if kind == kindPitch && (!chord || (head.ev != nil && !head.ev.rest)) {
+		nt, m, err := mw.pitch(n.Pitch, at)
+		if err != nil {
+			return err
+		}
+		pitched, micro = nt, m
+	}
+	length := fraction.Zero()
+	if n.Duration != nil {
+		l, err := mw.length(float64(*n.Duration), at)
+		if err != nil {
+			return err
+		}
+		length = l
+	} else if kind != kindGrace {
+		return mw.refuse(ErrInconsistent, nil, at)
+	}
+	end, err := at.pos.Add(length)
+	if err != nil {
+		return mw.placed(err, at)
+	}
+
+	elem := Element{ParentMeasure, "note"}
+	switch kind {
+	case kindGrace:
+		mw.ms.blk.add(loss(Element{"note", "grace"}, at, ReasonNotYetImported))
+		if !chord {
+			mw.head = &noteHead{start: mw.counter, length: fraction.Zero()}
+		}
+		return nil
+	case kindCue, kindUnpitched, kindSlash:
+		switch kind {
+		case kindCue:
+			mw.ms.blk.add(loss(Element{"note", "cue"}, at, 0))
+		case kindUnpitched:
+			mw.ms.blk.add(loss(Element{"note", "unpitched"}, at, 0))
+		default:
+			mw.ms.blk.add(loss(elem, at, ReasonConventionalPitch))
+		}
+		key := mw.voiceOf(n, head, chord, at.pos, end)
+		mw.ms.others = append(mw.ms.others, span{start: at.pos, end: end, voice: key, index: j})
+		if !chord {
+			mw.head = &noteHead{start: at.pos, length: length, voice: key}
+			return mw.advance(length, at)
+		}
+		return nil
+	}
+
+	if chord && (kind == kindPitch || head.ev == nil || head.ev.rest) {
+		if head.ev == nil || head.ev.rest {
+			mw.ms.blk.add(loss(elem, at, ReasonNoChordFirstNote))
+			return nil
+		}
+		ev := head.ev
+		ev.notes = append(ev.notes, pitched)
+		if n.Voice == nil && ev.voice.layer > 0 {
+			mw.place(ev.voice.layer, end)
+		}
+		blk := mw.ms.blk.sub()
+		mw.noteBlock(blk, n, at)
+		if !length.Equal(head.length) {
+			blk.convert(conversion(elem, at, ConversionChordDuration))
+		}
+		mw.noteChildren(blk, n, at, ev, micro)
+		return nil
+	}
+
+	key := mw.voiceOf(n, head, chord, at.pos, end)
+	ev := &evt{index: j, start: at.pos, length: length, stop: end, rest: kind == kindRest, voice: key, at: at, gap: fraction.Zero()}
+	if kind == kindPitch {
+		ev.notes = []note.Note{pitched}
+	} else {
+		ev.measureRest = isYes(n.Rest.Measure)
+	}
+	if err := mw.form(ev, n, at); err != nil {
+		return err
+	}
+	ev.blk = mw.ms.blk.sub()
+	mw.noteBlock(ev.blk, n, at)
+	ev.mismatch = !ev.hasWritten && n.Type != nil && !hasDoubleTremolo(n)
+	if hasDoubleTremolo(n) {
+		ev.blk.convert(conversion(elem, at, ConversionTremoloValue))
+	}
+	mw.noteChildren(ev.blk, n, at, ev, micro)
+	mw.ms.events = append(mw.ms.events, ev)
+	if !chord {
+		mw.head = &noteHead{start: at.pos, length: length, ev: ev, voice: key}
+		return mw.advance(length, at)
+	}
+	return nil
+}
+
+// noteBlock sets the loss of parts of the note n in blk and its conversion of
+// a hidden note (П-21, П-24).
+func (mw *measureWalk) noteBlock(blk *block, n *gomusicxml.Note, at where) {
+	elem := Element{ParentMeasure, "note"}
+	var comps []Component
+	for _, a := range nodeOf(n).attrs() {
+		if noteLostAttrs[a] {
+			comps = append(comps, Component{Name: a, Attribute: true})
+		}
+	}
+	blk.partial = partialLoss(elem, at, comps)
+	if n.Rest == nil && n.PrintObject != nil && *n.PrintObject == gomusicxml.YesNoNo {
+		blk.convert(conversion(elem, at, ConversionHiddenNote))
+	}
+}
+
+// noteChildren adds the entries of the children of the note n of the event ev
+// to blk (П-20…П-25, П-29…П-31).
+func (mw *measureWalk) noteChildren(blk *block, n *gomusicxml.Note, at where, ev *evt, micro bool) {
+	for _, c := range nodeOf(n).children() {
+		e := Element{"note", c.name}
+		switch c.name {
+		case "pitch":
+			pb := blk.sub()
+			if micro {
+				pb.convert(conversion(e, at, ConversionMicrotoneCents))
+			}
+		case "rest":
+			rb := blk.sub()
+			if ev.restBlk == nil && ev.rest {
+				ev.restBlk = rb
+			}
+			if n.PrintObject != nil && *n.PrintObject == gomusicxml.YesNoNo {
+				rb.convert(conversion(e, at, ConversionHiddenRest))
+			}
+		case "chord", "duration", "voice", "type", "dot", "staff", "grace", "cue", "unpitched":
+		case "time-modification":
+			blk.add(transferredParts(e, at, nodeOf(n.TimeModification), "actual-notes", "normal-notes"))
+		case "tie":
+			blk.add(loss(e, at, ReasonNotYetImported))
+		case "accidental":
+			acc := n.Accidental
+			if acc.Cautionary != nil || acc.Editorial != nil || acc.Parentheses != nil || acc.Bracket != nil {
+				blk.add(loss(e, at, 0))
+			}
+		default:
+			mw.im.element(blk, e, c.value, at)
+		}
+	}
+}
+
+// voiceOf returns the voice of a note from start to end: its voice value, or
+// a layer of notes without a voice value (П-17).
+func (mw *measureWalk) voiceOf(n *gomusicxml.Note, head *noteHead, chord bool, start, end fraction.Fraction) voiceKey {
+	if n.Voice != nil {
+		return voiceKey{value: *n.Voice}
+	}
+	if chord && head != nil && head.voice.layer > 0 {
+		mw.place(head.voice.layer, end)
+		return head.voice
+	}
+	for l := 1; l <= mw.p.layers; l++ {
+		last, ok := mw.ms.layerEnd[l]
+		if !ok || start.GreaterOrEqual(last) {
+			mw.place(l, end)
+			return voiceKey{layer: l}
+		}
+	}
+	mw.p.layers++
+	mw.place(mw.p.layers, end)
+	return voiceKey{layer: mw.p.layers}
+}
+
+// place records a note that ends at end in the layer l of the measure.
+func (mw *measureWalk) place(l int, end fraction.Fraction) {
+	if prev, ok := mw.ms.layerEnd[l]; !ok || end.Greater(prev) {
+		mw.ms.layerEnd[l] = end
+	}
+}
+
+// hasDoubleTremolo reports whether the note n has a tremolo of the type start
+// or stop: a note of a double tremolo (tuplet.var-24).
+func hasDoubleTremolo(n *gomusicxml.Note) bool {
+	for i := range n.Notations {
+		for _, nc := range n.Notations[i].Content {
+			if nc.Ornaments == nil {
+				continue
+			}
+			for _, oc := range nc.Ornaments.Content {
+				if oc.Tremolo != nil && oc.Tremolo.Type != nil &&
+					(*oc.Tremolo.Type == gomusicxml.TremoloTypeStart || *oc.Tremolo.Type == gomusicxml.TremoloTypeStop) {
+					return true
+				}
+			}
+		}
+	}
+	return false
+}
+
+// noteBases are the bases of the values of type (musicxml.var-4).
+var noteBases = map[gomusicxml.NoteTypeValue]duration.Base{
+	gomusicxml.NoteTypeValueMaxima:  duration.Maxima,
+	gomusicxml.NoteTypeValueLong:    duration.Longa,
+	gomusicxml.NoteTypeValueBreve:   duration.Breve,
+	gomusicxml.NoteTypeValueWhole:   duration.Whole,
+	gomusicxml.NoteTypeValueHalf:    duration.Half,
+	gomusicxml.NoteTypeValueQuarter: duration.Quarter,
+	gomusicxml.NoteTypeValueEighth:  duration.Eighth,
+	gomusicxml.NoteTypeValue16th:    duration.Sixteenth,
+	gomusicxml.NoteTypeValue32nd:    duration.ThirtySecond,
+	gomusicxml.NoteTypeValue64th:    duration.SixtyFourth,
+	gomusicxml.NoteTypeValue128th:   duration.HundredTwentyEighth,
+	gomusicxml.NoteTypeValue256th:   duration.TwoHundredFiftySixth,
+	gomusicxml.NoteTypeValue512th:   duration.FiveHundredTwelfth,
+	gomusicxml.NoteTypeValue1024th:  duration.ThousandTwentyFourth,
+}
+
+// form sets the written value of the event ev of the note n when it equals the
+// length of the event (П-20).
+func (mw *measureWalk) form(ev *evt, n *gomusicxml.Note, at where) error {
+	if n.Type == nil || hasDoubleTremolo(n) {
+		return nil
+	}
+	base, ok := noteBases[n.Type.Value]
+	if !ok {
+		return nil
+	}
+	var chain []tuplet.Tuplet
+	if tm := n.TimeModification; tm != nil {
+		actual, err := toInt(tm.ActualNotes)
+		if err != nil {
+			return mw.placed(err, at)
+		}
+		normal, err := toInt(tm.NormalNotes)
+		if err != nil {
+			return mw.placed(err, at)
+		}
+		t, err := tuplet.New(actual, normal)
+		if err != nil {
+			return mw.placed(err, at)
+		}
+		chain = append(chain, t)
+	}
+	w, err := duration.NewWritten(base, len(n.Dot), chain...)
+	if err != nil {
+		return mw.placed(err, at)
+	}
+	wd, err := w.Duration()
+	if err != nil {
+		return mw.placed(err, at)
+	}
+	value, err := wd.Fraction()
+	if err != nil {
+		return mw.placed(err, at)
+	}
+	if value.Equal(ev.length) {
+		ev.written, ev.hasWritten = w, true
+	}
+	return nil
+}
+
+// letters are the letters of the values of step.
+var letters = map[gomusicxml.Step]letter.Letter{
+	gomusicxml.StepC: letter.C,
+	gomusicxml.StepD: letter.D,
+	gomusicxml.StepE: letter.E,
+	gomusicxml.StepF: letter.F,
+	gomusicxml.StepG: letter.G,
+	gomusicxml.StepA: letter.A,
+	gomusicxml.StepB: letter.B,
+}
+
+// pitch returns the note of the pitch element pe bound to the instrument of the
+// part, and whether a fractional alter became a cent offset (П-21, 12.5).
+func (mw *measureWalk) pitch(pe *gomusicxml.Pitch, at where) (note.Note, bool, error) {
+	a := fraction.Zero()
+	if pe.Alter != nil {
+		v, err := decimal(float64(*pe.Alter))
+		if err != nil {
+			return note.Note{}, false, mw.placed(err, at)
+		}
+		a = v
+	}
+	var alt alteration.Alteration
+	c := cents.Zero()
+	micro := false
+	var err error
+	if mw.im.cfg.microtones == MicrotonesAlteration {
+		num, den, ferr := fractionInts(a)
+		if ferr != nil {
+			return note.Note{}, false, mw.placed(ferr, at)
+		}
+		alt, err = alteration.FromFraction(num, den)
+	} else {
+		whole, rest, serr := a.SplitFloor()
+		if serr != nil {
+			return note.Note{}, false, mw.placed(serr, at)
+		}
+		if a.Sign() < 0 && rest.Sign() != 0 {
+			whole++
+			rest = rest.MustSub(fraction.One())
+		}
+		alt, err = alteration.FromInt(whole)
+		if err == nil && rest.Sign() != 0 {
+			micro = true
+			hundredths, merr := rest.MulInt(100)
+			if merr != nil {
+				return note.Note{}, false, mw.placed(merr, at)
+			}
+			num, den, ferr := fractionInts(hundredths)
+			if ferr != nil {
+				return note.Note{}, false, mw.placed(ferr, at)
+			}
+			c, err = cents.FromFraction(num, den)
+		}
+	}
+	if err != nil {
+		return note.Note{}, false, mw.placed(err, at)
+	}
+	name, err := spelling.New(letters[pe.Step], alt)
+	if err != nil {
+		return note.Note{}, false, mw.placed(err, at)
+	}
+	octave, err := toInt(pe.Octave)
+	if err != nil {
+		return note.Note{}, false, mw.placed(err, at)
+	}
+	inst := mw.p.inst
+	nt, err := note.FromWrittenASPN(inst, name, octave, c)
+	if err != nil {
+		if errors.Is(err, note.ErrInadmissible) {
+			return note.Note{}, false, mw.refuse(ErrNoteNotAdmitted, err, at)
+		}
+		return note.Note{}, false, mw.placed(err, at)
+	}
+	pt, err := nt.Pitch()
+	if err != nil {
+		return note.Note{}, false, mw.placed(err, at)
+	}
+	set := inst.Settings()
+	ok, err := set.ExpressesPitch(pt)
+	if err != nil {
+		return note.Note{}, false, mw.placed(err, at)
+	}
+	if !ok {
+		_, ferr := set.FormatPitch(pt)
+		return note.Note{}, false, mw.refuse(ErrNoteNotAdmitted, ferr, at)
+	}
+	return nt, micro, nil
+}
+
+// overlap is a refusal of overlapping events with its key.
+type overlap struct {
+	index int
+	err   error
+}
+
+// overlaps returns the refusal of the first event of a voice of the file that
+// starts before the end of the previous event of its voice (Е-7), or nil.
+func (mw *measureWalk) overlaps() *overlap {
+	var best *overlap
+	for _, evs := range mw.byVoice() {
+		if evs[0].voice.layer > 0 {
+			continue
+		}
+		for k := 1; k < len(evs); k++ {
+			if evs[k].start.Less(evs[k-1].end()) {
+				if best == nil || evs[k].index < best.index {
+					best = &overlap{index: evs[k].index, err: mw.refuse(ErrVoiceOverlap, nil, evs[k].at)}
+				}
+				break
+			}
+		}
+	}
+	return best
+}
+
+// byVoice returns the events of the measure by voice, each by start and, at
+// an equal start, in document order.
+func (mw *measureWalk) byVoice() map[voiceKey][]*evt {
+	out := make(map[voiceKey][]*evt)
+	for _, ev := range mw.ms.events {
+		out[ev.voice] = append(out[ev.voice], ev)
+	}
+	for _, evs := range out {
+		slices.SortStableFunc(evs, func(a, b *evt) int {
+			if c := a.start.Compare(b.start); c != 0 {
+				return c
+			}
+			return cmp.Compare(a.index, b.index)
+		})
+	}
+	return out
+}
+
+// finish completes a measure that the walk accepted: full-measure rests,
+// gaps and the first appearances of the voices (П-16…П-18, П-23).
+func (mw *measureWalk) finish() {
+	ms := mw.ms
+	for key, evs := range mw.byVoice() {
+		if len(evs) == 1 && evs[0].measureRest {
+			evs[0].fullMeasure = true
+		}
+		prev := fraction.Zero()
+		for _, ev := range evs {
+			if ev.measureRest && !ev.fullMeasure && ev.restBlk != nil {
+				ev.restBlk.convert(conversion(Element{"note", "rest"}, ev.at, ConversionMeasureRest))
+			}
+			if ev.mismatch && !ev.fullMeasure {
+				ev.blk.convert(conversion(Element{ParentMeasure, "note"}, ev.at, ConversionWrittenMismatch))
+			}
+			if ev.start.Greater(prev) {
+				ev.gap = ev.start.MustSub(prev)
+				w := ev.at
+				w.pos = prev
+				ev.blk.convert(conversion(Element{ParentMeasure, "note"}, w, ConversionGapRest))
+				for _, o := range ms.others {
+					if o.voice == key && o.start.GreaterOrEqual(prev) && o.start.Less(ev.start) {
+						mw.appear(key, o.index)
+					}
+				}
+			}
+			mw.appear(key, ev.index)
+			if e := ev.end(); e.Greater(prev) {
+				prev = e
+			}
+		}
+		if key.layer > 0 {
+			mw.p.usedLayers[key.layer] = true
+		}
+	}
+}
+
+// appear records an appearance of the voice key at the element index.
+func (mw *measureWalk) appear(key voiceKey, index int) {
+	if key.layer > 0 {
+		return
+	}
+	a := appearance{measure: mw.ms.ordinal, index: index}
+	if old, ok := mw.p.first[key.value]; !ok || a.less(old) {
+		mw.p.first[key.value] = a
+	}
+}
+
+// element adds the entries of the element e with the value v at w to parent,
+// by the first matching case of П-31.
+func (im *importer) element(parent *block, e Element, v reflect.Value, w where) {
+	switch e {
+	case Element{"notations", "tied"}:
+		reason := ReasonNotYetImported
+		if t, ok := as[gomusicxml.Tied](v); ok && t.Type == gomusicxml.TiedTypeLetRing {
+			reason = 0
+		}
+		parent.add(loss(e, w, reason))
+		return
+	case Element{"notations", "tuplet"}:
+		if t, ok := as[gomusicxml.Tuplet](v); ok && t.Number != nil && *t.Number > 1 {
+			parent.add(loss(e, w, 0))
+		}
+		return
+	case Element{"notations", "fermata"}, Element{"notations", "arpeggiate"},
+		Element{"barline", "fermata"}, Element{"direction-type", "metronome"}:
+		parent.add(loss(e, w, ReasonNotYetImported))
+		return
+	case Element{"direction", "offset"}, Element{"direction", "voice"}, Element{"direction", "staff"}:
+		return
+	case Element{"direction", "sound"}:
+		if s, ok := as[gomusicxml.Sound](v); ok {
+			parent.add(soundLoss(e, s, w))
+		}
+		return
+	}
+	if layoutElements[e] {
+		return
+	}
+	if containers[e] {
+		im.container(parent, e, v, w)
+		return
+	}
+	parent.add(loss(e, w, 0))
+}
+
+// container adds the block of the container e with the value v at w to parent
+// (П-31, case 3).
+func (im *importer) container(parent *block, e Element, v reflect.Value, w where) {
+	b := parent.sub()
+	n := node{value: v}
+	var comps []Component
+	for _, a := range n.attrs() {
+		if layoutAttrs[a] || (e.Name == "barline" && a == "location") {
+			continue
+		}
+		comps = append(comps, Component{Name: a, Attribute: true})
+	}
+	b.partial = partialLoss(e, w, comps)
+	for _, c := range n.children() {
+		im.element(b, Element{e.Name, c.name}, c.value, w)
+	}
+}
+
+// as returns the structure of the type T held by v: a pointer to it or an
+// addressable value of it.
+func as[T any](v reflect.Value) (*T, bool) {
+	if !v.IsValid() {
+		return nil, false
+	}
+	if v.Kind() == reflect.Pointer {
+		t, ok := v.Interface().(*T)
+		return t, ok && t != nil
+	}
+	if v.CanAddr() {
+		t, ok := v.Addr().Interface().(*T)
+		return t, ok
+	}
+	t, ok := v.Interface().(T)
+	return &t, ok
+}
+
+// numberAttr returns the staff number in the number attribute of an element of
+// attributes, or 0 when it has none.
+func numberAttr(v reflect.Value) int {
+	s := node{value: v}.elem()
+	if !s.IsValid() {
+		return 0
+	}
+	f := s.FieldByName("Number")
+	if !f.IsValid() {
+		return 0
+	}
+	if n, ok := f.Interface().(*gomusicxml.StaffNumber); ok {
+		return staffOf(n)
+	}
+	return 0
+}

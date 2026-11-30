@@ -13,8 +13,9 @@ import (
 // The With functions do not check their values: the import checks them and
 // refuses an invalid value with ErrInvalidSetting, so "a setting is not given"
 // and "a setting is given an unset value" stay distinct. When a setting is
-// given more than once, the last one applies. In this version the import
-// operations do not read their options.
+// given more than once, the last one applies. An import checks its options
+// in argument order and refuses the first invalid one, even when a valid
+// value of the same setting follows.
 type Option struct {
 	setting     Setting
 	pitchMode   PitchMode
@@ -26,7 +27,10 @@ type Option struct {
 
 // WithPitchMode selects sounding or written pitches for transposing
 // instruments. Without it, pitches are imported as they sound
-// (PitchSounding).
+// (PitchSounding). In this version pitches are imported as written in any
+// mode: a part with a transpose element reports PitchWritten as its applied
+// mode, and every transpose is reported as a loss with the reason
+// ReasonTranspositionNotApplied.
 func WithPitchMode(m PitchMode) Option {
 	return Option{setting: SettingPitchMode, pitchMode: m}
 }
@@ -46,7 +50,8 @@ func WithInstruments(rule InstrumentRule) Option {
 
 // WithInitialTempo sets the initial tempo. Without it, the initial tempo is
 // not given, and the result has a tempo map and a score only when the
-// document gives the initial tempo.
+// document gives the initial tempo. In this version the import checks the
+// tempo but does not use it: the result has no tempo map and no score.
 func WithInitialTempo(t tempo.Tempo) Option {
 	return Option{setting: SettingInitialTempo, tempo: t}
 }
@@ -136,8 +141,9 @@ type FilePart struct {
 // InstrumentRule returns the instrument instance of a file part. The import
 // gives the instance to the track of that part, so instances that the rule
 // shares are shared by the tracks. An error of the rule, or a nil instrument,
-// refuses the import with ErrNoInstrument. In this version the rule is never
-// called.
+// refuses the import with ErrNoInstrument. The import calls the rule in its
+// own goroutine, at most once per part that has a part element, in the order
+// of the part-list, and no more after the rule fails.
 type InstrumentRule func(part FilePart) (*instrument.Instrument, error)
 
 // Setting names a setting in a refusal of kind ErrInvalidSetting. The zero

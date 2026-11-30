@@ -17,8 +17,8 @@ import (
 //
 // Every method accepts a nil receiver as an empty report. Methods that return
 // entries return new slices in report order, including new Components slices;
-// changing them does not change the report. An empty list is nil. In this
-// version only empty reports exist: a filled report is made by the import.
+// changing them does not change the report. An empty list is nil. Only the
+// import makes a filled report.
 type Report struct {
 	entries []Entry
 }
@@ -260,42 +260,143 @@ func (c Component) Equal(other Component) bool {
 	return c == other
 }
 
-// Conversion names a conversion. The zero value means none. The closed list
-// of conversions is introduced by later versions; programs must handle values
-// that they do not know.
+// Conversion names a conversion: content transferred in another form than in
+// the document. The zero value means none. Later versions may add values at
+// the end of the list; programs must handle values that they do not know.
 type Conversion uint8
 
-// IsValid reports whether c is a named conversion. This version names none.
+// Conversions, in the order of the list of conversions.
+const (
+	// ConversionMeterMoved is a time signature in the middle of a measure,
+	// which applies from the next measure: it is moved to the barline.
+	ConversionMeterMoved Conversion = iota + 1
+	// ConversionLongBar is a bar longer than its time signature.
+	ConversionLongBar
+	// ConversionIncompleteBar is a bar whose events end before its end; the
+	// rest of the bar is empty.
+	ConversionIncompleteBar
+	// ConversionVoiceNotGiven is a part whose notes without a voice value form
+	// layers, which become voices of the part.
+	ConversionVoiceNotGiven
+	// ConversionGapRest is a gap in a voice that becomes a rest of the exact
+	// value without a written value.
+	ConversionGapRest
+	// ConversionWrittenMismatch is a note whose type, dots and time
+	// modification disagree with its duration: the event has the exact value
+	// without a written value.
+	ConversionWrittenMismatch
+	// ConversionTremoloValue is a note of a double tremolo: the event has the
+	// exact value without a written value.
+	ConversionTremoloValue
+	// ConversionMicrotoneCents is a fractional alter value that becomes a
+	// whole alteration and a cent offset.
+	ConversionMicrotoneCents
+	// ConversionChordDuration is a chord note whose duration differs from the
+	// duration of the first note of the chord, which the chord has.
+	ConversionChordDuration
+	// ConversionMeasureRest is a measure rest that is not the only event of
+	// its voice in the measure: it becomes an ordinary rest.
+	ConversionMeasureRest
+	// ConversionHiddenNote is a note that is not printed, imported as a
+	// sounding note.
+	ConversionHiddenNote
+	// ConversionHiddenRest is a rest that is not printed, imported as an
+	// ordinary rest.
+	ConversionHiddenRest
+)
+
+// IsValid reports whether c is one of the named conversions.
 func (c Conversion) IsValid() bool {
-	return false
+	return c >= ConversionMeterMoved && c <= ConversionHiddenRest
 }
 
-// String returns "Conversion(none)" for zero and "Conversion(invalid)" for any
-// other value.
+// String returns the name of the conversion, such as "gap-to-rest";
+// "Conversion(none)" for zero and "Conversion(invalid)" for any other value.
 func (c Conversion) String() string {
-	if c == 0 {
+	switch c {
+	case 0:
 		return "Conversion(none)"
+	case ConversionMeterMoved:
+		return "meter-moved-to-barline"
+	case ConversionLongBar:
+		return "bar-longer-than-meter"
+	case ConversionIncompleteBar:
+		return "incomplete-bar"
+	case ConversionVoiceNotGiven:
+		return "voice-not-given"
+	case ConversionGapRest:
+		return "gap-to-rest"
+	case ConversionWrittenMismatch:
+		return "written-duration-mismatch"
+	case ConversionTremoloValue:
+		return "tremolo-duration-unwritten"
+	case ConversionMicrotoneCents:
+		return "microtone-to-cents"
+	case ConversionChordDuration:
+		return "chord-note-duration-replaced"
+	case ConversionMeasureRest:
+		return "measure-rest-to-rest"
+	case ConversionHiddenNote:
+		return "hidden-note"
+	case ConversionHiddenRest:
+		return "hidden-rest"
+	default:
+		return "Conversion(invalid)"
 	}
-	return "Conversion(invalid)"
 }
 
-// Reason is the reason of a loss. The zero value means none. The closed list
-// of reasons is introduced by later versions; programs must handle values
-// that they do not know.
+// Reason is the reason of a loss. The zero value means none: the musex
+// packages do not keep such content. Later versions may add values at the end
+// of the list; programs must handle values that they do not know.
 type Reason uint8
 
-// IsValid reports whether r is a named reason. This version names none.
+// Reasons, in the order of the list of reasons.
+const (
+	// ReasonNotYetImported is content that the musex packages keep but the
+	// import does not transfer yet: later versions transfer it.
+	ReasonNotYetImported Reason = iota + 1
+	// ReasonTranspositionNotApplied is a transposition that is not applied:
+	// pitches are imported as written.
+	ReasonTranspositionNotApplied
+	// ReasonNoMeasures is a score-part without a part with measures.
+	ReasonNoMeasures
+	// ReasonConventionalPitch is a note of slash notation, whose pitch is
+	// conventional.
+	ReasonConventionalPitch
+	// ReasonNoChordFirstNote is a chord note whose first note did not become
+	// an event or is a rest.
+	ReasonNoChordFirstNote
+	// ReasonNowhereToMove is a time signature in the middle of the last
+	// measure of a part: there is no next measure to move it to.
+	ReasonNowhereToMove
+)
+
+// IsValid reports whether r is one of the named reasons.
 func (r Reason) IsValid() bool {
-	return false
+	return r >= ReasonNotYetImported && r <= ReasonNowhereToMove
 }
 
-// String returns "Reason(none)" for zero and "Reason(invalid)" for any other
-// value.
+// String returns the name of the reason, such as "not-yet-imported";
+// "Reason(none)" for zero and "Reason(invalid)" for any other value.
 func (r Reason) String() string {
-	if r == 0 {
+	switch r {
+	case 0:
 		return "Reason(none)"
+	case ReasonNotYetImported:
+		return "not-yet-imported"
+	case ReasonTranspositionNotApplied:
+		return "transposition-not-applied"
+	case ReasonNoMeasures:
+		return "part-without-measures"
+	case ReasonConventionalPitch:
+		return "conventional-pitch"
+	case ReasonNoChordFirstNote:
+		return "chord-without-first-note"
+	case ReasonNowhereToMove:
+		return "nowhere-to-move"
+	default:
+		return "Reason(invalid)"
 	}
-	return "Reason(invalid)"
 }
 
 // Level is the level of a place. The zero value means no place.
@@ -357,8 +458,9 @@ type Place struct {
 	MeasureOrdinal int
 	// MeasureNumber is the number attribute of the measure; measure level.
 	MeasureNumber string
-	// Bar is the bar of the track; measure level. It is -1 when it is not
-	// known yet, which only refusals allow.
+	// Bar is the bar of the track, 0 for a pickup; measure level. It is -1
+	// when it is not known yet, which only refusals allow: the bar of a
+	// measure depends on the lengths of the measures of all parts.
 	Bar int
 	// Offset is the position in the bar; measure level. It is unset when it
 	// is not known yet, which only refusals allow.
