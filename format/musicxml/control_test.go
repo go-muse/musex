@@ -58,6 +58,7 @@ func TestControlExamples(t *testing.T) {
 		{"КП-30 decimal durations", testKP30},
 		{"КП-31 no time signature", testKP31},
 		{"КП-32 overlap in a voice", testKP32},
+		{"КП-32а two overlaps in a voice: the first by document order", testKP32a},
 		{"КП-33 score-part without part", testKP33},
 		{"КП-34 refusals of the input", testKP34},
 		{"КП-35 one instrument for both parts", testKP35},
@@ -582,4 +583,12 @@ func testKP47(t *testing.T) {
 		conv("measure/note", musicxml.ConversionGapRest, v1("0")),
 		conv("note/rest", musicxml.ConversionMeasureRest, v1("1/2")),
 	}, res.Report)
+}
+
+func testKP32a(t *testing.T) {
+	res, err := importText(t, kp32a().partwise())
+
+	refusal := requireRefusal(t, res, err, musicxml.ErrVoiceOverlap)
+	assert.Equal(t, voiced(refusalPlace(1, "1", "5/4"), "1"), refusal.Place,
+		"E4 overlaps D4 earlier in the document than F4 overlaps C4")
 }

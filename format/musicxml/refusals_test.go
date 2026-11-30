@@ -292,6 +292,24 @@ func TestRefusalOrder(t *testing.T) {
 				place: placeOf(voiced(refusalPlace(1, "1", "0"), "1")),
 			},
 			{
+				name:  "two overlaps in a voice: the later event first in the document",
+				text:  docTwoOverlapsReversed().partwise(),
+				kind:  musicxml.ErrVoiceOverlap,
+				place: placeOf(voiced(refusalPlace(1, "1", "0"), "1")),
+			},
+			{
+				name:  "overlaps in two measures: the first measure",
+				text:  docOverlapsInTwoMeasures().partwise(),
+				kind:  musicxml.ErrVoiceOverlap,
+				place: placeOf(voiced(refusalPlace(1, "1", "1/4"), "1")),
+			},
+			{
+				name:  "overlaps in two voices: the later event first in the document",
+				text:  docOverlapsInTwoVoices().partwise(),
+				kind:  musicxml.ErrVoiceOverlap,
+				place: placeOf(voiced(refusalPlace(1, "1", "1/4"), "2")),
+			},
+			{
 				name:  "no meter in the first measure is found at its start",
 				text:  docNoMeterAndMissingDuration().partwise(),
 				kind:  musicxml.ErrNoMeter,
