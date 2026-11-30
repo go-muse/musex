@@ -124,6 +124,7 @@ type evt struct {
 	measureRest   bool // a rest with measure="yes"
 	fullMeasure   bool // the only event of its voice: a rest of the whole bar
 	mismatch      bool // the written value differs from the duration
+	note          *gomusicxml.Note
 	written       duration.Written
 	hasWritten    bool
 	voice         voiceKey
@@ -326,6 +327,9 @@ func (im *importer) walkMeasure(p *partState, i int) error {
 		found = append(found, keyed{failIndex, failed})
 	}
 	if e := mw.overlaps(); e != nil {
+		found = append(found, keyed{e.index, e.err})
+	}
+	if e := mw.measureRests(); e != nil {
 		found = append(found, keyed{e.index, e.err})
 	}
 	if ms.ordinal == 1 && !mw.timeAt0 && !im.cfg.fallback.IsSet() &&
@@ -939,12 +943,17 @@ func (mw *measureWalk) note(j int, n *gomusicxml.Note) error {
 	} else {
 		ev.measureRest = isYes(n.Rest.Measure)
 	}
-	if err := mw.form(ev, n, at); err != nil {
-		return err
+	ev.note = n
+	if !ev.measureRest {
+		// The form of a measure rest is decided after the walk of the
+		// measure (measureRests).
+		if err := mw.form(ev, n, at); err != nil {
+			return err
+		}
+		ev.mismatch = !ev.hasWritten && n.Type != nil && !hasDoubleTremolo(n)
 	}
 	ev.blk = mw.ms.blk.sub()
 	mw.noteBlock(ev.blk, n, at)
-	ev.mismatch = !ev.hasWritten && n.Type != nil && !hasDoubleTremolo(n)
 	if hasDoubleTremolo(n) {
 		ev.blk.convert(conversion(elem, at, ConversionTremoloValue))
 	}
@@ -1234,6 +1243,37 @@ func (mw *measureWalk) overlaps() *overlap {
 	return best
 }
 
+// measureRests decides the form of every measure rest of the measure, when
+// all events of its voice are known (П-18, П-20, П-23). A measure rest that is
+// the only event of its voice and starts at the start of the bar is a rest of
+// the whole bar: its type and dots are not used. Any other measure rest, in
+// particular one after a gap, which becomes a rest too, is an ordinary rest
+// with the written value of its type when that agrees with its duration. It
+// returns the refusal of building a written value with the smallest key, or
+// nil.
+func (mw *measureWalk) measureRests() *overlap {
+	var best *overlap
+	for _, evs := range mw.byVoice() {
+		for _, ev := range evs {
+			if !ev.measureRest {
+				continue
+			}
+			if len(evs) == 1 && ev.start.Sign() == 0 {
+				ev.fullMeasure = true
+				continue
+			}
+			if err := mw.form(ev, ev.note, ev.at); err != nil {
+				if best == nil || ev.index < best.index {
+					best = &overlap{index: ev.index, err: err}
+				}
+				continue
+			}
+			ev.mismatch = !ev.hasWritten && ev.note.Type != nil && !hasDoubleTremolo(ev.note)
+		}
+	}
+	return best
+}
+
 // byVoice returns the events of the measure by voice, each by start and, at
 // an equal start, in document order.
 func (mw *measureWalk) byVoice() map[voiceKey][]*evt {
@@ -1257,9 +1297,6 @@ func (mw *measureWalk) byVoice() map[voiceKey][]*evt {
 func (mw *measureWalk) finish() {
 	ms := mw.ms
 	for key, evs := range mw.byVoice() {
-		if len(evs) == 1 && evs[0].measureRest {
-			evs[0].fullMeasure = true
-		}
 		prev := fraction.Zero()
 		for _, ev := range evs {
 			if ev.measureRest && !ev.fullMeasure && ev.restBlk != nil {
