@@ -163,4 +163,4 @@ Assignment of a slice-containing result shares its elements under the normal
 Go rules. Concurrent queries on an unchanged mode are safe; callers synchronize
 mode mutations and writes to result slices.
 
-[Package reference and Go examples](https://pkg.go.dev/github.com/go-muse/musex/modal) · [Roadmap](../../ROADMAP.md)
+[Package reference](https://pkg.go.dev/github.com/go-muse/musex/modal) · [Go examples](../../modal/example_test.go) · [Roadmap](../../ROADMAP.md)

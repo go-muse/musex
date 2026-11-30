@@ -40,4 +40,4 @@ Errors distinguish an invalid frequency, an invalid tolerance, an unset criterio
 
 First released in v0.19.0.
 
-[Package reference](https://pkg.go.dev/github.com/go-muse/musex/frequency) · [Go examples](../../frequency/example_test.go)
+[Package reference](https://pkg.go.dev/github.com/go-muse/musex/frequency) · [Go examples](../../frequency/example_test.go) · [Roadmap](../../ROADMAP.md)
