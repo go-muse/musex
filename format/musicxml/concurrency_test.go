@@ -1,40 +1,50 @@
 package musicxml_test
 
 import (
+	"bytes"
 	"errors"
+	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"testing"
 
 	"github.com/go-muse/musex/format/musicxml"
 
-	gomusicxml "github.com/go-muse/musicxml"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
-// TestImportConcurrent runs the four operations at once with a shared
-// document, shared streams and shared settings. The import has no shared
-// mutable state: every call gets its own refusal, and changing one refusal
-// does not affect the others. Run with -race (НФ-4, КР-MX-12).
+// TestImportConcurrent runs the four operations at once on real documents
+// with a shared document, shared settings and a shared instrument rule. The
+// import has no shared mutable state: every call gives the same result as a
+// sequential one, every refusal is a new *Error, and the shared document
+// does not change. Run with -race (НФ-4, КР-MX-12).
 func TestImportConcurrent(t *testing.T) {
 	t.Parallel()
 
-	const goroutines = 16
+	const goroutines = 8
 
-	doc := newPartwise()
+	text := kp21().partwise()
+	doc := decodeText(t, text)
 	before := encode(t, doc)
-	xmlStream := newProbeReader(partwiseXML())
-	mxlStream := newProbeReader("")
-	path := filepath.Join(t.TempDir(), "missing.mxl")
+	mxl := mxlBytes(t, doc)
+	path := filepath.Join(t.TempDir(), "score.mxl")
+	require.NoError(t, os.WriteFile(path, mxl, 0o600))
 	rule := newCountingRule()
-	opts := allFive(rule.rule())
+	opts := []musicxml.Option{
+		musicxml.WithInstruments(rule.rule()),
+		musicxml.WithMicrotones(musicxml.MicrotonesCents),
+	}
+	want := viewOf(t, mustImport(t)(musicxml.Import(doc, opts...)))
+	overlap := decodeText(t, kp32().partwise())
 
 	calls := []func() (*musicxml.Result, error){
 		func() (*musicxml.Result, error) { return musicxml.Import(doc, opts...) },
-		func() (*musicxml.Result, error) { return musicxml.ImportXML(xmlStream, opts...) },
-		func() (*musicxml.Result, error) { return musicxml.ImportMXL(mxlStream, opts...) },
+		func() (*musicxml.Result, error) { return musicxml.ImportXML(strings.NewReader(text), opts...) },
+		func() (*musicxml.Result, error) { return musicxml.ImportMXL(bytes.NewReader(mxl), opts...) },
 		func() (*musicxml.Result, error) { return musicxml.ImportFile(path, opts...) },
+		func() (*musicxml.Result, error) { return musicxml.Import(overlap, opts...) },
 		func() (*musicxml.Result, error) { return musicxml.Import(nil, opts...) },
 	}
 
@@ -56,54 +66,68 @@ func TestImportConcurrent(t *testing.T) {
 	}
 	wg.Wait()
 
-	refusals := make(map[*musicxml.Error]struct{}, len(outcomes))
+	refusals := make(map[*musicxml.Error]struct{})
 	var all []*musicxml.Error
-	for _, o := range outcomes {
-		refusal := requireNotImplemented(t, o.res, o.err)
-		refusals[refusal] = struct{}{}
-		all = append(all, refusal)
+	for i, o := range outcomes {
+		switch i % len(calls) {
+		case 4:
+			refusal := requireRefusal(t, o.res, o.err, musicxml.ErrVoiceOverlap)
+			refusals[refusal] = struct{}{}
+			all = append(all, refusal)
+		case 5:
+			refusal := requireRefusal(t, o.res, o.err, musicxml.ErrNoDocument)
+			refusals[refusal] = struct{}{}
+			all = append(all, refusal)
+		default:
+			require.NoError(t, o.err)
+			assert.Equal(t, want, viewOf(t, o.res))
+			for _, p := range o.res.Parts {
+				assert.Same(t, rule.inst, p.Track.MustInstrument())
+			}
+		}
 	}
-	assert.Len(t, refusals, len(outcomes), "every call returns its own *Error")
+	assert.Len(t, refusals, len(all), "every refusal is a new *Error")
 
 	require.NotEmpty(t, all)
 	changed := all[0]
 	changed.Kind = musicxml.ErrNoDocument
 	changed.Cause = errors.New("changed by the caller")
 	for _, refusal := range all[1:] {
-		assertNotImplemented(t, nil, refusal)
+		assert.Nil(t, refusal.Cause)
 	}
 
 	assert.Equal(t, before, encode(t, doc), "the shared document must not change")
-	assert.True(t, gomusicxml.Equal(newPartwise(), doc))
-	xmlStream.assertUntouched(t)
-	mxlStream.assertUntouched(t)
-	assert.Zero(t, rule.calls.Load(), "the instrument rule must not be called")
 }
 
-// TestReadingConcurrent reads shared values of the package at once: the
-// empty report, records and enumerations. Run with -race (НФ-4).
+// TestReadingConcurrent reads shared values at once: a real report, a
+// result, records and enumerations. Run with -race (НФ-4).
 func TestReadingConcurrent(t *testing.T) {
 	t.Parallel()
 
 	const goroutines = 16
 
-	report := &musicxml.Report{}
+	res := mustImportText(t, docReportOrder().partwise())
+	report := res.Report
 	element := musicxml.Element{Parent: "note", Name: "lyric"}
 	place := measurePlace()
 	refusal := &musicxml.Error{Kind: musicxml.ErrNotRead, Cause: errors.New("broken")}
+	want := entriesOf(report)
 
 	var wg sync.WaitGroup
 	for range goroutines {
 		wg.Go(func() {
 			_ = report.Len()
 			_ = report.Entries()
+			_ = report.ByPart(1)
 			_ = report.Totals()
 			_ = report.Total(element)
-			_ = report.Equal(nil)
+			_ = report.Equal(report)
+			_ = res.Tracks()
+			_ = res.Parts[0].Track.MustEntries(res.Parts[0].Track.MustVoices()[0], 1)
 			_ = element.String()
 			_ = place.IsSet()
 			_ = place.Equal(place)
-			_ = musicxml.PitchWritten.String()
+			_ = musicxml.ConversionGapRest.String()
 			_ = refusal.Error()
 			_ = refusal.Unwrap()
 			_ = errors.Is(refusal, musicxml.ErrNotRead)
@@ -111,6 +135,6 @@ func TestReadingConcurrent(t *testing.T) {
 	}
 	wg.Wait()
 
-	assert.Zero(t, report.Len())
+	assert.Equal(t, want, entriesOf(report))
 	assert.ErrorIs(t, refusal, musicxml.ErrNotRead)
 }

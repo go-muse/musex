@@ -213,3 +213,40 @@ func TestErrorNilReceiver(t *testing.T) {
 		assert.Nil(t, refusal.Unwrap())
 	})
 }
+
+// TestErrorTextBar checks the only contract of the details in Error: at
+// the measure level the text contains "bar <N>" when Bar ≥ 0, the pickup 0
+// included, and no "bar" when Bar = -1 (architecture 4.7).
+func TestErrorTextBar(t *testing.T) {
+	t.Parallel()
+
+	at := func(bar int) musicxml.Place {
+		p := measurePlace()
+		p.Bar = bar
+		return p
+	}
+	tests := []struct {
+		name    string
+		place   musicxml.Place
+		bar     string
+		withBar bool
+	}{
+		{"pickup", at(0), "bar 0", true},
+		{"bar 1", at(1), "bar 1", true},
+		{"bar 12", at(12), "bar 12", true},
+		{"bar not known", at(-1), "", false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			text := (&musicxml.Error{Kind: musicxml.ErrVoiceOverlap, Place: tt.place}).Error()
+
+			assert.True(t, strings.HasPrefix(text, "format/musicxml: events of a voice overlap"), text)
+			if tt.withBar {
+				assert.Contains(t, text, tt.bar)
+			} else {
+				assert.NotContains(t, text, "bar")
+			}
+		})
+	}
+}

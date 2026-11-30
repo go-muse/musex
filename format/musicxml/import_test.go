@@ -2,243 +2,238 @@ package musicxml_test
 
 import (
 	"bytes"
+	"errors"
 	"io"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/go-muse/musex/format/musicxml"
+	"github.com/go-muse/musex/instrument"
 
 	gomusicxml "github.com/go-muse/musicxml"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
-// stubCase is one input of an import operation. run builds the input, calls
-// the operation with the settings, checks the refusal and checks that the
-// input was not used.
-type stubCase struct {
-	name string
-	run  func(t *testing.T, opts []musicxml.Option)
+// embeddedPartwise is another implementation of the closed interface
+// gomusicxml.Document: a structure with an embedded *ScorePartwise.
+type embeddedPartwise struct {
+	*gomusicxml.ScorePartwise
 }
 
-// documentCases are the inputs of Import (О-1): КП-1, КП-4, КП-5 and further
-// documents that the target import would refuse differently.
-func documentCases() []stubCase {
-	return []stubCase{
-		{"КП-1 partwise document with one part and one note", func(t *testing.T, opts []musicxml.Option) {
-			doc := newPartwise()
-			before := encode(t, doc)
-
-			res, err := musicxml.Import(doc, opts...)
-
-			assertNotImplemented(t, res, err)
-			assert.Equal(t, before, encode(t, doc), "the document must not change")
-			assert.True(t, gomusicxml.Equal(newPartwise(), doc), "the document must equal an independent copy")
-		}},
-		{"КП-4 timewise document with one part and one measure", func(t *testing.T, opts []musicxml.Option) {
-			doc := newTimewise()
-			before := encode(t, doc)
-
-			res, err := musicxml.Import(doc, opts...)
-
-			assertNotImplemented(t, res, err)
-			assert.Equal(t, before, encode(t, doc), "the document must not change")
-			assert.True(t, gomusicxml.Equal(newTimewise(), doc), "the document must equal an independent copy")
-		}},
-		{"КП-5 nil document, Е-1 rather than Е-2", func(t *testing.T, opts []musicxml.Option) {
-			res, err := musicxml.Import(nil, opts...)
-			assertNotImplemented(t, res, err)
-		}},
-		{"typed nil partwise document", func(t *testing.T, opts []musicxml.Option) {
-			var doc *gomusicxml.ScorePartwise
-			res, err := musicxml.Import(doc, opts...)
-			assertNotImplemented(t, res, err)
-		}},
-		{"opus document, Е-1 rather than Е-4", func(t *testing.T, opts []musicxml.Option) {
-			doc := gomusicxml.NewOpusDocument()
-			before := encode(t, doc)
-
-			res, err := musicxml.Import(doc, opts...)
-
-			assertNotImplemented(t, res, err)
-			assert.Equal(t, before, encode(t, doc), "the document must not change")
-		}},
-		{"empty partwise document", func(t *testing.T, opts []musicxml.Option) {
-			doc := gomusicxml.NewScorePartwise()
-			before := encode(t, doc)
-
-			res, err := musicxml.Import(doc, opts...)
-
-			assertNotImplemented(t, res, err)
-			assert.Equal(t, before, encode(t, doc), "the document must not change")
-		}},
-	}
-}
-
-// streamInput is a stream of КП-6…КП-9 shared by ImportXML and ImportMXL.
-type streamInput struct {
-	name string
-	// data is the content of the stream; ignored when isNil.
-	data  string
-	isNil bool
-}
-
-func streamInputs() []streamInput {
-	return []streamInput{
-		{name: "КП-6 10 bytes that are not XML, Е-1 rather than Е-3", data: notXML},
-		{name: "КП-7 opus document, Е-1 rather than Е-4", data: opusXML},
-		{name: "КП-8 empty stream, Е-1 rather than Е-3", data: ""},
-		{name: "КП-9 nil stream, Е-1 rather than Е-2", isNil: true},
-		{name: "valid partwise document", data: partwiseXML()},
-	}
-}
-
-func partwiseXML() string {
-	var out bytes.Buffer
-	if err := gomusicxml.Encode(&out, newPartwise()); err != nil {
-		panic(err)
-	}
-	return out.String()
-}
-
-// streamCases are the inputs of ImportXML (О-2) and ImportMXL (О-3).
-func streamCases(
-	op string,
-	call func(r io.Reader, opts ...musicxml.Option) (*musicxml.Result, error),
-) []stubCase {
-	inputs := streamInputs()
-	cases := make([]stubCase, 0, len(inputs)+1)
-	for _, in := range inputs {
-		cases = append(cases, stubCase{op + " " + in.name, func(t *testing.T, opts []musicxml.Option) {
-			if in.isNil {
-				res, err := call(nil, opts...)
-				assertNotImplemented(t, res, err)
-				return
-			}
-			stream := newProbeReader(in.data)
-
-			res, err := call(stream, opts...)
-
-			assertNotImplemented(t, res, err)
-			stream.assertUntouched(t)
-		}})
-	}
-	cases = append(cases, stubCase{op + " typed nil stream", func(t *testing.T, opts []musicxml.Option) {
-		var stream *probeReader
-		res, err := call(stream, opts...)
-		assertNotImplemented(t, res, err)
-	}})
-	return cases
-}
-
-// fileCases are the inputs of ImportFile (О-4): КП-10 and further paths.
-func fileCases() []stubCase {
-	missing := func(name string) stubCase {
-		return stubCase{"КП-10 missing file " + name + ", Е-1 rather than Е-3", func(t *testing.T, opts []musicxml.Option) {
-			path := filepath.Join(t.TempDir(), name)
-
-			res, err := musicxml.ImportFile(path, opts...)
-
-			assertNotImplemented(t, res, err)
-			_, statErr := os.Stat(path)
-			assert.ErrorIs(t, statErr, os.ErrNotExist, "the import must not create the file")
-		}}
-	}
-	return []stubCase{
-		missing("missing.musicxml"),
-		missing("missing.mxl"),
-		missing("missing.MXL"),
-		missing("missing"),
-		{"КП-10 empty path, Е-1 rather than Е-2", func(t *testing.T, opts []musicxml.Option) {
-			res, err := musicxml.ImportFile("", opts...)
-			assertNotImplemented(t, res, err)
-		}},
-		{"existing file with a valid document", func(t *testing.T, opts []musicxml.Option) {
-			path := filepath.Join(t.TempDir(), "score.musicxml")
-			content := partwiseXML()
-			require.NoError(t, os.WriteFile(path, []byte(content), 0o600))
-
-			res, err := musicxml.ImportFile(path, opts...)
-
-			assertNotImplemented(t, res, err)
-			got, readErr := os.ReadFile(path)
-			require.NoError(t, readErr)
-			assert.Equal(t, content, string(got), "the file must not change")
-		}},
-		{"existing file with 10 bytes that are not XML", func(t *testing.T, opts []musicxml.Option) {
-			path := filepath.Join(t.TempDir(), "broken.mxl")
-			require.NoError(t, os.WriteFile(path, []byte(notXML), 0o600))
-
-			res, err := musicxml.ImportFile(path, opts...)
-
-			assertNotImplemented(t, res, err)
-		}},
-	}
-}
-
-func allStubCases() []stubCase {
-	var cases []stubCase
-	cases = append(cases, documentCases()...)
-	cases = append(cases, streamCases("ImportXML", musicxml.ImportXML)...)
-	cases = append(cases, streamCases("ImportMXL", musicxml.ImportMXL)...)
-	cases = append(cases, fileCases()...)
-	return cases
-}
-
-// TestImportStubs checks that every import operation with every input of
-// КП-1…КП-10 and every set of settings returns only Е-1 and does not use
-// its input (ТР-1, ТР-2, ТР-3, ТР-4, П-6).
-func TestImportStubs(t *testing.T) {
+// TestImportInputRefusals checks Е-2, Е-3 and Е-4 of the four operations
+// (П-34, table 3.8, architecture 4.3, 12.2, КП-34).
+func TestImportInputRefusals(t *testing.T) {
 	t.Parallel()
 
-	for _, tc := range allStubCases() {
-		t.Run(tc.name, func(t *testing.T) {
+	tests := []struct {
+		name string
+		call func(t *testing.T) (*musicxml.Result, error)
+		kind error
+	}{
+		{"Import nil", func(*testing.T) (*musicxml.Result, error) { return musicxml.Import(nil) }, musicxml.ErrNoDocument},
+		{"Import typed nil score-partwise", func(*testing.T) (*musicxml.Result, error) {
+			return musicxml.Import((*gomusicxml.ScorePartwise)(nil))
+		}, musicxml.ErrNoDocument},
+		{"Import typed nil score-timewise", func(*testing.T) (*musicxml.Result, error) {
+			return musicxml.Import((*gomusicxml.ScoreTimewise)(nil))
+		}, musicxml.ErrNoDocument},
+		{"Import typed nil opus", func(*testing.T) (*musicxml.Result, error) {
+			return musicxml.Import((*gomusicxml.OpusDocument)(nil))
+		}, musicxml.ErrNoDocument},
+		{"Import opus", func(*testing.T) (*musicxml.Result, error) {
+			return musicxml.Import(gomusicxml.NewOpusDocument())
+		}, musicxml.ErrUnsupportedKind},
+		{"Import structure with an embedded score-partwise", func(t *testing.T) (*musicxml.Result, error) {
+			doc, ok := gomusicxml.AsScorePartwise(decodeText(t, kp11().partwise()))
+			require.True(t, ok)
+			return musicxml.Import(embeddedPartwise{doc})
+		}, musicxml.ErrUnsupportedKind},
+		{"ImportXML nil", func(*testing.T) (*musicxml.Result, error) { return musicxml.ImportXML(nil) }, musicxml.ErrNoDocument},
+		{"ImportXML typed nil file", func(*testing.T) (*musicxml.Result, error) {
+			var r io.Reader = (*os.File)(nil)
+			return musicxml.ImportXML(r)
+		}, musicxml.ErrNoDocument},
+		{"ImportXML typed nil reader", func(*testing.T) (*musicxml.Result, error) {
+			return musicxml.ImportXML((*bytes.Reader)(nil))
+		}, musicxml.ErrNoDocument},
+		{"ImportXML 10 bytes that are not XML", func(*testing.T) (*musicxml.Result, error) {
+			return musicxml.ImportXML(strings.NewReader(notXML))
+		}, musicxml.ErrNotRead},
+		{"ImportXML empty stream", func(*testing.T) (*musicxml.Result, error) {
+			return musicxml.ImportXML(strings.NewReader(""))
+		}, musicxml.ErrNotRead},
+		{"ImportXML MXL bytes", func(t *testing.T) (*musicxml.Result, error) {
+			return musicxml.ImportXML(bytes.NewReader(mxlBytes(t, decodeText(t, kp11().partwise()))))
+		}, musicxml.ErrNotRead},
+		{"ImportXML opus", func(*testing.T) (*musicxml.Result, error) {
+			return musicxml.ImportXML(strings.NewReader(opusXML))
+		}, musicxml.ErrUnsupportedKind},
+		{"ImportMXL nil", func(*testing.T) (*musicxml.Result, error) { return musicxml.ImportMXL(nil) }, musicxml.ErrNoDocument},
+		{"ImportMXL typed nil file", func(*testing.T) (*musicxml.Result, error) {
+			var r io.Reader = (*os.File)(nil)
+			return musicxml.ImportMXL(r)
+		}, musicxml.ErrNoDocument},
+		{"ImportMXL empty stream", func(*testing.T) (*musicxml.Result, error) {
+			return musicxml.ImportMXL(strings.NewReader(""))
+		}, musicxml.ErrNotRead},
+		{"ImportMXL 10 bytes that are not MXL", func(*testing.T) (*musicxml.Result, error) {
+			return musicxml.ImportMXL(strings.NewReader(notXML))
+		}, musicxml.ErrNotRead},
+		{"ImportFile empty path", func(*testing.T) (*musicxml.Result, error) { return musicxml.ImportFile("") }, musicxml.ErrNoDocument},
+		{"ImportFile missing .musicxml", func(t *testing.T) (*musicxml.Result, error) {
+			return musicxml.ImportFile(filepath.Join(t.TempDir(), "missing.musicxml"))
+		}, musicxml.ErrNotRead},
+		{"ImportFile missing .mxl", func(t *testing.T) (*musicxml.Result, error) {
+			return musicxml.ImportFile(filepath.Join(t.TempDir(), "missing.mxl"))
+		}, musicxml.ErrNotRead},
+		{"ImportFile .musicxml with MXL bytes", func(t *testing.T) (*musicxml.Result, error) {
+			return musicxml.ImportFile(writeFile(t, "score.musicxml", mxlBytes(t, decodeText(t, kp11().partwise()))))
+		}, musicxml.ErrNotRead},
+		{"ImportFile .mxl with XML text", func(t *testing.T) (*musicxml.Result, error) {
+			return musicxml.ImportFile(writeFile(t, "score.mxl", []byte(kp11().partwise())))
+		}, musicxml.ErrNotRead},
+		{"ImportFile opus", func(t *testing.T) (*musicxml.Result, error) {
+			return musicxml.ImportFile(writeFile(t, "opus.musicxml", []byte(opusXML)))
+		}, musicxml.ErrUnsupportedKind},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			for _, set := range optionSets() {
-				t.Run(set.name, func(t *testing.T) {
+			res, err := tt.call(t)
+
+			refusal := requireRefusal(t, res, err, tt.kind)
+			assert.Equal(t, musicxml.Place{}, refusal.Place, "Е-2, Е-3 and Е-4 name no place")
+			if tt.kind == musicxml.ErrNotRead {
+				assert.Error(t, refusal.Cause, "Е-3 carries the original error")
+			} else {
+				assert.Nil(t, refusal.Cause)
+			}
+		})
+	}
+}
+
+// writeFile writes data to a new file of the name in a temporary directory.
+func writeFile(t *testing.T, name string, data []byte) string {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), name)
+	require.NoError(t, os.WriteFile(path, data, 0o600))
+	return path
+}
+
+// TestImportOperationsAgree checks that the four operations give the same
+// result for the same document: О-2…О-4 read through go-muse/musicxml and
+// then do what О-1 does; О-4 chooses MXL by the extension .mxl in any case
+// (П-1, О-4).
+func TestImportOperationsAgree(t *testing.T) {
+	t.Parallel()
+
+	for _, nd := range []namedDocument{{"КП-11", kp11()}, {"КП-21", kp21()}, {"КП-20", kp20()}} {
+		t.Run(nd.name, func(t *testing.T) {
+			t.Parallel()
+			text := nd.doc.partwise()
+			doc := decodeText(t, text)
+			mxl := mxlBytes(t, doc)
+			want := viewOf(t, mustImport(t)(musicxml.Import(doc)))
+
+			calls := []struct {
+				name string
+				call func(t *testing.T) (*musicxml.Result, error)
+			}{
+				{"ImportXML", func(*testing.T) (*musicxml.Result, error) { return musicxml.ImportXML(strings.NewReader(text)) }},
+				{"ImportMXL", func(*testing.T) (*musicxml.Result, error) { return musicxml.ImportMXL(bytes.NewReader(mxl)) }},
+				{"ImportFile .musicxml", func(t *testing.T) (*musicxml.Result, error) {
+					return musicxml.ImportFile(writeFile(t, "score.musicxml", []byte(text)))
+				}},
+				{"ImportFile .xml", func(t *testing.T) (*musicxml.Result, error) {
+					return musicxml.ImportFile(writeFile(t, "score.xml", []byte(text)))
+				}},
+				{"ImportFile without extension", func(t *testing.T) (*musicxml.Result, error) {
+					return musicxml.ImportFile(writeFile(t, "score", []byte(text)))
+				}},
+				{"ImportFile .mxl", func(t *testing.T) (*musicxml.Result, error) {
+					return musicxml.ImportFile(writeFile(t, "score.mxl", mxl))
+				}},
+				{"ImportFile .MXL", func(t *testing.T) (*musicxml.Result, error) {
+					return musicxml.ImportFile(writeFile(t, "score.MXL", mxl))
+				}},
+				{"ImportFile .Mxl", func(t *testing.T) (*musicxml.Result, error) {
+					return musicxml.ImportFile(writeFile(t, "score.Mxl", mxl))
+				}},
+			}
+			for _, c := range calls {
+				t.Run(c.name, func(t *testing.T) {
 					t.Parallel()
-					rule := newCountingRule()
-
-					tc.run(t, set.build(rule.rule()))
-
-					assert.Zero(t, rule.calls.Load(), "the instrument rule must not be called")
+					assert.Equal(t, want, viewOf(t, mustImport(t)(c.call(t))))
 				})
 			}
 		})
 	}
 }
 
-// TestImportInputPreconditions checks that the inputs of КП-6…КП-8 are what
-// the examples say, by the library itself, so that Е-1 there indeed stands
-// for Е-3 and Е-4.
-func TestImportInputPreconditions(t *testing.T) {
+// mustImport returns a function that requires a successful import.
+func mustImport(t *testing.T) func(*musicxml.Result, error) *musicxml.Result {
+	t.Helper()
+	return func(res *musicxml.Result, err error) *musicxml.Result {
+		t.Helper()
+		require.NoError(t, err)
+		requireResult(t, res)
+		return res
+	}
+}
+
+// TestImportDoesNotChangeInput checks П-3: the document, the file, the
+// stream and the instrument of the rule do not change, and the stream is
+// not closed (architecture 3.2).
+func TestImportDoesNotChangeInput(t *testing.T) {
 	t.Parallel()
 
-	t.Run("КП-6 stream has 10 bytes and is not XML", func(t *testing.T) {
+	t.Run("document", func(t *testing.T) {
 		t.Parallel()
-		assert.Len(t, notXML, 10)
-		_, err := gomusicxml.Decode(bytes.NewReader([]byte(notXML)))
-		assert.Error(t, err)
+		for _, nd := range []namedDocument{{"КП-20", kp20()}, {"КП-21", kp21()}, {"report order", docReportOrder()}} {
+			doc := decodeText(t, nd.doc.partwise())
+			before := encode(t, doc)
+
+			mustImport(t)(musicxml.Import(doc))
+
+			assert.Equal(t, before, encode(t, doc), "%s: the document must not change", nd.name)
+			assert.True(t, gomusicxml.Equal(decodeText(t, nd.doc.partwise()), doc), nd.name)
+		}
 	})
-	t.Run("КП-7 stream is an opus", func(t *testing.T) {
+	t.Run("timewise document", func(t *testing.T) {
 		t.Parallel()
-		doc, err := gomusicxml.Decode(bytes.NewReader([]byte(opusXML)))
+		doc := decodeText(t, kp21().timewise())
+		before := encode(t, doc)
+		mustImport(t)(musicxml.Import(doc))
+		assert.Equal(t, before, encode(t, doc))
+	})
+	t.Run("file", func(t *testing.T) {
+		t.Parallel()
+		text := kp11().partwise()
+		path := writeFile(t, "score.musicxml", []byte(text))
+		mustImport(t)(musicxml.ImportFile(path))
+		got, err := os.ReadFile(path)
 		require.NoError(t, err)
-		_, ok := gomusicxml.AsOpusDocument(doc)
-		assert.True(t, ok)
+		assert.Equal(t, text, string(got))
 	})
-	t.Run("КП-8 empty stream is not MXL", func(t *testing.T) {
+	t.Run("stream is not closed", func(t *testing.T) {
 		t.Parallel()
-		_, err := gomusicxml.DecodeMXL(bytes.NewReader(nil))
-		assert.Error(t, err)
+		xml := newCloseCounter(strings.NewReader(kp11().partwise()))
+		mustImport(t)(musicxml.ImportXML(xml))
+		assert.Zero(t, xml.closes.Load())
+
+		mxl := newCloseCounter(bytes.NewReader(mxlBytes(t, decodeText(t, kp11().partwise()))))
+		mustImport(t)(musicxml.ImportMXL(mxl))
+		assert.Zero(t, mxl.closes.Load())
 	})
-	t.Run("valid partwise stream is a partwise document", func(t *testing.T) {
+	t.Run("instrument of the rule", func(t *testing.T) {
 		t.Parallel()
-		doc, err := gomusicxml.Decode(bytes.NewReader([]byte(partwiseXML())))
-		require.NoError(t, err)
-		_, ok := gomusicxml.AsScorePartwise(doc)
-		assert.True(t, ok)
+		rule := newCountingRule()
+		mustImport(t)(musicxml.Import(decodeText(t, kp21().partwise()), musicxml.WithInstruments(rule.rule())))
+		assert.True(t, rule.inst.Equal(instrument.MustNew(instrument.Violin())), "the instrument must not change")
 	})
 }
 
@@ -249,90 +244,105 @@ func TestImportNewRefusalPerCall(t *testing.T) {
 
 	calls := []struct {
 		name string
-		call func() (*musicxml.Result, error)
+		call func(t *testing.T) (*musicxml.Result, error)
+		kind error
 	}{
-		{"Import", func() (*musicxml.Result, error) { return musicxml.Import(newPartwise()) }},
-		{"ImportXML", func() (*musicxml.Result, error) { return musicxml.ImportXML(newProbeReader(notXML)) }},
-		{"ImportMXL", func() (*musicxml.Result, error) { return musicxml.ImportMXL(newProbeReader("")) }},
-		{"ImportFile", func() (*musicxml.Result, error) { return musicxml.ImportFile("") }},
+		{"Import", func(*testing.T) (*musicxml.Result, error) { return musicxml.Import(nil) }, musicxml.ErrNoDocument},
+		{"ImportXML", func(*testing.T) (*musicxml.Result, error) {
+			return musicxml.ImportXML(strings.NewReader(notXML))
+		}, musicxml.ErrNotRead},
+		{"ImportMXL", func(*testing.T) (*musicxml.Result, error) {
+			return musicxml.ImportMXL(strings.NewReader(""))
+		}, musicxml.ErrNotRead},
+		{"ImportFile", func(*testing.T) (*musicxml.Result, error) { return musicxml.ImportFile("") }, musicxml.ErrNoDocument},
+		{"traversal", func(t *testing.T) (*musicxml.Result, error) {
+			return importText(t, kp32().partwise())
+		}, musicxml.ErrVoiceOverlap},
 	}
 
 	for _, tc := range calls {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 
-			res1, err1 := tc.call()
-			first := requireNotImplemented(t, res1, err1)
-			res2, err2 := tc.call()
-			second := requireNotImplemented(t, res2, err2)
-
+			res1, err1 := tc.call(t)
+			first := requireRefusal(t, res1, err1, tc.kind)
+			res2, err2 := tc.call(t)
+			second := requireRefusal(t, res2, err2, tc.kind)
 			assert.NotSame(t, first, second, "each call must return a new *Error")
 
-			first.Kind = musicxml.ErrNoDocument
+			place := second.Place
+			first.Kind = musicxml.ErrNotImplemented
 			first.Setting = musicxml.SettingPitchMode
 			first.Cause = os.ErrNotExist
 			first.Place = musicxml.Place{Level: musicxml.LevelHeader}
 
-			assertNotImplemented(t, res2, second)
-			res3, err3 := tc.call()
-			assertNotImplemented(t, res3, err3)
+			assert.True(t, second.Kind == tc.kind)
+			assert.Equal(t, place, second.Place)
+			res3, err3 := tc.call(t)
+			_ = requireRefusal(t, res3, err3, tc.kind)
 		})
 	}
 }
 
-// TestMustImport checks that the four Must variants panic with the
-// *Error of kind ErrNotImplemented (dev.md, «Must»).
+// TestMustImport checks the four Must variants: the same result on success,
+// a panic with the *Error on refusal (dev.md, «Must», architecture 4.2).
 func TestMustImport(t *testing.T) {
 	t.Parallel()
 
-	calls := []struct {
+	text := kp11().partwise()
+	mxl := mxlBytes(t, decodeText(t, text))
+	want := viewOf(t, mustImportText(t, text))
+
+	successes := []struct {
 		name string
-		call func(t *testing.T, opts ...musicxml.Option) *musicxml.Result
+		call func(t *testing.T) *musicxml.Result
 	}{
-		{"MustImport partwise", func(t *testing.T, opts ...musicxml.Option) *musicxml.Result {
-			return musicxml.MustImport(newPartwise(), opts...)
-		}},
-		{"MustImport nil", func(t *testing.T, opts ...musicxml.Option) *musicxml.Result {
-			return musicxml.MustImport(nil, opts...)
-		}},
-		{"MustImportXML", func(t *testing.T, opts ...musicxml.Option) *musicxml.Result {
-			return musicxml.MustImportXML(newProbeReader(partwiseXML()), opts...)
-		}},
-		{"MustImportXML nil", func(t *testing.T, opts ...musicxml.Option) *musicxml.Result {
-			return musicxml.MustImportXML(nil, opts...)
-		}},
-		{"MustImportMXL", func(t *testing.T, opts ...musicxml.Option) *musicxml.Result {
-			return musicxml.MustImportMXL(newProbeReader(""), opts...)
-		}},
-		{"MustImportMXL nil", func(t *testing.T, opts ...musicxml.Option) *musicxml.Result {
-			return musicxml.MustImportMXL(nil, opts...)
-		}},
-		{"MustImportFile", func(t *testing.T, opts ...musicxml.Option) *musicxml.Result {
-			return musicxml.MustImportFile(filepath.Join(t.TempDir(), "missing.musicxml"), opts...)
-		}},
-		{"MustImportFile empty path", func(t *testing.T, opts ...musicxml.Option) *musicxml.Result {
-			return musicxml.MustImportFile("", opts...)
+		{"MustImport", func(t *testing.T) *musicxml.Result { return musicxml.MustImport(decodeText(t, text)) }},
+		{"MustImportXML", func(*testing.T) *musicxml.Result { return musicxml.MustImportXML(strings.NewReader(text)) }},
+		{"MustImportMXL", func(*testing.T) *musicxml.Result { return musicxml.MustImportMXL(bytes.NewReader(mxl)) }},
+		{"MustImportFile", func(t *testing.T) *musicxml.Result {
+			return musicxml.MustImportFile(writeFile(t, "score.mxl", mxl))
 		}},
 	}
+	for _, tc := range successes {
+		t.Run(tc.name+" success", func(t *testing.T) {
+			t.Parallel()
+			var res *musicxml.Result
+			assert.NotPanics(t, func() { res = tc.call(t) })
+			assert.Equal(t, want, viewOf(t, res))
+		})
+	}
 
-	for _, tc := range calls {
-		for _, set := range namedOptionSets(t, "no settings", "all five settings") {
-			t.Run(tc.name+"/"+set.name, func(t *testing.T) {
-				t.Parallel()
-				rule := newCountingRule()
+	refusals := []struct {
+		name string
+		call func(t *testing.T) *musicxml.Result
+		kind error
+	}{
+		{"MustImport nil", func(*testing.T) *musicxml.Result { return musicxml.MustImport(nil) }, musicxml.ErrNoDocument},
+		{"MustImport overlap", func(t *testing.T) *musicxml.Result {
+			return musicxml.MustImport(decodeText(t, kp32().partwise()))
+		}, musicxml.ErrVoiceOverlap},
+		{"MustImportXML not XML", func(*testing.T) *musicxml.Result {
+			return musicxml.MustImportXML(strings.NewReader(notXML))
+		}, musicxml.ErrNotRead},
+		{"MustImportMXL nil", func(*testing.T) *musicxml.Result { return musicxml.MustImportMXL(nil) }, musicxml.ErrNoDocument},
+		{"MustImportFile empty path", func(*testing.T) *musicxml.Result { return musicxml.MustImportFile("") }, musicxml.ErrNoDocument},
+		{"MustImportFile invalid setting", func(t *testing.T) *musicxml.Result {
+			return musicxml.MustImportFile(writeFile(t, "score.musicxml", []byte(text)), musicxml.WithMicrotones(0))
+		}, musicxml.ErrInvalidSetting},
+	}
+	for _, tc := range refusals {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			var res *musicxml.Result
+			value := recovered(func() { res = tc.call(t) })
 
-				var res *musicxml.Result
-				value := recovered(func() { res = tc.call(t, set.build(rule.rule())...) })
-
-				require.NotNil(t, value, "a Must variant must panic")
-				assert.Nil(t, res)
-				err, ok := value.(error)
-				require.True(t, ok, "the panic value must be an error, got %T", value)
-				_, isRefusal := value.(*musicxml.Error)
-				assert.True(t, isRefusal, "the panic value must be a *musicxml.Error, got %T", value)
-				assertNotImplemented(t, nil, err)
-				assert.Zero(t, rule.calls.Load(), "the instrument rule must not be called")
-			})
-		}
+			require.NotNil(t, value, "a Must variant must panic")
+			assert.Nil(t, res)
+			refusal, ok := value.(*musicxml.Error)
+			require.True(t, ok, "the panic value must be a *musicxml.Error, got %T", value)
+			assert.True(t, refusal.Kind == tc.kind, "kind %v", refusal.Kind)
+			assert.True(t, errors.Is(refusal, tc.kind))
+		})
 	}
 }
