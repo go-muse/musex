@@ -430,7 +430,7 @@ func TestNotesAndDurations(t *testing.T) {
 		{
 			name:   "no type: exact value without an entry",
 			doc:    docNoType(),
-			events: [][]ev{{at("0/1", "C4", "v:1")}},
+			events: [][]ev{{at("0/1", "C4", "v:1/1")}},
 		},
 		{
 			name: "normal-type of time-modification is a lost part",
