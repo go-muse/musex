@@ -216,6 +216,12 @@ func docAugmentedSecond() xdoc { return transposed([]string{tr("1", "3")}, c5("4
 // docSecondOfFour: (1, 4), k = 3 at E: not applicable.
 func docSecondOfFour() xdoc { return transposed([]string{tr("1", "4")}, c5("4", "whole")) }
 
+// docDiminishedSecondDown: (−1, −3), k = −2 at C and F: applicable.
+func docDiminishedSecondDown() xdoc { return transposed([]string{tr("-1", "-3")}, c5("4", "whole")) }
+
+// docSecondOfFourDown: (−1, −4), k = −3 at C: not applicable.
+func docSecondOfFourDown() xdoc { return transposed([]string{tr("-1", "-4")}, c5("4", "whole")) }
+
 // docLateInapplicable: (−1, −2) in measure 1; measure 2; chromatic −2
 // without diatonic in measure 3.
 func docLateInapplicable() xdoc {
@@ -297,6 +303,8 @@ func transposeDocuments() []namedDocument {
 		{"fractional chromatic", docFractionalChromatic()},
 		{"augmented second", docAugmentedSecond()},
 		{"second of four semitones", docSecondOfFour()},
+		{"diminished second down", docDiminishedSecondDown()},
+		{"second of four semitones down", docSecondOfFourDown()},
 		{"late inapplicable", docLateInapplicable()},
 		{"inapplicable overridden", docInapplicableOverridden()},
 		{"concert staff two", docConcertStaffTwo()},
