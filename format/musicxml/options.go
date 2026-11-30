@@ -27,10 +27,10 @@ type Option struct {
 
 // WithPitchMode selects sounding or written pitches for transposing
 // instruments. Without it, pitches are imported as they sound
-// (PitchSounding). In this version pitches are imported as written in any
-// mode: a part with a transpose element reports PitchWritten as its applied
-// mode, and every transpose is reported as a loss with the reason
-// ReasonTranspositionNotApplied.
+// (PitchSounding): every pitch that goes to a part is recalculated by the
+// transposition in effect. With PitchWritten, pitches are as in the document.
+// A part with a transpose that is not applicable stays as written; its
+// Part.PitchMode is PitchWritten. The mode is one for the whole document.
 func WithPitchMode(m PitchMode) Option {
 	return Option{setting: SettingPitchMode, pitchMode: m}
 }

@@ -15,10 +15,34 @@
 // Everything else in the document, except layout, is reported. Some of it
 // the musex packages keep, but this version of the import does not transfer
 // it yet: ties, grace notes, fermatas, arpeggios, multimeasure rests and
-// tempo. Such losses have the reason ReasonNotYetImported. Pitches are
-// imported as written; transpositions are reported with the reason
-// ReasonTranspositionNotApplied. The result has no common tempo map and no
-// score yet.
+// tempo. Such losses have the reason ReasonNotYetImported. The result has no
+// common tempo map and no score yet.
+//
+// # Pitch mode
+//
+// WithPitchMode selects the pitches of the parts of transposing instruments.
+// With PitchSounding, the default, every pitch that goes to a part is
+// recalculated by the transposition in effect: the last transpose before the
+// note in score order that applies to its staff (a transpose without number
+// applies to all staves, a note without staff is on staff 1). The sounding
+// letter follows the diatonic steps and the alteration the chromatic
+// semitones of the transposition; the cent offset does not change. A part
+// without a transpose element is already at sounding pitch. With
+// PitchWritten, the pitches are as in the document.
+//
+// When a transpose of a part is not applicable, because its chromatic value is
+// not an integer, a missing diatonic value leaves the letter undetermined or
+// an alteration would change by more than two semitones, no note of that part
+// is recalculated: the part stays as written. Part.PitchMode gives the mode in
+// which the pitches of each part are actually written. The settings of the
+// instrument of a part check the pitch that goes to the part.
+//
+// The musex packages do not keep the transposition of an instrument, so every
+// transpose is reported as a loss of attributes/transpose, in both modes. The
+// loss has the reason ReasonTranspositionNotApplied only in a part that stays
+// as written although PitchSounding was asked for. In a concert score, a
+// transpose that is not an octave transposition is refused with
+// ErrInconsistent.
 //
 // # Input
 //

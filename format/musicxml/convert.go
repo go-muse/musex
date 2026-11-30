@@ -3,6 +3,8 @@ package musicxml
 import (
 	"cmp"
 	"errors"
+	"math"
+	"math/big"
 	"reflect"
 	"slices"
 	"strconv"
@@ -40,10 +42,11 @@ type config struct {
 
 // importer holds the state of one import.
 type importer struct {
-	cfg    config
-	doc    *docInput
-	header block
-	parts  []*partState
+	cfg     config
+	concert bool // the document is a concert score (П-26г)
+	doc     *docInput
+	header  block
+	parts   []*partState
 }
 
 // voiceKey identifies a voice of a part: a voice value of the file, or a
@@ -74,7 +77,7 @@ type partState struct {
 	staffNotes int // notes with staff (П-16)
 	unvoiced   int // notes without voice, except grace notes (П-17)
 	maxStaves  int
-	transposed bool
+	transpose  transposeState // the transposition in effect (П-26а)
 
 	divisions    fraction.Fraction
 	hasDivisions bool
@@ -163,7 +166,8 @@ func (im *importer) walkHeader() {
 			}
 		case "defaults":
 			if d, ok := as[gomusicxml.Defaults](c.value); ok && d.ConcertScore != nil {
-				im.header.add(loss(Element{"defaults", "concert-score"}, at, ReasonTranspositionNotApplied))
+				im.concert = true
+				im.header.add(loss(Element{"defaults", "concert-score"}, at, 0))
 			}
 		default:
 			im.element(&im.header, e, c.value, at)
@@ -216,6 +220,10 @@ func (im *importer) walkPart(p *partState) error {
 	if err := im.instrument(p); err != nil {
 		return err
 	}
+	p.pitches = PitchWritten
+	if im.cfg.pitchMode == PitchSounding && applicable(p.in) {
+		p.pitches = PitchSounding
+	}
 	if im.cfg.fallback.IsSet() {
 		p.current = im.cfg.fallback
 	}
@@ -223,9 +231,6 @@ func (im *importer) walkPart(p *partState) error {
 		if err := im.walkMeasure(p, i); err != nil {
 			return err
 		}
-	}
-	if p.transposed {
-		p.pitches = PitchWritten
 	}
 	if p.maxStaves > 1 && p.staffNotes > 0 {
 		r := loss(Element{"note", "staff"}, at, 0)
@@ -287,6 +292,33 @@ type measureWalk struct {
 	counter fraction.Fraction
 	head    *noteHead
 	timeAt0 bool // a time signature of the part at the position 0
+
+	transposes []measureTranspose // the transposes of the measure
+	pending    []pendingPitch     // the notes to build after the walk
+	attrIndex  int                // the element of the attributes being walked
+}
+
+// transposeElement walks the transpose t, the order-th of its attributes
+// element (П-26г, П-26е, 12.5а): it refuses a transposition that is not an
+// octave in a concert score, reports the transpose as a loss and remembers it
+// for the pitches of the notes.
+func (mw *measureWalk) transposeElement(b *block, t *gomusicxml.Transpose, w where, order int) error {
+	if mw.im.concert && nonOctave(t) {
+		return mw.refuse(ErrInconsistent, nil, w)
+	}
+	reason := Reason(0)
+	if mw.im.cfg.pitchMode == PitchSounding && mw.p.pitches == PitchWritten {
+		reason = ReasonTranspositionNotApplied
+	}
+	b.add(loss(Element{"attributes", "transpose"}, w, reason))
+	mw.transposes = append(mw.transposes, measureTranspose{
+		pos:   mw.counter,
+		staff: staffOf(t.Number),
+		index: mw.attrIndex,
+		order: order,
+		table: transpositionOf(t),
+	})
+	return nil
 }
 
 // walkMeasure walks the measure with the index i of p and returns the first
@@ -332,6 +364,9 @@ func (im *importer) walkMeasure(p *partState, i int) error {
 	if e := mw.measureRests(); e != nil {
 		found = append(found, keyed{e.index, e.err})
 	}
+	if e := mw.pitches(); e != nil {
+		found = append(found, keyed{e.index, e.err})
+	}
 	if ms.ordinal == 1 && !mw.timeAt0 && !im.cfg.fallback.IsSet() &&
 		(failed == nil || !hasPartTime(in.content[failIndex:])) {
 		pl := placeOf(mw.base)
@@ -342,6 +377,9 @@ func (im *importer) walkMeasure(p *partState, i int) error {
 		return best.err
 	}
 	mw.finish()
+	for _, t := range mw.transposes {
+		p.transpose = p.transpose.apply(t)
+	}
 	return nil
 }
 
@@ -482,7 +520,7 @@ func (mw *measureWalk) element(j int, c content) error {
 		mw.ms.blk.add(transferredParts(Element{ParentMeasure, "forward"}, w, nodeOf(c.Forward), "duration", "voice", "staff"))
 		return mw.advance(l, w)
 	case c.Attributes != nil:
-		return mw.attributes(c.Attributes, at)
+		return mw.attributes(j, c.Attributes, at)
 	case c.Direction != nil:
 		return mw.direction(c.Direction, at)
 	case c.Harmony != nil:
@@ -553,8 +591,10 @@ func soundLoss(e Element, s *gomusicxml.Sound, w where) *rec {
 }
 
 // attributes walks an attributes element (П-10, П-26, П-30).
-func (mw *measureWalk) attributes(a *gomusicxml.Attributes, at where) error {
+func (mw *measureWalk) attributes(j int, a *gomusicxml.Attributes, at where) error {
 	b := mw.ms.blk.sub()
+	mw.attrIndex = j
+	order := 0
 	for _, c := range nodeOf(a).children() {
 		e := Element{"attributes", c.name}
 		w := at.withStaff(numberAttr(c.value))
@@ -576,8 +616,11 @@ func (mw *measureWalk) attributes(a *gomusicxml.Attributes, at where) error {
 			}
 			b.add(loss(e, w, 0))
 		case "transpose":
-			mw.p.transposed = true
-			b.add(loss(e, w, ReasonTranspositionNotApplied))
+			t, _ := as[gomusicxml.Transpose](c.value)
+			if err := mw.transposeElement(b, t, w, order); err != nil {
+				return err
+			}
+			order++
 		case "staff-details":
 			for _, sc := range (node{value: c.value}).children() {
 				if sc.name == "staff-tuning" || sc.name == "capo" {
@@ -867,14 +910,18 @@ func (mw *measureWalk) note(j int, n *gomusicxml.Note) error {
 	}
 	kind := mw.kindOf(n)
 
-	var pitched note.Note
+	var written writtenPitch
 	var micro bool
 	if kind == kindPitch && (!chord || (head.ev != nil && !head.ev.rest)) {
-		nt, m, err := mw.pitch(n.Pitch, at)
+		wp, m, err := mw.readPitch(n.Pitch, at)
 		if err != nil {
 			return err
 		}
-		pitched, micro = nt, m
+		written, micro = wp, m
+	}
+	noteStaff := staffOf(n.Staff)
+	if noteStaff == 0 {
+		noteStaff = 1
 	}
 	length := fraction.Zero()
 	if n.Duration != nil {
@@ -923,7 +970,10 @@ func (mw *measureWalk) note(j int, n *gomusicxml.Note) error {
 			return nil
 		}
 		ev := head.ev
-		ev.notes = append(ev.notes, pitched)
+		ev.notes = append(ev.notes, note.Note{})
+		mw.pending = append(mw.pending, pendingPitch{
+			ev: ev, slot: len(ev.notes) - 1, written: written, staff: noteStaff, at: at, index: j,
+		})
 		if n.Voice == nil && ev.voice.layer > 0 {
 			mw.place(ev.voice.layer, end)
 		}
@@ -939,7 +989,10 @@ func (mw *measureWalk) note(j int, n *gomusicxml.Note) error {
 	key := mw.voiceOf(n, head, chord, at.pos, end)
 	ev := &evt{index: j, start: at.pos, length: length, stop: end, rest: kind == kindRest, voice: key, at: at, gap: fraction.Zero()}
 	if kind == kindPitch {
-		ev.notes = []note.Note{pitched}
+		ev.notes = []note.Note{{}}
+		mw.pending = append(mw.pending, pendingPitch{
+			ev: ev, slot: 0, written: written, staff: noteStaff, at: at, index: j,
+		})
 	} else {
 		ev.measureRest = isYes(n.Rest.Measure)
 	}
@@ -1138,83 +1191,146 @@ var letters = map[gomusicxml.Step]letter.Letter{
 	gomusicxml.StepB: letter.B,
 }
 
-// pitch returns the note of the pitch element pe bound to the instrument of the
-// part, and whether a fractional alter became a cent offset (П-21, 12.5).
-func (mw *measureWalk) pitch(pe *gomusicxml.Pitch, at where) (note.Note, bool, error) {
+// writtenPitch is the written pitch of a note: its letter, its alteration as
+// an exact fraction (П-33) and its octave. The note is built after the walk of
+// the measure, when the transposition in effect is known (КР-MX-26б).
+type writtenPitch struct {
+	letter letter.Letter
+	alter  fraction.Fraction
+	octave int64
+}
+
+// readPitch reads the written pitch of the pitch element pe, and whether a
+// fractional alter becomes a cent offset (П-21).
+func (mw *measureWalk) readPitch(pe *gomusicxml.Pitch, at where) (writtenPitch, bool, error) {
 	a := fraction.Zero()
 	if pe.Alter != nil {
 		v, err := decimal(float64(*pe.Alter))
 		if err != nil {
-			return note.Note{}, false, mw.placed(err, at)
+			return writtenPitch{}, false, mw.placed(err, at)
 		}
 		a = v
 	}
+	micro := mw.im.cfg.microtones != MicrotonesAlteration && !a.IsInteger()
+	return writtenPitch{letter: letters[pe.Step], alter: a, octave: int64(pe.Octave)}, micro, nil
+}
+
+// buildPitch returns the note of the written pitch wp bound to the instrument
+// of the part: under the transposition tr, when it is not nil, the sounding
+// note (П-21, П-26б, П-26ж, 12.5, 12.5а). The note that goes to the part is
+// checked against the settings of the instrument.
+func (mw *measureWalk) buildPitch(wp writtenPitch, tr *transposition, at where) (note.Note, error) {
+	l, a, octave := wp.letter, wp.alter, big.NewInt(wp.octave)
+	shift := 0
+	if tr != nil && l.IsValid() {
+		i := l.Ordinal()
+		l, shift = tr.letters[i], tr.shifts[i]
+		octave.Add(octave, tr.octaves[i])
+	}
+	if !octave.IsInt64() || octave.Int64() < math.MinInt || octave.Int64() > math.MaxInt {
+		return note.Note{}, mw.refuse(ErrOutOfRange, nil, at)
+	}
 	var alt alteration.Alteration
 	c := cents.Zero()
-	micro := false
 	var err error
 	if mw.im.cfg.microtones == MicrotonesAlteration {
-		num, den, ferr := fractionInts(a)
+		sum, serr := a.AddInt(shift)
+		if serr != nil {
+			return note.Note{}, mw.placed(serr, at)
+		}
+		num, den, ferr := fractionInts(sum)
 		if ferr != nil {
-			return note.Note{}, false, mw.placed(ferr, at)
+			return note.Note{}, mw.placed(ferr, at)
 		}
 		alt, err = alteration.FromFraction(num, den)
 	} else {
 		whole, rest, serr := a.SplitFloor()
 		if serr != nil {
-			return note.Note{}, false, mw.placed(serr, at)
+			return note.Note{}, mw.placed(serr, at)
 		}
 		if a.Sign() < 0 && rest.Sign() != 0 {
 			whole++
 			rest = rest.MustSub(fraction.One())
 		}
-		alt, err = alteration.FromInt(whole)
+		if whole > math.MaxInt-2 || whole < math.MinInt+2 {
+			return note.Note{}, mw.refuse(ErrOutOfRange, nil, at)
+		}
+		alt, err = alteration.FromInt(whole + shift)
 		if err == nil && rest.Sign() != 0 {
-			micro = true
 			hundredths, merr := rest.MulInt(100)
 			if merr != nil {
-				return note.Note{}, false, mw.placed(merr, at)
+				return note.Note{}, mw.placed(merr, at)
 			}
 			num, den, ferr := fractionInts(hundredths)
 			if ferr != nil {
-				return note.Note{}, false, mw.placed(ferr, at)
+				return note.Note{}, mw.placed(ferr, at)
 			}
 			c, err = cents.FromFraction(num, den)
 		}
 	}
 	if err != nil {
-		return note.Note{}, false, mw.placed(err, at)
+		return note.Note{}, mw.placed(err, at)
 	}
-	name, err := spelling.New(letters[pe.Step], alt)
+	name, err := spelling.New(l, alt)
 	if err != nil {
-		return note.Note{}, false, mw.placed(err, at)
-	}
-	octave, err := toInt(pe.Octave)
-	if err != nil {
-		return note.Note{}, false, mw.placed(err, at)
+		return note.Note{}, mw.placed(err, at)
 	}
 	inst := mw.p.inst
-	nt, err := note.FromWrittenASPN(inst, name, octave, c)
+	nt, err := note.FromWrittenASPN(inst, name, int(octave.Int64()), c)
 	if err != nil {
 		if errors.Is(err, note.ErrInadmissible) {
-			return note.Note{}, false, mw.refuse(ErrNoteNotAdmitted, err, at)
+			return note.Note{}, mw.refuse(ErrNoteNotAdmitted, err, at)
 		}
-		return note.Note{}, false, mw.placed(err, at)
+		return note.Note{}, mw.placed(err, at)
 	}
 	pt, err := nt.Pitch()
 	if err != nil {
-		return note.Note{}, false, mw.placed(err, at)
+		return note.Note{}, mw.placed(err, at)
 	}
 	set := inst.Settings()
 	ok, err := set.ExpressesPitch(pt)
 	if err != nil {
-		return note.Note{}, false, mw.placed(err, at)
+		return note.Note{}, mw.placed(err, at)
 	}
 	if !ok {
 		_, ferr := set.FormatPitch(pt)
-		return note.Note{}, false, mw.refuse(ErrNoteNotAdmitted, ferr, at)
+		return note.Note{}, mw.refuse(ErrNoteNotAdmitted, ferr, at)
 	}
-	return nt, micro, nil
+	return nt, nil
+}
+
+// pendingPitch is a note of an event whose pitch is built after the walk of
+// the measure.
+type pendingPitch struct {
+	ev      *evt
+	slot    int // the index of the note in ev.notes
+	written writtenPitch
+	staff   int
+	at      where
+	index   int
+}
+
+// pitches builds the notes of the measure under the transpositions in effect
+// (12.5а) and returns the refusal with the smallest key, or nil. Only the
+// notes that go to the part are built (П-26б).
+func (mw *measureWalk) pitches() *overlap {
+	sortTransposes(mw.transposes)
+	var best *overlap
+	for _, pp := range mw.pending {
+		var tr *transposition
+		if mw.p.pitches == PitchSounding {
+			tr = transpositionAt(mw.p.transpose, mw.transposes, pp.at.pos, pp.staff)
+		}
+		nt, err := mw.buildPitch(pp.written, tr, pp.at)
+		if err != nil {
+			if best == nil || pp.index < best.index {
+				best = &overlap{index: pp.index, err: err}
+			}
+			continue
+		}
+		pp.ev.notes[pp.slot] = nt
+	}
+	return best
 }
 
 // overlap is a refusal of overlapping events with its key.
