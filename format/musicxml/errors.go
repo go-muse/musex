@@ -8,11 +8,10 @@ import (
 
 // Refusal kinds. Every refusal of an import operation is an *Error whose Kind
 // is exactly one of them. The kinds are pairwise distinct, and none wraps
-// another. In this version only ErrNotImplemented occurs; the others name the
-// refusals of the import that later versions provide.
+// another.
 var (
-	// ErrNotImplemented reports that the import is not implemented yet. Every
-	// import operation of this version returns it.
+	// ErrNotImplemented reported that the import was not implemented. The
+	// import operations no longer return it; it stays for compatibility.
 	ErrNotImplemented = errors.New("format/musicxml: import is not implemented")
 	// ErrNoDocument reports a missing input: a nil document or reader, or an
 	// empty path.
@@ -24,11 +23,13 @@ var (
 	// ErrUnsupportedKind reports a document kind that is not imported, such as
 	// an opus.
 	ErrUnsupportedKind = errors.New("format/musicxml: unsupported document kind")
-	// ErrInconsistent reports a document whose parts or measures contradict
-	// each other.
+	// ErrInconsistent reports a document whose content that the import reads
+	// contradicts itself: the references of the parts, the divisions, the
+	// durations or the positions.
 	ErrInconsistent = errors.New("format/musicxml: inconsistent document")
-	// ErrNoMeter reports a measure without a time signature, neither in the
-	// file nor in the fallback setting.
+	// ErrNoMeter reports a part without a time signature, neither in the file
+	// nor in the fallback setting, or a time signature that is not read as a
+	// meter.
 	ErrNoMeter = errors.New("format/musicxml: time signature not defined")
 	// ErrVoiceOverlap reports events of one voice that overlap in time.
 	ErrVoiceOverlap = errors.New("format/musicxml: events of a voice overlap")
@@ -75,8 +76,10 @@ type Error struct {
 // Error returns the text of the kind, then the place, the setting and the
 // cause when they are present. A refusal without a kind starts with
 // "format/musicxml: import refused". The text of a refusal with neither a
-// place, a setting nor a cause is exactly the text of its kind; the format of
-// the details is not part of the contract. A nil Error returns "".
+// place, a setting nor a cause is exactly the text of its kind. The format of
+// the details is not part of the contract, except that the text of a place at
+// the measure level contains "bar <N>" when its Bar is at least 0, including
+// the pickup bar 0, and no "bar" when its Bar is -1. A nil Error returns "".
 func (e *Error) Error() string {
 	if e == nil {
 		return ""
@@ -120,11 +123,6 @@ func (e *Error) Unwrap() []error {
 	return out
 }
 
-// notImplemented returns a new refusal of kind ErrNotImplemented.
-func notImplemented() error {
-	return &Error{Kind: ErrNotImplemented}
-}
-
 // writePlace writes a readable description of a place to b.
 func writePlace(b *strings.Builder, p Place) {
 	b.WriteString(p.Level.String())
@@ -140,7 +138,7 @@ func writePlace(b *strings.Builder, p Place) {
 		b.WriteString(" #")
 		b.WriteString(strconv.Itoa(p.MeasureOrdinal))
 	}
-	if p.Bar != 0 {
+	if p.Level == LevelMeasure && p.Bar >= 0 {
 		b.WriteString(" bar ")
 		b.WriteString(strconv.Itoa(p.Bar))
 	}

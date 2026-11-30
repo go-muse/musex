@@ -2,14 +2,23 @@
 // tempo map of package tempomap and a score of package score, with a report of
 // the content that is not transferred.
 //
-// # State of this version
+// # What is imported
 //
-// This version defines the shape of the import: its operations, settings,
-// result, report and refusals. The import itself is not implemented yet:
-// every import operation returns a nil result and a new *Error of kind
-// ErrNotImplemented, whatever its arguments, and does not use them. The
-// methods of the result, the report and their records work on values that a
-// program builds itself.
+// The import transfers the basis of the notation: the parts of the file with
+// their instruments; the measures, the time signatures and their changes,
+// pickups and measures whose length differs from their time signature; the
+// voices and the positions of the events in the measures; notes, chords,
+// rests and measure rests; the written durations with dots and tuplets, and
+// the exact values. Both score-partwise and score-timewise documents are
+// imported, with the same result for equal documents; an opus is not.
+//
+// Everything else in the document, except layout, is reported. Some of it
+// the musex packages keep, but this version of the import does not transfer
+// it yet: ties, grace notes, fermatas, arpeggios, multimeasure rests and
+// tempo. Such losses have the reason ReasonNotYetImported. Pitches are
+// imported as written; transpositions are reported with the reason
+// ReasonTranspositionNotApplied. The result has no common tempo map and no
+// score yet.
 //
 // # Input
 //
@@ -39,8 +48,11 @@
 //   - WithFallbackMeter: the time signature to use when the file has none;
 //     without it, none.
 //
-// The With functions do not check their values; the import does. The zero
-// Option sets nothing.
+// The With functions do not check their values; the import does, in argument
+// order, and refuses the first invalid value with ErrInvalidSetting. When a
+// setting is given more than once, the last value applies. The zero Option
+// sets nothing. In this version WithPitchMode and WithInitialTempo are
+// checked but do not change the result.
 //
 // # Result
 //
@@ -66,7 +78,11 @@
 //
 // The entries come in the order of the document: the header first, then the
 // parts in the order of the part-list; in a part, its part-level entries,
-// then the measures in order. The methods of Report select entries by kind,
+// then the measures in order, and in a measure, its elements in document
+// order. Within one element come the loss of its parts, then its
+// conversions in the order of the Conversion values, then the entries of its
+// children. A measure-level place names the bar of the part's track and the
+// position in that bar. The methods of Report select entries by kind,
 // element, conversion, part, header and reason, and count occurrences per
 // element. A nil Report is empty.
 //
@@ -80,8 +96,10 @@
 //
 // # Concurrency
 //
-// The package has no mutable global state, caches or goroutines. All its
-// functions and methods are safe to call concurrently. Concurrent imports of
+// The package has no mutable global state or goroutines; the metadata of the
+// document types is built once and never changed. All its functions and
+// methods are safe to call concurrently. The instrument rule is called in
+// the goroutine of the import. Concurrent imports of
 // one document are safe while nobody changes it. Each call returns its own
 // *Error; changing one does not affect another.
 package musicxml
