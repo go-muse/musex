@@ -167,6 +167,14 @@ func kp32() xdoc {
 	return onePart(bar1(c4("2", "half"), backup("1"), pitched("D", 4, "1", "quarter")))
 }
 
+// kp32a: 6/4, voice "1": C4 whole; D4 half; backup 1; E4 quarter; backup
+// 6; F4 quarter. E4 overlaps D4 at 5/4, then F4 overlaps C4 at 0.
+func kp32a() xdoc {
+	return onePart(measureN("1", attributes(divisions("1"), timeSig("6", "4")),
+		c4("4", "whole").String(), pitched("D", 4, "2", "half").String(), backup("1"),
+		quarter("E", 4).String(), backup("6"), quarter("F", 4).String()))
+}
+
 // kp33: score-parts P1 and P2; only P1 has a part.
 func kp33() xdoc {
 	return xdoc{
@@ -250,7 +258,7 @@ func controlDocuments() []namedDocument {
 		{"КП-20", kp20()}, {"КП-21", kp21()}, {"КП-22", kp22()}, {"КП-23", kp23()},
 		{"КП-24", kp24()}, {"КП-25", kp25()}, {"КП-26", kp26()}, {"КП-27", kp27()},
 		{"КП-28", kp28()}, {"КП-29", kp29()}, {"КП-30", kp30()}, {"КП-31", kp31()},
-		{"КП-32", kp32()}, {"КП-33", kp33()}, {"КП-36", kp36()}, {"КП-37", kp37()},
+		{"КП-32", kp32()}, {"КП-32а", kp32a()}, {"КП-33", kp33()}, {"КП-36", kp36()}, {"КП-37", kp37()},
 		{"КП-38", kp38()}, {"КП-41", kp41()}, {"КП-42", kp42()}, {"КП-43", kp43()},
 		{"КП-44", kp44()}, {"КП-45", kp45()}, {"КП-47", kp47()},
 	}

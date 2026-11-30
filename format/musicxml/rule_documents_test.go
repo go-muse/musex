@@ -611,6 +611,34 @@ func docNoMeterAndMissingDuration() xdoc {
 	return onePart(measureN("1", attributes(divisions("1")), c4("4", "whole").withoutDuration().String()))
 }
 
+// docTwoOverlapsReversed: 6/4, voice "1": C4 whole; D4 half; backup 6;
+// F4 quarter, which overlaps C4 at 0; forward 4; E4 quarter, which
+// overlaps D4 at 5/4 later in the document.
+func docTwoOverlapsReversed() xdoc {
+	return onePart(measureN("1", attributes(divisions("1"), timeSig("6", "4")),
+		c4("4", "whole").String(), pitched("D", 4, "2", "half").String(), backup("6"),
+		quarter("F", 4).String(), forward("4", ""), quarter("E", 4).String()))
+}
+
+// docOverlapsInTwoMeasures: an overlap at 1/4 in measure 1 and at 0 in
+// measure 2, both of voice "1".
+func docOverlapsInTwoMeasures() xdoc {
+	return onePart(
+		bar1(c4("2", "half"), backup("1"), quarter("D", 4)),
+		meas("2", c4("4", "whole"), backup("4"), quarter("D", 4)))
+}
+
+// docOverlapsInTwoVoices: voice "1": C4 whole; voice "2": G3 half and A3
+// at 1/4, which overlaps G3; then voice "1": D4 at 0, which overlaps C4
+// later in the document.
+func docOverlapsInTwoVoices() xdoc {
+	return onePart(bar1(
+		c4("4", "whole"), backup("4"),
+		pitched("G", 3, "2", "half").withVoice("2"), backup("1"),
+		pitched("A", 3, "1", "quarter").withVoice("2"), backup("2"),
+		quarter("D", 4)))
+}
+
 // docNoDivisions: no divisions before the note.
 func docNoDivisions() xdoc {
 	return onePart(measureN("1", attributes(timeSig("4", "4")), c4("4", "whole").String()))
@@ -717,6 +745,9 @@ func ruleDocuments() []namedDocument {
 		{"overlap before missing duration", docOverlapBeforeMissingDuration()},
 		{"missing duration before overlap", docMissingDurationBeforeOverlap()},
 		{"no meter and missing duration", docNoMeterAndMissingDuration()},
+		{"two overlaps reversed", docTwoOverlapsReversed()},
+		{"overlaps in two measures", docOverlapsInTwoMeasures()},
+		{"overlaps in two voices", docOverlapsInTwoVoices()},
 		{"no divisions", docNoDivisions()},
 		{"backup before start", docBackupBeforeStart()},
 		{"zero duration", docZeroDuration()},
