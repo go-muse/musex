@@ -331,6 +331,12 @@ func TestTranspositionRespelling(t *testing.T) {
 			written:  one(written, whole1("C5"), trLoss(m1("0"), 0)),
 		},
 		{
+			name:     "diminished second down: alteration changes by −2 at most, applicable",
+			doc:      fromDoc(docDiminishedSecondDown()),
+			sounding: one(sounding, whole1("B(-2)4"), trLoss(m1("0"), 0)),
+			written:  one(written, whole1("C5"), trLoss(m1("0"), 0)),
+		},
+		{
 			name:     "an octave and a second up",
 			doc:      fromDoc(docOctavesUp()),
 			sounding: one(sounding, whole1("D5"), trLoss(m1("0"), 0)),
@@ -448,6 +454,12 @@ func TestInapplicableTransposition(t *testing.T) {
 			written:  one(written, whole1("C5"), trLoss(m1("0"), 0)),
 		},
 		{
+			name:     "alteration would change by −3: not applicable",
+			doc:      fromDoc(docSecondOfFourDown()),
+			sounding: one(written, whole1("C5"), notApplied(m1("0"))),
+			written:  one(written, whole1("C5"), trLoss(m1("0"), 0)),
+		},
+		{
 			name:     "an inapplicable transpose in the last measure keeps the first measures as written",
 			doc:      fromDoc(docLateInapplicable()),
 			sounding: one(written, allC5, notApplied(m1("0")), notApplied(m3)),
@@ -475,8 +487,15 @@ func TestConcertScore(t *testing.T) {
 			written:  refused(musicxml.ErrInconsistent, onStaff(refusalPlace(1, "1", "0"), 2)),
 		},
 		{
-			name:     "chromatic NaN is not zero: Е-5",
-			doc:      withChromatic(kp28l(), math.NaN()),
+			// КП-28к has diatonic 0, so only the chromatic can be non-zero.
+			name:     "chromatic NaN of an octave transposition is not zero: Е-5",
+			doc:      withChromatic(kp28k(), math.NaN()),
+			sounding: refused(musicxml.ErrInconsistent, refusalPlace(1, "1", "0")),
+			written:  refused(musicxml.ErrInconsistent, refusalPlace(1, "1", "0")),
+		},
+		{
+			name:     "chromatic +Inf of an octave transposition is not zero: Е-5",
+			doc:      withChromatic(kp28k(), math.Inf(1)),
 			sounding: refused(musicxml.ErrInconsistent, refusalPlace(1, "1", "0")),
 			written:  refused(musicxml.ErrInconsistent, refusalPlace(1, "1", "0")),
 		},
