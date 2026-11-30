@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/go-muse/musex/format/musicxml"
+	"github.com/go-muse/musex/meter"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -206,9 +207,15 @@ func TestTimewiseEqualsPartwise(t *testing.T) {
 func TestTimewiseMissingParts(t *testing.T) {
 	t.Parallel()
 
+	t.Run("score-part in no measure has no time: Е-6 without a fallback meter", func(t *testing.T) {
+		t.Parallel()
+		res, err := importText(t, kp33().timewise())
+		refusal := requireRefusal(t, res, err, musicxml.ErrNoMeter)
+		assert.Equal(t, inPart(refusalPlace(1, "1", "0"), "P2", 2), refusal.Place)
+	})
 	t.Run("score-part in no measure gives a part of empty bars", func(t *testing.T) {
 		t.Parallel()
-		res := mustImportText(t, kp33().timewise())
+		res := mustImportText(t, kp33().timewise(), musicxml.WithFallbackMeter(meter.FourFour()))
 		require.Len(t, res.Parts, 2)
 		p2 := res.Parts[1]
 		assert.Equal(t, musicxml.FilePart{ID: "P2", Name: "Part 2", Ordinal: 2}, p2.File)

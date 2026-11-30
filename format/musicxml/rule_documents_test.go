@@ -1,5 +1,7 @@
 package musicxml_test
 
+import "strings"
+
 // Documents for the rules of business-spec 36.2 beyond the control
 // examples. Defaults as in documents_test.go.
 
@@ -610,9 +612,10 @@ func docUnreadableBeats() xdoc {
 	return onePart(measureN("1", attributes(divisions("1"), timeSig("x", "4")), c4("4", "whole").String()))
 }
 
-// docHugeDuration: a duration beyond the range of exact arithmetic.
+// docHugeDuration: a duration of 10^80, beyond the range of exact
+// arithmetic of common/fraction (components up to 2^255 - 1).
 func docHugeDuration() xdoc {
-	return onePart(bar1(c4("1000000000000000000000000000000", "whole")))
+	return onePart(bar1(c4("1"+strings.Repeat("0", 80), "whole")))
 }
 
 // docEmptyNameAndID: a part without name and with an empty id.
