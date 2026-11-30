@@ -89,18 +89,6 @@ func runRefusalCases(t *testing.T, cases []refusalCase) {
 	}
 }
 
-// measureOne checks a refusal in measure 1 of P1 found by the traversal:
-// its bar is not known (architecture 4.6).
-func measureOne(t *testing.T, refusal *musicxml.Error) {
-	t.Helper()
-	assert.Equal(t, musicxml.LevelMeasure, refusal.Place.Level)
-	assert.Equal(t, "P1", refusal.Place.PartID)
-	assert.Equal(t, 1, refusal.Place.PartOrdinal)
-	assert.Equal(t, 1, refusal.Place.MeasureOrdinal)
-	assert.Equal(t, "1", refusal.Place.MeasureNumber)
-	assert.Equal(t, -1, refusal.Place.Bar)
-}
-
 // TestTraversalRefusals checks the refusals Е-5, Е-6, Е-10 and Е-11 of
 // contradictory documents and their places (table 3.8, П-33, 4.6).
 func TestTraversalRefusals(t *testing.T) {
@@ -117,7 +105,7 @@ func TestTraversalRefusals(t *testing.T) {
 			name:  "backup before the start of the measure",
 			text:  docBackupBeforeStart().partwise(),
 			kind:  musicxml.ErrInconsistent,
-			check: measureOne,
+			place: placeOf(refusalPlace(1, "1", "1/4")),
 		},
 		{
 			name:  "duration 0",
@@ -153,7 +141,7 @@ func TestTraversalRefusals(t *testing.T) {
 			name:  "duration beyond exact arithmetic",
 			text:  docHugeDuration().partwise(),
 			kind:  musicxml.ErrOutOfRange,
-			check: measureOne,
+			place: placeOf(voiced(refusalPlace(1, "1", "0"), "1")),
 		},
 		{
 			name:  "instrument without a name: Е-11 of instrument",
