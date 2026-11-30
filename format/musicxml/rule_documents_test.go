@@ -439,6 +439,18 @@ func docPartsOfDifferentLength() xdoc {
 	}}
 }
 
+// docLatePart: P2 first appears in measure 2: in score-partwise its
+// measure 1 is empty, in score-timewise measure 1 has no part P2.
+func docLatePart() xdoc {
+	return xdoc{parts: []xpart{
+		{id: "P1", measures: []xmeasure{bar1(c4("4", "whole")), meas("2", c4("4", "whole"))}},
+		{id: "P2", measures: []xmeasure{
+			meas("1").absent(),
+			measureN("2", attributes(divisions("1"), timeSig("4", "4")), pitched("E", 4, "4", "whole").String()),
+		}},
+	}}
+}
+
 // docLayoutOnly: only transferred elements and layout (ТР-17).
 func docLayoutOnly() xdoc {
 	return xdoc{
@@ -680,6 +692,7 @@ func ruleDocuments() []namedDocument {
 		{"implicit two parts", docImplicitTwoParts()},
 		{"implicit empty", docImplicitEmpty()},
 		{"parts of different length", docPartsOfDifferentLength()},
+		{"late part", docLatePart()},
 		{"layout only", docLayoutOnly()},
 		{"abbreviation", docAbbreviation()},
 		{"three parts", docThreeParts()},
