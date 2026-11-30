@@ -496,6 +496,11 @@ func TestNotesAndDurations(t *testing.T) {
 			entries: []musicxml.Entry{conv("note/rest", musicxml.ConversionMeasureRest, v1("0"))},
 		},
 		{
+			name:   "type and dot of a measure rest give no entry",
+			doc:    docMeasureRestWithType(),
+			events: [][]ev{{at("0/1", "rest", "m:1")}},
+		},
+		{
 			name:   "hidden note sounds, hidden rest is imported",
 			doc:    docHidden(),
 			events: [][]ev{{at("0/1", "C4", "w:2"), at("1/2", "rest", "w:2")}},

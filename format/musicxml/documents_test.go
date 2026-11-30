@@ -232,6 +232,10 @@ func kp45() xdoc {
 		measureN("1", attributes(timeSig("4", "4")), c4("4", "whole").String()))
 }
 
+// kp47: forward 2 with voice "1"; a measure rest of duration 2 without
+// type.
+func kp47() xdoc { return onePart(bar1(forward("2", "1"), measureRest("2"))) }
+
 // namedDocument is a document of the tests with its name.
 type namedDocument struct {
 	name string
@@ -248,7 +252,7 @@ func controlDocuments() []namedDocument {
 		{"КП-28", kp28()}, {"КП-29", kp29()}, {"КП-30", kp30()}, {"КП-31", kp31()},
 		{"КП-32", kp32()}, {"КП-33", kp33()}, {"КП-36", kp36()}, {"КП-37", kp37()},
 		{"КП-38", kp38()}, {"КП-41", kp41()}, {"КП-42", kp42()}, {"КП-43", kp43()},
-		{"КП-44", kp44()}, {"КП-45", kp45()},
+		{"КП-44", kp44()}, {"КП-45", kp45()}, {"КП-47", kp47()},
 	}
 }
 
