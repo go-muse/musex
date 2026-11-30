@@ -298,6 +298,12 @@ func TestRefusalOrder(t *testing.T) {
 				place: placeOf(voiced(refusalPlace(1, "1", "0"), "1")),
 			},
 			{
+				name:  "an event overlaps only the previous event by start",
+				text:  docOverlapOnlyWithPrevious().partwise(),
+				kind:  musicxml.ErrVoiceOverlap,
+				place: placeOf(voiced(refusalPlace(1, "1", "1/4"), "1")),
+			},
+			{
 				name:  "overlaps in two measures: the first measure",
 				text:  docOverlapsInTwoMeasures().partwise(),
 				kind:  musicxml.ErrVoiceOverlap,

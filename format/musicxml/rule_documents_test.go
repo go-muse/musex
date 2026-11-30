@@ -620,6 +620,15 @@ func docTwoOverlapsReversed() xdoc {
 		quarter("F", 4).String(), forward("4", ""), quarter("E", 4).String()))
 }
 
+// docOverlapOnlyWithPrevious: voice "1": A4 whole; backup 1; C5 quarter
+// at 3/4; backup 3; B4 quarter at 1/4. By start the events are A4, B4,
+// C5: only B4 starts before the end of its previous event A4; C5 starts
+// after the end of its previous event B4, although it stands earlier in
+// the document and within A4.
+func docOverlapOnlyWithPrevious() xdoc {
+	return onePart(bar1(pitched("A", 4, "4", "whole"), backup("1"), quarter("C", 5), backup("3"), quarter("B", 4)))
+}
+
 // docOverlapsInTwoMeasures: an overlap at 1/4 in measure 1 and at 0 in
 // measure 2, both of voice "1".
 func docOverlapsInTwoMeasures() xdoc {
@@ -746,6 +755,7 @@ func ruleDocuments() []namedDocument {
 		{"missing duration before overlap", docMissingDurationBeforeOverlap()},
 		{"no meter and missing duration", docNoMeterAndMissingDuration()},
 		{"two overlaps reversed", docTwoOverlapsReversed()},
+		{"overlap only with the previous event", docOverlapOnlyWithPrevious()},
 		{"overlaps in two measures", docOverlapsInTwoMeasures()},
 		{"overlaps in two voices", docOverlapsInTwoVoices()},
 		{"no divisions", docNoDivisions()},
