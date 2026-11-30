@@ -405,6 +405,14 @@ func docMeasureRestNotAlone() xdoc {
 	return onePart(bar1(r, c4("2", "half")))
 }
 
+// docMeasureRestWithType: 3/4; a measure rest with type whole and a dot.
+func docMeasureRestWithType() xdoc {
+	r := measureRest("3")
+	r.typ = "whole"
+	r.dots = 1
+	return onePart(measureN("1", attributes(divisions("1"), timeSig("3", "4")), r.String()))
+}
+
 // docImplicitTwoParts: 3/4; P1 starts with an implicit measure of a
 // quarter, P2 with a measure of a half without implicit.
 func docImplicitTwoParts() xdoc {
@@ -689,6 +697,7 @@ func ruleDocuments() []namedDocument {
 		{"voice and layer", docVoiceAndLayer()},
 		{"voice order", docVoiceOrder()},
 		{"measure rest not alone", docMeasureRestNotAlone()},
+		{"measure rest with type", docMeasureRestWithType()},
 		{"implicit two parts", docImplicitTwoParts()},
 		{"implicit empty", docImplicitEmpty()},
 		{"parts of different length", docPartsOfDifferentLength()},

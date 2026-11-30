@@ -73,6 +73,7 @@ func TestControlExamples(t *testing.T) {
 		{"КП-44 single implicit measure", testKP44},
 		{"КП-45 implicit measure before another meter", testKP45},
 		{"КП-46 score-timewise score-part without part", testKP46},
+		{"КП-47 measure rest after a gap is an ordinary rest", testKP47},
 	}
 
 	for _, tt := range tests {
@@ -602,4 +603,16 @@ func testKP46(t *testing.T) {
 		loss("part-list/score-part", partPlace("P2", 2), musicxml.ReasonNoMeasures),
 	}, res.Report)
 	assert.Equal(t, viewOf(t, mustImportText(t, kp33().partwise())), viewOf(t, res), "the result of КП-33")
+}
+
+func testKP47(t *testing.T) {
+	res := mustImportText(t, kp47().partwise())
+	p := onlyPart(t, res)
+
+	assert.Equal(t, [][]ev{{at("0/1", "rest", "v:1/2"), at("1/2", "rest", "v:1/2")}}, allEvents(t, p))
+	assert.Equal(t, grid4(1), gridText(p))
+	assertEntries(t, []musicxml.Entry{
+		conv("measure/note", musicxml.ConversionGapRest, v1("0")),
+		conv("note/rest", musicxml.ConversionMeasureRest, v1("1/2")),
+	}, res.Report)
 }
