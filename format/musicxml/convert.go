@@ -1339,20 +1339,26 @@ type overlap struct {
 	err   error
 }
 
-// overlaps returns the refusal of the first event of a voice of the file that
-// starts before the end of the previous event of its voice (Е-7), or nil.
+// overlaps returns the refusal of the overlap of events of a voice of the file
+// whose later event comes first in the document (Е-7, П-34), or nil. In a
+// pair of overlapping events, the later one starts later or, at an equal
+// start, comes later in the document. Every overlap of every voice of the
+// measure is considered: the events of a voice are taken by start, and an
+// event that starts before the end of an earlier one is the later event of an
+// overlap.
 func (mw *measureWalk) overlaps() *overlap {
 	var best *overlap
 	for _, evs := range mw.byVoice() {
 		if evs[0].voice.layer > 0 {
 			continue
 		}
-		for k := 1; k < len(evs); k++ {
-			if evs[k].start.Less(evs[k-1].end()) {
-				if best == nil || evs[k].index < best.index {
-					best = &overlap{index: evs[k].index, err: mw.refuse(ErrVoiceOverlap, nil, evs[k].at)}
-				}
-				break
+		end := evs[0].end()
+		for _, ev := range evs[1:] {
+			if ev.start.Less(end) && (best == nil || ev.index < best.index) {
+				best = &overlap{index: ev.index, err: mw.refuse(ErrVoiceOverlap, nil, ev.at)}
+			}
+			if e := ev.end(); e.Greater(end) {
+				end = e
 			}
 		}
 	}
