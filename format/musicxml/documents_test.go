@@ -134,7 +134,7 @@ func kp27() xdoc {
 		pitched("C", 5, "4", "whole")))
 }
 
-// kp28: transpose diatonic −1, chromatic −2; C5 whole.
+// kp28: transpose diatonic −1, chromatic −2; C5 whole (КП-28 of 36.5).
 func kp28() xdoc {
 	return onePart(measureN("1",
 		attributes(divisions("1"), timeSig("4", "4"),
@@ -210,7 +210,7 @@ func kp42() xdoc {
 	return onePart(bar1(c4("4", "whole").withNotations(`<tied type="let-ring"/><slur type="start" number="1"/>`)))
 }
 
-// kp43: defaults with concert-score and scaling; C4 whole.
+// kp43: defaults with concert-score and scaling; C4 whole (КП-43а).
 func kp43() xdoc {
 	d := onePart(bar1(c4("4", "whole")))
 	d.header = `<defaults><scaling><millimeters>7</millimeters><tenths>40</tenths></scaling><concert-score/></defaults>`
@@ -260,6 +260,7 @@ func controlDocuments() []namedDocument {
 func allDocuments() []namedDocument {
 	docs := controlDocuments()
 	docs = append(docs, ruleDocuments()...)
+	docs = append(docs, transposeDocuments()...)
 	return docs
 }
 

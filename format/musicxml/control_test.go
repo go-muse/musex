@@ -54,7 +54,6 @@ func TestControlExamples(t *testing.T) {
 		{"КП-25 incomplete bar", testKP25},
 		{"КП-26 ties are not yet imported", testKP26},
 		{"КП-27 grace note is not yet imported", testKP27},
-		{"КП-28 transposition is not applied", testKP28},
 		{"КП-29 multiple rest is not yet imported", testKP29},
 		{"КП-30 decimal durations", testKP30},
 		{"КП-31 no time signature", testKP31},
@@ -69,7 +68,6 @@ func TestControlExamples(t *testing.T) {
 		{"КП-40 unset initial tempo", testKP40},
 		{"КП-41 refusal of the earlier part", testKP41},
 		{"КП-42 let-ring and slur", testKP42},
-		{"КП-43 concert-score in defaults", testKP43},
 		{"КП-44 single implicit measure", testKP44},
 		{"КП-45 implicit measure before another meter", testKP45},
 		{"КП-46 score-timewise score-part without part", testKP46},
@@ -348,30 +346,6 @@ func testKP27(t *testing.T) {
 	}, res.Report)
 }
 
-func testKP28(t *testing.T) {
-	sets := []struct {
-		name string
-		opts []musicxml.Option
-	}{
-		{"pitch mode not set", nil},
-		{"pitch mode written", []musicxml.Option{musicxml.WithPitchMode(musicxml.PitchWritten)}},
-		{"pitch mode sounding", []musicxml.Option{musicxml.WithPitchMode(musicxml.PitchSounding)}},
-	}
-	for _, set := range sets {
-		t.Run(set.name, func(t *testing.T) {
-			t.Parallel()
-			res := mustImportText(t, kp28().partwise(), set.opts...)
-			p := onlyPart(t, res)
-
-			assert.Equal(t, [][]ev{{at("0/1", "C5", "w:1")}}, allEvents(t, p), "the pitch as written")
-			assert.Equal(t, musicxml.PitchWritten, p.PitchMode, "the applied pitch mode")
-			assertEntries(t, []musicxml.Entry{
-				loss("attributes/transpose", m1("0"), musicxml.ReasonTranspositionNotApplied),
-			}, res.Report)
-		})
-	}
-}
-
 func testKP29(t *testing.T) {
 	res := mustImportText(t, kp29().partwise())
 	p := onlyPart(t, res)
@@ -552,13 +526,6 @@ func testKP42(t *testing.T) {
 	assertEntries(t, []musicxml.Entry{
 		loss("notations/tied", v1("0"), 0),
 		loss("notations/slur", v1("0"), 0),
-	}, res.Report)
-}
-
-func testKP43(t *testing.T) {
-	res := mustImportText(t, kp43().partwise())
-	assertEntries(t, []musicxml.Entry{
-		loss("defaults/concert-score", headerPlace(), musicxml.ReasonTranspositionNotApplied),
 	}, res.Report)
 }
 
