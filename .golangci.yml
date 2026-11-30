@@ -670,14 +670,24 @@ linters:
           allow:
             - $gostd
             - github.com/go-muse/musicxml$
+            - github.com/go-muse/musex/alteration$
+            - github.com/go-muse/musex/cents$
+            - github.com/go-muse/musex/chord$
             - github.com/go-muse/musex/common/
             - github.com/go-muse/musex/duration$
+            - github.com/go-muse/musex/event$
             - github.com/go-muse/musex/instrument$
+            - github.com/go-muse/musex/letter$
+            - github.com/go-muse/musex/measure$
             - github.com/go-muse/musex/meter$
+            - github.com/go-muse/musex/note$
             - github.com/go-muse/musex/score$
+            - github.com/go-muse/musex/settings$
+            - github.com/go-muse/musex/spelling$
             - github.com/go-muse/musex/tempo$
             - github.com/go-muse/musex/tempomap$
             - github.com/go-muse/musex/track$
+            - github.com/go-muse/musex/tuplet$
           deny:
             - pkg: encoding/xml
               desc: format/musicxml reads MusicXML only through go-muse/musicxml
