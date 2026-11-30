@@ -225,8 +225,7 @@ func TestPartEqual(t *testing.T) {
 
 // TestResultEqual checks (*Result).Equal: two nil equal, nil and non-nil
 // not; otherwise Parts, TempoMap, Score and Report (architecture 4.5, П-3).
-// A non-empty report cannot be built in 36.1, so only nil and the empty
-// report are compared.
+// Non-empty reports come from imports.
 func TestResultEqual(t *testing.T) {
 	t.Parallel()
 
@@ -235,6 +234,8 @@ func TestResultEqual(t *testing.T) {
 	slow := tempomap.MustNew(quarterTempo(60))
 	fast := tempomap.MustNew(quarterTempo(120))
 	ensemble, _ := score.MustNew(slow).MustAdd(part)
+	soundReport := mustImportText(t, kp11().partwise()).Report
+	otherSoundReport := mustImportText(t, kp11().partwise()).Report
 
 	build := func(change func(r *musicxml.Result)) *musicxml.Result {
 		r := &musicxml.Result{
@@ -260,6 +261,9 @@ func TestResultEqual(t *testing.T) {
 		{"two empty", &musicxml.Result{}, &musicxml.Result{}, true},
 		{"same content", build(nil), build(nil), true},
 		{"nil and empty report", build(nil), build(func(r *musicxml.Result) { r.Report = nil }), true},
+		{"empty and non-empty report", build(nil), build(func(r *musicxml.Result) { r.Report = soundReport }), false},
+		{"equal non-empty reports", build(func(r *musicxml.Result) { r.Report = soundReport }),
+			build(func(r *musicxml.Result) { r.Report = otherSoundReport }), true},
 		{"separately built parts", build(nil), build(func(r *musicxml.Result) {
 			r.Parts = []musicxml.Part{newPart(t, newTrack(t, inst))}
 		}), true},

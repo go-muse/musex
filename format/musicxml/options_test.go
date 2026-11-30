@@ -100,11 +100,30 @@ func TestEnumerations(t *testing.T) {
 		levelCase("Level after the list", 4, false, "Level(invalid)"),
 		levelCase("Level 255", 255, false, "Level(invalid)"),
 
-		// The lists of conversions and reasons are empty in 36.1; tasks
-		// 36.2…36.5 add values from 1 on, so only 255 stays outside.
 		conversionCase("Conversion zero", 0, false, "Conversion(none)"),
+		conversionCase("ConversionMeterMoved", musicxml.ConversionMeterMoved, true, "meter-moved-to-barline"),
+		conversionCase("ConversionLongBar", musicxml.ConversionLongBar, true, "bar-longer-than-meter"),
+		conversionCase("ConversionIncompleteBar", musicxml.ConversionIncompleteBar, true, "incomplete-bar"),
+		conversionCase("ConversionVoiceNotGiven", musicxml.ConversionVoiceNotGiven, true, "voice-not-given"),
+		conversionCase("ConversionGapRest", musicxml.ConversionGapRest, true, "gap-to-rest"),
+		conversionCase("ConversionWrittenMismatch", musicxml.ConversionWrittenMismatch, true, "written-duration-mismatch"),
+		conversionCase("ConversionTremoloValue", musicxml.ConversionTremoloValue, true, "tremolo-duration-unwritten"),
+		conversionCase("ConversionMicrotoneCents", musicxml.ConversionMicrotoneCents, true, "microtone-to-cents"),
+		conversionCase("ConversionChordDuration", musicxml.ConversionChordDuration, true, "chord-note-duration-replaced"),
+		conversionCase("ConversionMeasureRest", musicxml.ConversionMeasureRest, true, "measure-rest-to-rest"),
+		conversionCase("ConversionHiddenNote", musicxml.ConversionHiddenNote, true, "hidden-note"),
+		conversionCase("ConversionHiddenRest", musicxml.ConversionHiddenRest, true, "hidden-rest"),
+		conversionCase("Conversion after the list", 13, false, "Conversion(invalid)"),
 		conversionCase("Conversion 255", 255, false, "Conversion(invalid)"),
+
 		reasonCase("Reason zero", 0, false, "Reason(none)"),
+		reasonCase("ReasonNotYetImported", musicxml.ReasonNotYetImported, true, "not-yet-imported"),
+		reasonCase("ReasonTranspositionNotApplied", musicxml.ReasonTranspositionNotApplied, true, "transposition-not-applied"),
+		reasonCase("ReasonNoMeasures", musicxml.ReasonNoMeasures, true, "part-without-measures"),
+		reasonCase("ReasonConventionalPitch", musicxml.ReasonConventionalPitch, true, "conventional-pitch"),
+		reasonCase("ReasonNoChordFirstNote", musicxml.ReasonNoChordFirstNote, true, "chord-without-first-note"),
+		reasonCase("ReasonNowhereToMove", musicxml.ReasonNowhereToMove, true, "nowhere-to-move"),
+		reasonCase("Reason after the list", 7, false, "Reason(invalid)"),
 		reasonCase("Reason 255", 255, false, "Reason(invalid)"),
 	}
 
@@ -135,6 +154,19 @@ func TestEnumerationValues(t *testing.T) {
 			uint8(musicxml.SettingInitialTempo), uint8(musicxml.SettingFallbackMeter),
 		}},
 		{"Level", []uint8{uint8(musicxml.LevelHeader), uint8(musicxml.LevelPart), uint8(musicxml.LevelMeasure)}},
+		{"Conversion", []uint8{
+			uint8(musicxml.ConversionMeterMoved), uint8(musicxml.ConversionLongBar),
+			uint8(musicxml.ConversionIncompleteBar), uint8(musicxml.ConversionVoiceNotGiven),
+			uint8(musicxml.ConversionGapRest), uint8(musicxml.ConversionWrittenMismatch),
+			uint8(musicxml.ConversionTremoloValue), uint8(musicxml.ConversionMicrotoneCents),
+			uint8(musicxml.ConversionChordDuration), uint8(musicxml.ConversionMeasureRest),
+			uint8(musicxml.ConversionHiddenNote), uint8(musicxml.ConversionHiddenRest),
+		}},
+		{"Reason", []uint8{
+			uint8(musicxml.ReasonNotYetImported), uint8(musicxml.ReasonTranspositionNotApplied),
+			uint8(musicxml.ReasonNoMeasures), uint8(musicxml.ReasonConventionalPitch),
+			uint8(musicxml.ReasonNoChordFirstNote), uint8(musicxml.ReasonNowhereToMove),
+		}},
 	}
 
 	for _, tt := range tests {
@@ -155,22 +187,23 @@ func TestSettingConstructors(t *testing.T) {
 	t.Parallel()
 
 	tests := []struct {
-		name string
-		make func() musicxml.Option
+		name  string
+		make  func() musicxml.Option
+		valid bool
 	}{
-		{"pitch mode sounding", func() musicxml.Option { return musicxml.WithPitchMode(musicxml.PitchSounding) }},
-		{"pitch mode written", func() musicxml.Option { return musicxml.WithPitchMode(musicxml.PitchWritten) }},
-		{"pitch mode zero", func() musicxml.Option { return musicxml.WithPitchMode(0) }},
-		{"microtones cents", func() musicxml.Option { return musicxml.WithMicrotones(musicxml.MicrotonesCents) }},
-		{"microtones alteration", func() musicxml.Option { return musicxml.WithMicrotones(musicxml.MicrotonesAlteration) }},
-		{"microtones out of list", func() musicxml.Option { return musicxml.WithMicrotones(255) }},
-		{"instrument rule", func() musicxml.Option { return musicxml.WithInstruments(newCountingRule().rule()) }},
-		{"nil instrument rule", func() musicxml.Option { return musicxml.WithInstruments(nil) }},
-		{"initial tempo", func() musicxml.Option { return musicxml.WithInitialTempo(quarterTempo(96)) }},
-		{"unset initial tempo", func() musicxml.Option { return musicxml.WithInitialTempo(tempo.Tempo{}) }},
-		{"fallback meter", func() musicxml.Option { return musicxml.WithFallbackMeter(meter.FourFour()) }},
-		{"unset fallback meter", func() musicxml.Option { return musicxml.WithFallbackMeter(meter.Meter{}) }},
-		{"zero option", func() musicxml.Option { return musicxml.Option{} }},
+		{"pitch mode sounding", func() musicxml.Option { return musicxml.WithPitchMode(musicxml.PitchSounding) }, true},
+		{"pitch mode written", func() musicxml.Option { return musicxml.WithPitchMode(musicxml.PitchWritten) }, true},
+		{"pitch mode zero", func() musicxml.Option { return musicxml.WithPitchMode(0) }, false},
+		{"microtones cents", func() musicxml.Option { return musicxml.WithMicrotones(musicxml.MicrotonesCents) }, true},
+		{"microtones alteration", func() musicxml.Option { return musicxml.WithMicrotones(musicxml.MicrotonesAlteration) }, true},
+		{"microtones out of list", func() musicxml.Option { return musicxml.WithMicrotones(255) }, false},
+		{"instrument rule", func() musicxml.Option { return musicxml.WithInstruments(newCountingRule().rule()) }, true},
+		{"nil instrument rule", func() musicxml.Option { return musicxml.WithInstruments(nil) }, false},
+		{"initial tempo", func() musicxml.Option { return musicxml.WithInitialTempo(quarterTempo(96)) }, true},
+		{"unset initial tempo", func() musicxml.Option { return musicxml.WithInitialTempo(tempo.Tempo{}) }, false},
+		{"fallback meter", func() musicxml.Option { return musicxml.WithFallbackMeter(meter.FourFour()) }, true},
+		{"unset fallback meter", func() musicxml.Option { return musicxml.WithFallbackMeter(meter.Meter{}) }, false},
+		{"zero option", func() musicxml.Option { return musicxml.Option{} }, true},
 	}
 
 	for _, tt := range tests {
@@ -180,8 +213,13 @@ func TestSettingConstructors(t *testing.T) {
 			var opt musicxml.Option
 			assert.NotPanics(t, func() { opt = tt.make() })
 
-			res, err := musicxml.Import(newPartwise(), opt)
-			assertNotImplemented(t, res, err)
+			res, err := importText(t, kp11().partwise(), opt)
+			if tt.valid {
+				assert.NoError(t, err)
+				assert.NotNil(t, res)
+				return
+			}
+			_ = requireRefusal(t, res, err, musicxml.ErrInvalidSetting)
 		})
 	}
 }

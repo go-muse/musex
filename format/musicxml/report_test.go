@@ -11,7 +11,7 @@ import (
 
 // TestEmptyReport checks the reading of a nil and a zero report: no
 // entries, nil slices, zero totals, equal to each other (architecture 4.6,
-// КР-MX-5). A non-empty report cannot be built in 36.1.
+// КР-MX-5). Reports of imports are read in report_order_test.go.
 func TestEmptyReport(t *testing.T) {
 	t.Parallel()
 
