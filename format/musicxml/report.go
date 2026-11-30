@@ -353,10 +353,12 @@ type Reason uint8
 // Reasons, in the order of the list of reasons.
 const (
 	// ReasonNotYetImported is content that the musex packages keep but the
-	// import does not transfer yet: later versions transfer it.
+	// import does not transfer yet: later versions transfer it, such as ties,
+	// grace notes and tempo.
 	ReasonNotYetImported Reason = iota + 1
-	// ReasonTranspositionNotApplied is a transposition that is not applied:
-	// pitches are imported as written.
+	// ReasonTranspositionNotApplied is a transpose of a part that stays as
+	// written although sounding pitches were asked for: a transposition of the
+	// part is not applicable.
 	ReasonTranspositionNotApplied
 	// ReasonNoMeasures is a score-part without a part with measures.
 	ReasonNoMeasures
