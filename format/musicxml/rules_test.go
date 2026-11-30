@@ -147,6 +147,12 @@ func TestMeters(t *testing.T) {
 			entries: []musicxml.Entry{loss("measure/sound", m1("0"), musicxml.ReasonNotYetImported)},
 		},
 		{
+			name:   "decimal divisions by their shortest decimal text",
+			doc:    docDecimalDivisions(),
+			grid:   grid4(1),
+			events: [][]ev{{at("0/1", "C4", "w:2"), at("1/2", "C4", "w:2")}},
+		},
+		{
 			name:   "change of divisions acts on the following elements",
 			doc:    docDivisionsChange(),
 			events: [][]ev{{at("0/1", "C4", "w:4"), at("1/4", "C4", "w:8"), at("3/8", "C4", "w:8"), at("1/2", "C4", "w:2")}},
@@ -197,6 +203,26 @@ func TestBarLengths(t *testing.T) {
 				assert.Equal(t, grid4(2), gridText(res.Parts[0]))
 				assert.Equal(t, grid4(1), gridText(res.Parts[1]))
 			},
+		},
+		{
+			name: "one length only for bars of the same nominal length",
+			doc:  docTwoNominalLengths(),
+			entries: []musicxml.Entry{
+				conv("score/measure", musicxml.ConversionLongBar, m2("0")),
+			},
+			extra: func(t *testing.T, res *musicxml.Result) {
+				require.Len(t, res.Parts, 2)
+				assert.Equal(t, measure.MustNew(meter.FourFour()).MustWithLength(2, whole(5, 4), measure.AlignStart).
+					MustWithBarCount(2).String(), gridText(res.Parts[0]))
+				assert.Equal(t, measure.MustNew(meter.ThreeFour()).MustWithBarCount(2).String(), gridText(res.Parts[1]))
+				assert.Equal(t, [][]ev{{at("0/1", "C4", "w:2."), at("3/4", "C4", "w:2.")}}, allEvents(t, res.Parts[1]))
+			},
+		},
+		{
+			name:    "non-controlling of a measure is a lost part",
+			doc:     docNonControlling(),
+			grid:    grid4(1),
+			entries: []musicxml.Entry{loss("score/measure", m1("0"), 0, attr("non-controlling"))},
 		},
 		{
 			name:   "text of a measure is lost; then the incomplete bar",
@@ -255,6 +281,13 @@ func TestVoicesAndLayers(t *testing.T) {
 			},
 		},
 		{
+			name:    "voice and staff of a forward are not used",
+			doc:     docForwardOfAnotherVoice(),
+			sources: []musicxml.VoiceSource{fromFile("1")},
+			events:  [][]ev{{at("0/1", "rest", "v:1/2"), at("1/2", "C4", "w:2")}},
+			entries: []musicxml.Entry{conv("measure/note", musicxml.ConversionGapRest, v1("0"))},
+		},
+		{
 			name:    "grace notes are not counted in layers",
 			doc:     docGraceWithoutVoice(),
 			sources: []musicxml.VoiceSource{layer(1)},
@@ -309,12 +342,67 @@ func TestMeasurePlaces(t *testing.T) {
 	})
 }
 
+// TestPartLevelOrderAndContainers checks the order of the part level
+// (entries of score-part, then the summary loss of note/staff, then the
+// summary conversion of notes without voice) and the containers of П-31:
+// part-group at the header level and barline, whose attributes that are
+// not layout give one loss of parts before the entries of their children.
+func TestPartLevelOrderAndContainers(t *testing.T) {
+	t.Parallel()
+
+	runResultCases(t, []resultCase{
+		{
+			name:    "entries of the part level",
+			doc:     docPartLevelOrder(),
+			sources: []musicxml.VoiceSource{fromFile("1"), layer(1)},
+			events:  [][]ev{{at("0/1", "C4", "w:1")}, {at("0/1", "C3", "w:1")}},
+			entries: []musicxml.Entry{
+				loss("score-part/score-instrument", partPlace("P1", 1), 0),
+				counted(loss("note/staff", partPlace("P1", 1), 0), 2),
+				counted(conv("measure/note", musicxml.ConversionVoiceNotGiven, partPlace("P1", 1)), 1),
+				loss("attributes/staves", m1("0"), 0),
+			},
+		},
+		{
+			name:   "part-group and barline as containers",
+			doc:    docContainers(),
+			events: [][]ev{{at("0/1", "C4", "w:1")}},
+			entries: []musicxml.Entry{
+				loss("part-list/part-group", headerPlace(), 0, attr("type"), attr("number")),
+				loss("part-group/group-name", headerPlace(), 0),
+				loss("part-list/part-group", headerPlace(), 0, attr("type"), attr("number")),
+				loss("measure/barline", m1("1"), 0, attr("segno")),
+				loss("barline/segno", m1("1"), 0),
+			},
+		},
+	})
+}
+
 // TestNotesAndDurations checks notes, pitches, durations and rests (П-20,
 // П-21, П-23).
 func TestNotesAndDurations(t *testing.T) {
 	t.Parallel()
 
 	runResultCases(t, []resultCase{
+		{
+			name: "fractional alter: integer part toward zero, correction with the same sign",
+			doc:  docMicrotoneSigns(),
+			events: [][]ev{{
+				at("0/1", "C4{-50}", "w:4"), at("1/4", "C(+1)4{50}", "w:4"), at("1/2", "C(-1)4{-50}", "w:4"),
+				at("3/4", "C4", "w:4"),
+			}},
+			entries: []musicxml.Entry{
+				conv("note/pitch", musicxml.ConversionMicrotoneCents, v1("0")),
+				conv("note/pitch", musicxml.ConversionMicrotoneCents, v1("1/4")),
+				conv("note/pitch", musicxml.ConversionMicrotoneCents, v1("1/2")),
+			},
+		},
+		{
+			name:   "decimal durations by their shortest decimal text",
+			doc:    docDecimalDurations(),
+			grid:   grid4(1),
+			events: [][]ev{{at("0/1", "C4", "v:1/40"), at("1/40", "rest", "v:39/40")}},
+		},
 		{
 			name:   "dotted value",
 			doc:    docDotted(),

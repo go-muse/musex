@@ -79,6 +79,47 @@ func docFallbackUntilTime() xdoc {
 		measureN("2", attributes(timeSig("4", "4")), c4("4", "whole").String()))
 }
 
+// docMicrotoneSigns: alters −0.5, 1.5 and −1.5, then C4.
+func docMicrotoneSigns() xdoc {
+	return onePart(bar1(quarter("C", 4).withAlter("-0.5"), quarter("C", 4).withAlter("1.5"),
+		quarter("C", 4).withAlter("-1.5"), quarter("C", 4)))
+}
+
+// docDecimalDurations: durations 0.1 and 3.9 without type.
+func docDecimalDurations() xdoc {
+	return onePart(bar1(c4("0.1", "").withoutType(), rest("3.9", "")))
+}
+
+// docDecimalDivisions: divisions 0.1; two halves of duration 0.2.
+func docDecimalDivisions() xdoc {
+	return onePart(measureN("1", attributes(divisions("0.1"), timeSig("4", "4")),
+		c4("0.2", "half").String(), c4("0.2", "half").String()))
+}
+
+// docTwoNominalLengths: P1 in 4/4 with five quarters in measure 2; P2 in
+// 3/4.
+func docTwoNominalLengths() xdoc {
+	q := quarter("C", 4)
+	threeFour := func(number string, withTime bool) xmeasure {
+		n := c4("3", "half").withDots(1).String()
+		if withTime {
+			return measureN(number, attributes(divisions("1"), timeSig("3", "4")), n)
+		}
+		return measureN(number, n)
+	}
+	return xdoc{parts: []xpart{
+		{id: "P1", measures: []xmeasure{bar1(c4("4", "whole")), meas("2", q, q, q, q, q)}},
+		{id: "P2", measures: []xmeasure{threeFour("1", true), threeFour("2", false)}},
+	}}
+}
+
+// docForwardOfAnotherVoice: a forward with voice "2" and staff 2 before a
+// note of voice "1".
+func docForwardOfAnotherVoice() xdoc {
+	return onePart(bar1("<forward><duration>2</duration><voice>2</voice><staff>2</staff></forward>",
+		c4("2", "half")))
+}
+
 // docDivisionsChange: divisions 1, then 2 after the first quarter.
 func docDivisionsChange() xdoc {
 	return onePart(bar1(quarter("C", 4), attributes(divisions("2")),
@@ -286,6 +327,39 @@ func docPlaces() xdoc {
 		pitched("C", 3, "4", "whole").withVoice("2").withStaff("2").withLyric("lo").String()))
 }
 
+// docPartLevelOrder: a score-instrument, two staves and a note without
+// voice: the entries of the part level in the order of П-31.
+func docPartLevelOrder() xdoc {
+	return xdoc{
+		scoreParts: []string{scorePart("P1", "Part",
+			`<score-instrument id="P1-I1"><instrument-name>Piano</instrument-name></score-instrument>`)},
+		parts: []xpart{{id: "P1", measures: []xmeasure{measureN("1",
+			attributes(divisions("1"), timeSig("4", "4"), "<staves>2</staves>"),
+			c4("4", "whole").withStaff("1").String(),
+			backup("4"),
+			pitched("C", 3, "4", "whole").withoutVoice().withStaff("2").String())}}},
+	}
+}
+
+// docContainers: a part-group around the part in the part-list and a
+// barline with the segno attribute and a segno child.
+func docContainers() xdoc {
+	return xdoc{
+		partList: `<part-group type="start" number="1"><group-name>Strings</group-name>` +
+			`<group-symbol>bracket</group-symbol></part-group>` +
+			scorePart("P1", "Part") +
+			`<part-group type="stop" number="1"/>`,
+		parts: []xpart{{id: "P1", measures: []xmeasure{bar1(
+			c4("4", "whole"),
+			`<barline location="right" segno="s1"><segno/></barline>`)}}},
+	}
+}
+
+// docNonControlling: a measure with non-controlling="yes".
+func docNonControlling() xdoc {
+	return onePart(bar1(c4("4", "whole")).withAttrs(` non-controlling="yes"`))
+}
+
 // docOneStaff: a note with staff 1 in a part of one staff.
 func docOneStaff() xdoc { return onePart(bar1(c4("4", "whole").withStaff("1"))) }
 
@@ -374,15 +448,15 @@ func docLayoutOnly() xdoc {
 			`<print new-system="yes"/>`,
 			attributes(divisions("1"), `<time separator="none"><beats>4</beats><beat-type>4</beat-type></time>`,
 				`<staff-details><staff-lines>5</staff-lines></staff-details>`),
-			c4("2", "half").withAttrs(` default-x="10" color="#000000" print-leger="no"`).
+			c4("2", "half").withAttrs(` default-x="10" color="#000000" print-leger="no" id="n1"`).
 				withTypeAttrs(` size="full"`).withStem("up").withBeam("begin").String(),
 			xnote{
 				attrs:    ` print-object="yes"`,
 				rest:     "<rest><display-step>B</display-step><display-octave>4</display-octave></rest>",
 				duration: "2", voice: "1", typ: "half",
 			}.String(),
-			`<barline location="right"><bar-style>light-heavy</bar-style></barline>`,
-		).withAttrs(` width="200"`)}}},
+			`<barline location="right" id="b1"><bar-style>light-heavy</bar-style></barline>`,
+		).withAttrs(` width="200" id="m1"`)}}},
 	}
 }
 
@@ -560,6 +634,11 @@ func ruleDocuments() []namedDocument {
 		{"time number", docTimeNumber()},
 		{"senza misura", docSenzaMisura()},
 		{"fallback until time", docFallbackUntilTime()},
+		{"microtone signs", docMicrotoneSigns()},
+		{"decimal durations", docDecimalDurations()},
+		{"decimal divisions", docDecimalDivisions()},
+		{"two nominal lengths", docTwoNominalLengths()},
+		{"forward of another voice", docForwardOfAnotherVoice()},
 		{"divisions change", docDivisionsChange()},
 		{"dotted", docDotted()},
 		{"flat octave", docFlatOctave()},
@@ -585,6 +664,9 @@ func ruleDocuments() []namedDocument {
 		{"report order", docReportOrder()},
 		{"staves", docStaves()},
 		{"places", docPlaces()},
+		{"part level order", docPartLevelOrder()},
+		{"containers", docContainers()},
+		{"non-controlling", docNonControlling()},
 		{"one staff", docOneStaff()},
 		{"grace without voice", docGraceWithoutVoice()},
 		{"layer skipped", docLayerSkipped()},
