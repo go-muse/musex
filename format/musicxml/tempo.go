@@ -1,13 +1,17 @@
 package musicxml
 
 import (
+	"cmp"
 	"math"
 	"math/big"
+	"slices"
 	"strings"
 
 	"github.com/go-muse/musex/common/fraction"
 	"github.com/go-muse/musex/duration"
+	"github.com/go-muse/musex/score"
 	"github.com/go-muse/musex/tempo"
+	"github.com/go-muse/musex/tempomap"
 
 	gomusicxml "github.com/go-muse/musicxml"
 )
@@ -42,6 +46,7 @@ type indication struct {
 
 	pos    fraction.Fraction // the position from the common start, not below 0
 	before bool              // the position is before the common start
+	order  int               // the number in traversal order
 }
 
 // metronomeClass is the class of a metronome (П-27в1, П-27в8).
@@ -373,5 +378,211 @@ func (im *importer) directionSound(parent *block, s *gomusicxml.Sound, w where) 
 		im.dirSound = nil
 		mark.blk, mark.at = parent.sub(), w
 		mark.partial = transferredParts(e, w, nodeOf(s), "tempo", "offset")
+	}
+}
+
+// tempoGroup is the indications with one position from the common start, in
+// traversal order, and the change they give (П-27в4).
+type tempoGroup struct {
+	pos   fraction.Fraction
+	inds  []*indication
+	speed fraction.Fraction // the speed of the change
+	value tempo.Tempo       // the designation of the change
+}
+
+// tempoMap is stage 5в (П-27в4…П-27в9): it finds the positions of the tempo
+// indications from the common start, builds the common tempo map and the
+// score of res.Parts, and fills the reserved blocks of the indications. It
+// runs after all parts are built.
+func (im *importer) tempoMap(res *Result) error {
+	// A. The positions.
+	for _, ind := range im.indications {
+		pos, err := ind.measure.start.Add(ind.inBar)
+		if err != nil {
+			return ind.refused(err)
+		}
+		if pos.Sign() < 0 {
+			pos, ind.before = fraction.Zero(), true
+		}
+		if _, err := duration.PositionFromFraction(pos); err != nil {
+			return ind.refused(err)
+		}
+		ind.pos = pos
+	}
+	groups := groupsOf(im.indications)
+	hasZero := len(groups) > 0 && groups[0].pos.IsZero()
+	if !hasZero && !im.cfg.initial.IsSet() {
+		im.fillTempo(nil)
+		return nil
+	}
+	// B. The changes, in the order of the first indication of each group.
+	byTraversal := slices.Clone(groups)
+	slices.SortStableFunc(byTraversal, func(a, b *tempoGroup) int {
+		return cmp.Compare(a.inds[0].order, b.inds[0].order)
+	})
+	changes := make(map[*tempoGroup]tempomap.Change, len(groups))
+	for _, g := range byTraversal {
+		first := g.inds[0]
+		g.speed = first.speed
+		value, err := designation(g)
+		if err != nil {
+			return first.refused(err)
+		}
+		g.value = value
+		if g.pos.IsZero() {
+			continue
+		}
+		at, err := tempomap.At(duration.MustPositionFromFraction(g.pos))
+		if err != nil {
+			return first.refused(err)
+		}
+		change, err := tempomap.NewMain(at, value)
+		if err != nil {
+			return first.refused(err)
+		}
+		changes[g] = change
+	}
+	// C. The map.
+	var tm tempomap.Map
+	var err error
+	if hasZero {
+		first := groups[0].inds[0]
+		if tm, err = tempomap.New(groups[0].value); err != nil {
+			return first.refused(err)
+		}
+	} else if tm, err = tempomap.New(im.cfg.initial); err != nil {
+		return fromMusex(err)
+	}
+	for _, g := range groups {
+		change, ok := changes[g]
+		if !ok {
+			continue
+		}
+		if tm, err = tm.WithChange(change); err != nil {
+			first := g.inds[0]
+			return first.refused(err)
+		}
+	}
+	// D. The score.
+	sc, err := score.New(tm)
+	if err != nil {
+		return fromMusex(err)
+	}
+	for _, p := range res.Parts {
+		if sc, _, err = sc.Add(p.Track); err != nil {
+			return fromMusex(err)
+		}
+	}
+	// E. The entries.
+	im.fillTempo(groups)
+	res.TempoMap, res.Score = tm, sc
+	return nil
+}
+
+// groupsOf groups the indications by position in ascending order of
+// positions, keeping traversal order within a group, and numbers the
+// indications in traversal order.
+func groupsOf(inds []*indication) []*tempoGroup {
+	sorted := slices.Clone(inds)
+	for i, ind := range sorted {
+		ind.order = i
+	}
+	slices.SortStableFunc(sorted, func(a, b *indication) int { return a.pos.Compare(b.pos) })
+	var groups []*tempoGroup
+	for _, ind := range sorted {
+		if n := len(groups); n > 0 && groups[n-1].pos.Equal(ind.pos) {
+			groups[n-1].inds = append(groups[n-1].inds, ind)
+			continue
+		}
+		groups = append(groups, &tempoGroup{pos: ind.pos, inds: []*indication{ind}})
+	}
+	return groups
+}
+
+// designation returns the designation of the change of the group g: the
+// first exact metronome of its indications in traversal order whose speed
+// equals the speed of the change, or a quarter tempo of that speed.
+func designation(g *tempoGroup) (tempo.Tempo, error) {
+	for _, ind := range g.inds {
+		for _, m := range ind.marks {
+			if m.speed.Equal(g.speed) {
+				return m.value, nil
+			}
+		}
+	}
+	return tempo.NewQuarter(g.speed)
+}
+
+// fillTempo fills the reserved blocks of the indications (П-27в8): without
+// a map (groups is nil) all their elements are lost; with it an element is
+// transferred when it agrees with the change of its position.
+func (im *importer) fillTempo(groups []*tempoGroup) {
+	if groups == nil {
+		for _, ind := range im.indications {
+			for _, m := range ind.elements() {
+				m.lose(ReasonNoInitialTempo)
+			}
+		}
+		return
+	}
+	for _, g := range groups {
+		for _, ind := range g.inds {
+			var moved *tempoMark // the element that gets the conversion
+			if s := ind.sound; s != nil {
+				if s.speed.Equal(g.speed) {
+					s.keep()
+					moved = s
+				} else {
+					s.lose(ReasonOtherTempoSamePosition)
+				}
+			}
+			for _, m := range ind.marks {
+				if m.value == g.value {
+					m.keep()
+					if moved == nil {
+						moved = m
+					}
+				} else {
+					m.lose(ReasonOtherTempoSamePosition)
+				}
+			}
+			if ind.before && moved != nil && moved.blk != nil {
+				moved.blk.convert(conversion(moved.elem, moved.at, ConversionTempoMovedToStart))
+			}
+		}
+	}
+}
+
+// refused returns the refusal of stage 5в for the error err at the measure
+// of the indication: its bar is known and the offset is 0.
+func (ind *indication) refused(err error) error {
+	e := fromMusex(err)
+	if !e.Place.IsSet() {
+		e.Place = ind.part.barPlace(ind.measure)
+		e.Place.Offset = duration.Origin()
+	}
+	return e
+}
+
+// elements returns the sound and the exact metronomes of the indication.
+func (ind *indication) elements() []*tempoMark {
+	if ind.sound == nil {
+		return ind.marks
+	}
+	return append([]*tempoMark{ind.sound}, ind.marks...)
+}
+
+// keep fills the block of the transferred element m: only the loss of its
+// untransferred parts, if any.
+func (m *tempoMark) keep() {
+	if m.blk != nil {
+		m.blk.partial = m.partial
+	}
+}
+
+// lose fills the block of the element m with its loss for the reason.
+func (m *tempoMark) lose(reason Reason) {
+	if m.blk != nil {
+		m.blk.add(loss(m.elem, m.at, reason))
 	}
 }
