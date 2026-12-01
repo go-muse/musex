@@ -61,31 +61,34 @@
 // The reduced chord is classified by its interval content: without a
 // tritone, three different tones a major third apart (the augmented triad),
 // in any voicing, are group V; otherwise absence of seconds and sevenths
-// gives group I and their presence group III.
+// gives group I and their presence group III. A chord of one doubled tone
+// (unisons and octaves only) is group I, subgroup 1, with its lowest note,
+// the first of equal positions, as bass and root. With a tritone, content
+// of only tritones, minor thirds and major sixths is group VI (diminished
+// triad, diminished seventh and the like); otherwise absence of minor
+// seconds and major sevenths gives group II and their presence group IV.
+// Groups V and VI have no root; in the other groups the root is the root of
+// the strongest interval of the reduced chord, and among equal best
+// intervals the pair with the lower bottom note decides, so the result does
+// not depend on the listing order. Each tritone of the reduced chord is one
+// pair of pitch classes, so a doubled tritone member adds no tritone.
 //
 // A chord of two fourths, three pitch classes a, a+5 and a+10, is
 // classified by all its input notes, where notes at one position, in any
-// spelling, count as one note. It is group V only in close position: the
-// middle tone a+5 at exactly one position m, the lowest tone a at m-5 and
-// the highest tone a+10 at m+5, with other occurrences of the lowest tone
-// below m-5 and of the highest tone above m+5, such as C4 F4 B♭4 or
-// C3 C4 F4 B♭4. Any other voicing or doubling makes it group III: its best
-// interval is the lowest perfect fifth among all input notes, doublings and
-// compound fifths included (the lowest bottom note, then the lowest top
-// note), and the root is the bottom note of that fifth; without a fifth the
-// general rule of the reduced chord applies. So C3 G3 D4 is III.1 with root
-// C3, and C4 F4 B♭4 C5 is III.2 with root F4 and best interval F4-C5. The
-// result still does not depend on the listing order. A chord of one doubled tone (unisons and
-// octaves only) is group I, subgroup 1, with its lowest note, the first of
-// equal positions, as bass and root. With a tritone, content of only
-// tritones, minor thirds and major sixths is group VI (diminished triad,
-// diminished seventh and the like); otherwise absence of minor seconds and
-// major sevenths gives group II and their presence group IV. Groups V and
-// VI have no root; in the other groups the root is the root of the
-// strongest interval of the reduced chord, and among equal best intervals
-// the pair with the lower bottom note decides, so the result does not
-// depend on the listing order. Each tritone of the reduced chord is one
-// pair of pitch classes, so a doubled tritone member adds no tritone.
+// spelling, count as one note: the first in input order. It is group V
+// only in close position: the middle tone a+5 at exactly one position m,
+// the lowest tone a at m-5 and the highest tone a+10 at m+5, with other
+// occurrences of the lowest tone below m-5 and of the highest tone above
+// m+5, such as C4 F4 B♭4 or C3 C4 F4 B♭4. Any other voicing or doubling
+// makes it group III: its best interval is the lowest perfect fifth among
+// all input notes, doublings and compound fifths included (the lowest
+// bottom note, then the lowest top note), and the root is the bottom note
+// of that fifth; without a fifth the general rule of the reduced chord
+// applies. So C3 G3 D4 is III.1 with root C3, and C4 F4 B♭4 C5 is III.2
+// with root F4 and best interval F4-C5. The classification does not depend
+// on the listing order; only the spelling of the root and of the best
+// interval may, when notes at one position are spelled differently, such
+// as A♯4 and B♭4.
 //
 // Subgroups 1 and 2 mean root equal to the bass and root above the bass;
 // group II adds subgroup a (one tritone, no major second, root in the bass)
