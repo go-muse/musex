@@ -69,6 +69,9 @@ func runMarkCases(t *testing.T, cases []markCase) {
 			if tc.parts != nil {
 				require.Len(t, res.Parts, len(tc.parts))
 				for i, want := range tc.parts {
+					if want == nil {
+						continue // the events of this part are not checked
+					}
 					assert.Equal(t, want, allEvents(t, res.Parts[i]), "events of part %s", res.Parts[i].File.ID)
 				}
 			}
@@ -119,6 +122,15 @@ func longBar(p musicxml.Place) musicxml.Entry {
 }
 
 func inP2(p musicxml.Place) musicxml.Place { return inPart(p, "P2", 2) }
+
+// fiveQuartersEvents are the events of the part of fiveQuarters: five
+// quarters in bar 1 of 5/4, then a whole-measure rest in bar 2.
+func fiveQuartersEvents() [][]ev {
+	return [][]ev{{
+		at("0/1", "C4", "w:4"), at("1/4", "C4", "w:4"), at("1/2", "C4", "w:4"), at("3/4", "C4", "w:4"),
+		at("1/1", "C4", "w:4"), at("5/4", "rest", "m:1"),
+	}}
+}
 
 // b1v1 is the place in bar 1 of P1, voice "1", of a refusal after the
 // traversal: its bar is known (architecture 4.6).
@@ -422,7 +434,7 @@ func markControlCases() []markCase {
 		{
 			name:  "КП-26б39 a longer bar of another part moves the main note",
 			xd:    kp26b39(),
-			parts: [][][]ev{{{at("0/1", "C4", "w:1"), at("5/4", "E4", "w:1")}}, nil},
+			parts: [][][]ev{{{at("0/1", "C4", "w:1"), at("5/4", "E4", "w:1")}}, fiveQuartersEvents()},
 			entries: []musicxml.Entry{
 				longBar(m1("0")),
 				conv("score/measure", musicxml.ConversionIncompleteBar, m1("0")),
@@ -440,7 +452,7 @@ func markControlCases() []markCase {
 		{
 			name:  "КП-26б45 the measure rest stays a whole-measure rest when the grace note is not imported",
 			xd:    kp26b45(),
-			parts: [][][]ev{{{at("0/1", "rest", "m:1"), at("5/4", "E4", "w:1")}}, nil},
+			parts: [][][]ev{{{at("0/1", "rest", "m:1"), at("5/4", "E4", "w:1")}}, fiveQuartersEvents()},
 			entries: []musicxml.Entry{
 				longBar(m1("0")),
 				graceLoss(v1("1"), musicxml.ReasonNoNextNote),
@@ -657,7 +669,7 @@ func tieRuleCases() []markCase {
 			xd:   docTieLongBar(),
 			parts: [][][]ev{
 				{{at("0/1", "C4", "w:1"), at("5/4", "C4", "w:1")}},
-				nil,
+				fiveQuartersEvents(),
 			},
 			entries: []musicxml.Entry{
 				conv("score/measure", musicxml.ConversionLongBar, m1("0")),
