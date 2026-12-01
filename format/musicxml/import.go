@@ -190,6 +190,8 @@ func settingsOf(opts []Option) (config, error) {
 			cfg.rule = o.instruments
 		case SettingFallbackMeter:
 			cfg.fallback = o.meter
+		case SettingInitialTempo:
+			cfg.initial = o.tempo
 		}
 	}
 	return cfg, nil
