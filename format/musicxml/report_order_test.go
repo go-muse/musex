@@ -175,6 +175,8 @@ func TestTimewiseEqualsPartwise(t *testing.T) {
 		{"slash", docSlash()}, {"not yet imported", docNotYetImported()},
 		{"direction offsets", docDirectionOffsets()}, {"implicit two parts", docImplicitTwoParts()},
 		{"layer skipped", docLayerSkipped()},
+		{"КП-11в10 case 2 in two parts", kp11v10TwoParts()}, {"КП-11в17", kp11v17()},
+		{"КП-11в18", kp11v18()}, {"КП-11в25 case 1", kp11v25(1)}, {"КП-11в29", kp11v29()},
 	}
 	for _, nd := range same {
 		t.Run(nd.name, func(t *testing.T) {

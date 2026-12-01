@@ -271,6 +271,7 @@ func allDocuments() []namedDocument {
 	docs = append(docs, transposeDocuments()...)
 	docs = append(docs, marksControlDocuments()...)
 	docs = append(docs, markRuleDocuments()...)
+	docs = append(docs, tempoDocuments()...)
 	return docs
 }
 
