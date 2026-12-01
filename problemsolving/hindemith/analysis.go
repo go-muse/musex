@@ -7,12 +7,14 @@ import (
 	"github.com/go-muse/musex/system"
 )
 
-// indeterminateTriad reports whether the distinct pitch classes are three
-// tones a major third or a perfect fourth apart, in any rotation: the
-// augmented triad and the perfect quartal triad of group V.
-func indeterminateTriad(pcs map[int]bool) bool {
+// indeterminateTriad classifies three distinct pitch classes. It reports
+// whether they are three tones a major third apart in any rotation, the
+// augmented triad, which is group V in any voicing; and whether they are a
+// chord of two perfect fourths a, a+5, a+10, with the class a of its lowest
+// tone, whose group depends on its voicing (closeQuartal).
+func indeterminateTriad(pcs map[int]bool) (augmented, quartal bool, a int) {
 	if len(pcs) != 3 {
-		return false
+		return false, false, 0
 	}
 	for base := range pcs {
 		rels := make([]int, 0, 3)
@@ -20,12 +22,91 @@ func indeterminateTriad(pcs map[int]bool) bool {
 			rels = append(rels, ((x-base)%12+12)%12)
 		}
 		sort.Ints(rels)
-		if (rels[0] == 0 && rels[1] == 4 && rels[2] == 8) ||
-			(rels[0] == 0 && rels[1] == 5 && rels[2] == 10) {
-			return true
+		if rels[0] == 0 && rels[1] == 4 && rels[2] == 8 {
+			return true, false, 0
+		}
+		if rels[0] == 0 && rels[1] == 5 && rels[2] == 10 {
+			return false, true, base
 		}
 	}
-	return false
+	return false, false, 0
+}
+
+// distinctPositions returns the distinct positions of pos in ascending order
+// and, for each of them, the first input note at it: notes at one position,
+// in any spelling, are one note (ХН-А7а, item 1).
+func distinctPositions(pos []int) (positions []int, first map[int]int) {
+	first = make(map[int]int, len(pos))
+	for i, p := range pos {
+		if _, ok := first[p]; !ok {
+			first[p] = i
+			positions = append(positions, p)
+		}
+	}
+	sort.Ints(positions)
+	return positions, first
+}
+
+// closeQuartal reports whether the chord of two fourths with the lowest
+// tone of class a stands in close position (ХН-А7а, item 2): its middle tone
+// at exactly one position m, its lowest tone at m − 5 and its highest tone at
+// m + 5, other occurrences of the lowest tone below m − 5 and of the highest
+// tone above m + 5.
+func closeQuartal(positions []int, a int) bool {
+	var lows, middles, highs []int
+	for _, p := range positions {
+		switch pitchClass(p - a) {
+		case 0:
+			lows = append(lows, p)
+		case 5:
+			middles = append(middles, p)
+		case 10:
+			highs = append(highs, p)
+		}
+	}
+	if len(middles) != 1 {
+		return false
+	}
+	m := middles[0]
+	low, high := false, false
+	for _, p := range lows {
+		switch {
+		case p == m-5:
+			low = true
+		case p > m-5:
+			return false
+		}
+	}
+	for _, p := range highs {
+		switch {
+		case p == m+5:
+			high = true
+		case p < m+5:
+			return false
+		}
+	}
+	return low && high
+}
+
+// lowestFifth returns the input indices of the notes of the lowest perfect
+// fifth among the distinct positions, compound fifths included: the pair
+// p < q with (q − p) mod 12 = 7 and the lowest p, then the lowest q
+// (ХН-А7а, item 3). It reports false when there is no fifth.
+func lowestFifth(positions []int, first map[int]int) (low, up int, ok bool) {
+	for x, p := range positions {
+		for _, q := range positions[x+1:] {
+			if pitchClass(q-p) == 7 {
+				return first[p], first[q], true
+			}
+		}
+	}
+	return 0, 0, false
+}
+
+// dyadIndex returns the index in Chord.Dyads of the pair of the input notes
+// i < j of a chord of n notes.
+func dyadIndex(n, i, j int) int {
+	return i*n - i*(i+1)/2 + (j - i - 1)
 }
 
 // AnalyzeDyad measures the interval from the note from to the note to in
@@ -137,8 +218,9 @@ func (s Subgroup) String() string {
 // Chord is one analyzed voiced chord: its group and subgroup, its bass, its
 // root when determinate, and the intra-chord dyads that justify the result.
 // The classification belongs to the chord reduced to the lowest note of
-// every pitch class (see AnalyzeChord); Notes and Dyads keep every input
-// note and pair, doublings included. The zero Chord is unset.
+// every pitch class, except for a chord of two fourths, which is classified
+// by all its notes (see AnalyzeChord); Notes and Dyads keep every input note
+// and pair, doublings included. The zero Chord is unset.
 type Chord struct {
 	notes   []note.Note
 	dyads   []Dyad
@@ -164,8 +246,10 @@ func (c Chord) Dyads() []Dyad { return append([]Dyad(nil), c.dyads...) }
 
 // Best returns the dyad whose root is the chord root: the strongest pair of
 // the chord reduced to the lowest note of every pitch class. For a chord of
-// one doubled tone it is the first input pair of the bass. It is always one
-// of the dyads returned by Dyads, measured in input order and equal to it
+// two fourths outside group V it is the lowest perfect fifth among all input
+// notes, which may include a doubled note (C4 F4 B♭4 C5: F4-C5). For a chord
+// of one doubled tone it is the first input pair of the bass. It is always
+// one of the dyads returned by Dyads, measured in input order and equal to it
 // under Dyad.Equal. Best returns the unset dyad for groups V and VI and for
 // an unset chord.
 func (c Chord) Best() Dyad { return c.best }
@@ -246,8 +330,9 @@ func (c Chord) Value() int {
 // bass, root and the intra-chord evidence. At least two notes with octaves
 // are required; cents do not take part.
 //
-// Doublings never change the classification. The chord is first reduced to
-// the lowest note of every pitch class, where a pitch class is the position
+// Doublings never change the classification, except for a chord of two
+// fourths. The chord is first reduced to the lowest note of every pitch
+// class, where a pitch class is the position
 // in sys modulo 12 and not the spelling: G♭4 and F♯5, or C4 and B♯4, are
 // one class. Of two notes of one class at the same position, such as C♯4
 // and D♭4, the first in input order stays, as for Chord.Bass. The group,
@@ -258,6 +343,17 @@ func (c Chord) Value() int {
 // tone (unisons and octaves only) is group I, subgroup 1, with the bass as
 // its root. Chord.Notes and Chord.Dyads still report every input note and
 // every input pair.
+//
+// A chord of two fourths, three pitch classes a, a+5 and a+10, is
+// classified by all its input notes, notes at one position counting as one:
+// group V only in close position (the middle tone at one position m, the
+// lowest tone at m-5 and the highest at m+5, other occurrences of the lowest
+// tone below and of the highest tone above them), as C4 F4 B♭4; otherwise
+// group III with the root and best interval of the lowest perfect fifth
+// among all input notes, doublings included, or of the general rule when
+// there is no fifth: C3 G3 D4 is III.1 with root C3, C4 F4 B♭4 C5 is III.2
+// with root F4. This differs from version v0.46.0, where such a chord was
+// group V in any voicing.
 //
 // Errors, in this order: ErrUnset for a nil or unset system;
 // ErrUnsupportedSystem; ErrTooFewNotes for fewer than two notes; ErrUnset
@@ -381,8 +477,24 @@ func AnalyzeChord(sys *system.System, notes []note.Note) (Chord, error) {
 	}
 
 	hasTritone := tritones > 0
+	augmented, quartal, lowClass := indeterminateTriad(pcs)
+	groupV := augmented
+	// A chord of two fourths is classified by all its input notes
+	// (ХН-А7а): group V only in close position, otherwise the general
+	// rules from item 2 on, which give group III, with the root of its
+	// lowest perfect fifth.
+	var openQuartal []int
+	var firstAt map[int]int
+	if quartal {
+		positions, first := distinctPositions(pos)
+		if closeQuartal(positions, lowClass) {
+			groupV = true
+		} else {
+			openQuartal, firstAt = positions, first
+		}
+	}
 	switch {
-	case !hasTritone && indeterminateTriad(pcs):
+	case !hasTritone && groupV:
 		out.group, out.sub = GroupV, SubNone
 	case !hasTritone && !seconds && !sevenths:
 		out.group = GroupI
@@ -401,7 +513,14 @@ func AnalyzeChord(sys *system.System, notes []note.Note) (Chord, error) {
 	}
 
 	rootIdx := bassIdx
-	if len(pairs) == 0 {
+	if low, up, ok := lowestFifth(openQuartal, firstAt); ok {
+		// A chord of two fourths outside group V: its best interval is the
+		// lowest perfect fifth among all input notes, doublings included,
+		// measured in input order.
+		i, j := min(low, up), max(low, up)
+		out.best = out.dyads[dyadIndex(len(notes), i, j)]
+		rootIdx = low
+	} else if len(pairs) == 0 {
 		// One doubled tone: it is its own root, and the evidence is the
 		// first input pair of the bass, whose root is the bass. The pairs of
 		// the first note come first, so that pair is (0, 1) when the first
