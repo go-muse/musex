@@ -35,8 +35,9 @@ note, `Root()` the chord root when determinate, `Notes()` every input note,
 and `Dyads()` every input pair, n(n-1)/2 of them, with `Best()` the pair
 whose root is the chord root.
 
-Doublings never change the classification. The chord is first reduced to
-the lowest note of every pitch class:
+Doublings never change the classification, except for a chord of two fourths
+(see below). The chord is first reduced to the lowest note of every pitch
+class:
 
 - The pitch class is the position modulo 12, not the spelling: G♭4 and F♯5,
   or C4 and B♯4 (the position of C5), are one class.
@@ -60,9 +61,9 @@ the lowest note of every pitch class:
 The reduced chord is classified by its interval content:
 
 - Without a tritone: three different tones a major third apart (augmented
-  triad) or a perfect fourth apart (quartal triad), in any voicing, are
-  group V without a root; otherwise absence of seconds and sevenths gives I
-  and their presence III.
+  triad), in any voicing, are group V without a root; otherwise absence of
+  seconds and sevenths gives I and their presence III. A chord of two fourths
+  follows its own rule below.
 - With a tritone: content of only tritones, minor thirds, and major sixths
   (diminished triad, diminished seventh) is VI without a root; otherwise
   absence of minor seconds and major sevenths gives II and their presence IV.
@@ -82,13 +83,38 @@ c := hindemith.MustAnalyzeChord(sys, []note.Note{c4, e4, g4})
 inv := hindemith.MustAnalyzeChord(sys, []note.Note{e4, g4, c5})
 // inv.Group() == hindemith.GroupI, inv.Subgroup() == hindemith.Sub2,
 // inv.Root() equals c5.
-v := hindemith.MustAnalyzeChord(sys, []note.Note{c4, f4, bFlat4})
-// v.Group() == hindemith.GroupV, !v.HasRoot(): the quartal triad.
 ```
 
 A doubling above the lowest occurrence of its tone never changes the group,
 subgroup, root, or value; only a doubling below it changes the reduced chord,
-and the result then follows that chord.
+and the result then follows that chord. The chord of two fourths is the
+exception.
+
+## The chord of two fourths
+
+A chord of three pitch classes a, a+5, and a+10, such as C F B♭, is classified
+by all its input notes; notes at one position, in any spelling, count as one
+note. It is group V without a root only in close position: the middle tone at
+exactly one position m, the lowest tone at m-5 and the highest tone at m+5,
+with other occurrences of the lowest tone below m-5 and of the highest tone
+above m+5. Any other voicing or doubling makes it group III: the best interval
+is the lowest perfect fifth among all input notes, doublings and compound
+fifths included, and the root is its bottom note; without a fifth, the general
+rule of the reduced chord applies.
+
+```go
+v := hindemith.MustAnalyzeChord(sys, []note.Note{c4, f4, bFlat4})
+// v.Group() == hindemith.GroupV, !v.HasRoot(): close position.
+w := hindemith.MustAnalyzeChord(sys, []note.Note{c4, f4, bFlat4, c5})
+// w.Group() == hindemith.GroupIII, w.Subgroup() == hindemith.Sub2,
+// w.Root() equals f4, w.Best() is the perfect fifth F4-C5.
+x := hindemith.MustAnalyzeChord(sys, []note.Note{c3, g3, d4})
+// x.Group() == hindemith.GroupIII, x.Subgroup() == hindemith.Sub1,
+// x.Root() equals c3.
+```
+
+Before this rule was checked against the book (version v0.46.0), such a chord
+was group V in any voicing.
 
 ## Progressions: harmonic fluctuation
 
@@ -113,9 +139,12 @@ Values without a root (a tritone dyad, a chord of group V or VI) are equal
 when everything else is equal. An unset value equals no value, not even
 another unset value, as for `note.Note.Equal`.
 
-Sources: Hindemith, *The Craft of Musical Composition*, Book I, pp. 68-106;
-the chord-group table reproduction at the UNT digital library; the group
-summary at https://ux1.eiu.edu/~pdhesterman/old/analysis/hindemith.html; and
-the ontocomc formalization (CEUR Vol-4091, paper 16).
+Source of the rules: Paul Hindemith, *Unterweisung im Tonsatz*, I.
+Theoretischer Teil (in English *The Craft of Musical Composition*, Book I).
+The first version of the package followed secondary sources: the
+chord-group table reproduction at the UNT digital library, the group summary
+at https://ux1.eiu.edu/~pdhesterman/old/analysis/hindemith.html, and the
+ontocomc formalization (CEUR Vol-4091, paper 16); where they differ from the
+book, the book is followed.
 
 [Package reference](https://pkg.go.dev/github.com/go-muse/musex/problemsolving/hindemith) · [Go examples](../../../problemsolving/hindemith/example_test.go) · [Roadmap](../../../ROADMAP.md)

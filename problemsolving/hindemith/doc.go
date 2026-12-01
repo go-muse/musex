@@ -4,8 +4,9 @@
 //
 // # Model and sources
 //
-// The model follows Hindemith, The Craft of Musical Composition, Book I
-// (1937/1945), pp. 68-106: Series II ranks the intervals by diminishing
+// The rules follow Paul Hindemith, Unterweisung im Tonsatz, I. Theoretischer
+// Teil (1937; in English The Craft of Musical Composition, Book I): Series II
+// ranks the intervals by diminishing
 // harmonic value, every interval except the tritone has a root (the lower
 // tone of unisons, octaves, fifths, thirds and sevenths; the upper tone of
 // fourths, sixths and seconds), and the table of chord groups places every
@@ -15,14 +16,15 @@
 // fluctuation is the rise and fall of harmonic tension along the group
 // order of a progression.
 //
-// Sources: the chord-group table and Series II figure reproduced at
-// https://digital.library.unt.edu/iiif/ark:/67531/metadc663498/m1/22/full/1200,/0/default.jpg
-// the summary of the groups at
-// https://ux1.eiu.edu/~pdhesterman/old/analysis/hindemith.html (group V:
-// augmented triad and perfect quartal triad; group VI: diminished triad
-// and diminished seventh), and the formalization in Apostolopoulos et al.,
-// "The ontocomc Ontology: A Semantic Framework for Hindemith's Harmonic
-// Theory" (CEUR Vol-4091, paper 16), https://ceur-ws.org/Vol-4091/paper16.pdf.
+// The rules were checked against the book. The first version of the
+// package followed secondary sources: the chord-group table reproduced at
+// https://digital.library.unt.edu/iiif/ark:/67531/metadc663498/m1/22/full/1200,/0/default.jpg,
+// the summary at https://ux1.eiu.edu/~pdhesterman/old/analysis/hindemith.html
+// and the formalization in Apostolopoulos et al., "The ontocomc Ontology: A
+// Semantic Framework for Hindemith's Harmonic Theory" (CEUR Vol-4091, paper
+// 16). Where they differ from the book, the book is followed: a chord of two
+// perfect fourths is group V only in close position (see below), not in
+// any voicing.
 //
 // # Tuning assumptions
 //
@@ -41,8 +43,9 @@
 // perfect fourth, major third, minor sixth, minor third, major sixth, major
 // second, minor seventh, minor second, major seventh, tritone.
 //
-// Doublings never change the classification. A chord is first reduced to
-// the lowest note of every pitch class. The pitch class is the position in
+// Doublings never change the classification, except for a chord of two
+// fourths (see below). A chord is first reduced to the lowest note of every
+// pitch class. The pitch class is the position in
 // the system modulo 12, not the spelling, so enharmonic doublings such as
 // G♭4 and F♯5, or C4 and B♯4, are one class. Of two notes of one class at
 // the same position (a unison, also in different spellings such as C♯4
@@ -56,10 +59,23 @@
 // note and Chord.Dyads every input pair.
 //
 // The reduced chord is classified by its interval content: without a
-// tritone, three different tones a major third apart (the augmented triad)
-// or a perfect fourth apart (the perfect quartal triad), in any voicing,
-// are group V; otherwise absence of seconds and sevenths gives group I and
-// their presence group III. A chord of one doubled tone (unisons and
+// tritone, three different tones a major third apart (the augmented triad),
+// in any voicing, are group V; otherwise absence of seconds and sevenths
+// gives group I and their presence group III.
+//
+// A chord of two fourths, three pitch classes a, a+5 and a+10, is
+// classified by all its input notes, where notes at one position, in any
+// spelling, count as one note. It is group V only in close position: the
+// middle tone a+5 at exactly one position m, the lowest tone a at m-5 and
+// the highest tone a+10 at m+5, with other occurrences of the lowest tone
+// below m-5 and of the highest tone above m+5, such as C4 F4 B♭4 or
+// C3 C4 F4 B♭4. Any other voicing or doubling makes it group III: its best
+// interval is the lowest perfect fifth among all input notes, doublings and
+// compound fifths included (the lowest bottom note, then the lowest top
+// note), and the root is the bottom note of that fifth; without a fifth the
+// general rule of the reduced chord applies. So C3 G3 D4 is III.1 with root
+// C3, and C4 F4 B♭4 C5 is III.2 with root F4 and best interval F4-C5. The
+// result still does not depend on the listing order. A chord of one doubled tone (unisons and
 // octaves only) is group I, subgroup 1, with its lowest note, the first of
 // equal positions, as bass and root. With a tritone, content of only
 // tritones, minor thirds and major sixths is group VI (diminished triad,
