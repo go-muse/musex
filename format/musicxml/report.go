@@ -306,11 +306,14 @@ const (
 	// ConversionFermataShape is a fermata of another shape than normal: the
 	// event or the barline gets a normal fermata sign.
 	ConversionFermataShape
+	// ConversionTempoMovedToStart is an element of a tempo indication whose
+	// position is before the common start: its tempo change is at position 0.
+	ConversionTempoMovedToStart
 )
 
 // IsValid reports whether c is one of the named conversions.
 func (c Conversion) IsValid() bool {
-	return c >= ConversionMeterMoved && c <= ConversionFermataShape
+	return c >= ConversionMeterMoved && c <= ConversionTempoMovedToStart
 }
 
 // String returns the name of the conversion, such as "gap-to-rest";
@@ -345,6 +348,8 @@ func (c Conversion) String() string {
 		return "hidden-rest"
 	case ConversionFermataShape:
 		return "fermata-shape-to-normal"
+	case ConversionTempoMovedToStart:
+		return "tempo-moved-to-start"
 	default:
 		return "Conversion(invalid)"
 	}
@@ -358,8 +363,8 @@ type Reason uint8
 // Reasons, in the order of the list of reasons.
 const (
 	// ReasonNotYetImported is content that the musex packages keep but the
-	// import does not transfer yet, such as tempo: later versions transfer
-	// it.
+	// import does not transfer yet, such as metric modulations: later
+	// versions may transfer it.
 	ReasonNotYetImported Reason = iota + 1
 	// ReasonTranspositionNotApplied is a transpose of a part that stays as
 	// written although sounding pitches were asked for: a transposition of the
@@ -390,11 +395,21 @@ const (
 	ReasonTieWithoutStart
 	// ReasonNoWrittenDuration is a grace note without a type.
 	ReasonNoWrittenDuration
+	// ReasonZeroTempo is a sound with tempo 0, or a metronome that would be
+	// exact but has a per-minute value of 0: the document gives no tempo.
+	ReasonZeroTempo
+	// ReasonOtherTempoSamePosition is a sound or an exact metronome of a tempo
+	// indication that differs from the tempo change at its position.
+	ReasonOtherTempoSamePosition
+	// ReasonNoInitialTempo is a sound with a tempo or an exact metronome of a
+	// document without a common tempo map: the initial tempo is known neither
+	// from the document nor from WithInitialTempo.
+	ReasonNoInitialTempo
 )
 
 // IsValid reports whether r is one of the named reasons.
 func (r Reason) IsValid() bool {
-	return r >= ReasonNotYetImported && r <= ReasonNoWrittenDuration
+	return r >= ReasonNotYetImported && r <= ReasonNoInitialTempo
 }
 
 // String returns the name of the reason, such as "not-yet-imported";
@@ -423,6 +438,12 @@ func (r Reason) String() string {
 		return "tie-without-start"
 	case ReasonNoWrittenDuration:
 		return "no-written-duration"
+	case ReasonZeroTempo:
+		return "zero-tempo"
+	case ReasonOtherTempoSamePosition:
+		return "other-tempo-same-position"
+	case ReasonNoInitialTempo:
+		return "no-initial-tempo"
 	default:
 		return "Reason(invalid)"
 	}
