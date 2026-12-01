@@ -191,8 +191,9 @@ func (mw *measureWalk) bind(j int, v *string, pitched bool) *mainNote {
 }
 
 // decideGraces decides the grace notes whose main note is in this measure,
-// after its walk (12.5б), and returns the first refusal of building a
-// transferred grace note with the key of its main note, or nil. The grace
+// after its walk (12.5б), and returns the refusal of building a transferred
+// grace note whose main note comes first in the walk, at an equal main note
+// the first in document order, with the key of its main note, or nil. The grace
 // notes that wait for the next measure are carried over; those of the
 // previous measure without a main note here are not transferred.
 func (mw *measureWalk) decideGraces(graces []*grace) *overlap {
@@ -205,7 +206,7 @@ func (mw *measureWalk) decideGraces(graces []*grace) *overlap {
 			g.fail(ReasonNoNextNote)
 			continue
 		}
-		if err := g.transfer(); err != nil && best == nil {
+		if err := g.transfer(); err != nil && (best == nil || g.main.index < best.index) {
 			best = &overlap{index: g.main.index, err: err}
 		}
 	}

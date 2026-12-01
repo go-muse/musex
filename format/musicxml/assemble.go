@@ -164,23 +164,33 @@ func (p *partState) bars() (short, pickup bool) {
 func (p *partState) decideBars() error {
 	p.bars()
 	start := fraction.Zero()
+	var startErr error // the start of the next measure is out of range
 	for i, m := range p.measures {
+		// Group 1 of the measure: its start, its length and, for the last
+		// measure, the end of the part.
+		if startErr != nil {
+			return p.barError(startErr, m)
+		}
+		if _, err := duration.PositionFromFraction(start); err != nil {
+			return p.barError(err, m)
+		}
 		m.start = start
 		if _, err := duration.FromFraction(m.length); err != nil {
 			return p.barError(err, m)
 		}
 		next, err := start.Add(m.length)
-		if err != nil {
-			return p.barError(err, m)
-		}
-		if i+1 < len(p.measures) {
-			if _, err := duration.PositionFromFraction(next); err != nil {
-				return p.barError(err, p.measures[i+1])
+		if i+1 == len(p.measures) {
+			if err == nil {
+				_, err = duration.PositionFromFraction(next)
 			}
-		} else if _, err := duration.PositionFromFraction(next); err != nil {
-			return p.barError(err, m)
+			if err != nil {
+				return p.barError(err, m)
+			}
+		} else {
+			startErr = err
+			start = next
 		}
-		start = next
+		// Group 2: the grace notes before its barline.
 		if err := p.barlineGraces(m); err != nil {
 			return err
 		}
