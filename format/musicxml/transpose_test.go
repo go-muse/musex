@@ -272,13 +272,12 @@ func TestTranspositionControlExamples(t *testing.T) {
 			written:  one(written, whole1("C5"), trLoss(m1("0"), 0)),
 		},
 		{
-			// Task 36.3 is not in main: grace notes are not imported yet.
-			name: "КП-28р grace notes not imported yet",
+			name: "КП-28р the pitch of a grace note is transposed too",
 			doc:  fromDoc(kp28r()),
-			sounding: one(sounding, whole1("B(-1)4"),
-				trLoss(m1("0"), 0), loss("note/grace", v1("0"), musicxml.ReasonNotYetImported)),
-			written: one(written, whole1("C5"),
-				trLoss(m1("0"), 0), loss("note/grace", v1("0"), musicxml.ReasonNotYetImported)),
+			sounding: one(sounding, [][]ev{{atm("0/1", "B(-1)4", "w:8", "grace"), at("0/1", "B(-1)4", "w:1")}},
+				trLoss(m1("0"), 0)),
+			written: one(written, [][]ev{{atm("0/1", "C5", "w:8", "grace"), at("0/1", "C5", "w:1")}},
+				trLoss(m1("0"), 0)),
 		},
 		{
 			name:     "КП-43а concert-score is a loss without reason",
