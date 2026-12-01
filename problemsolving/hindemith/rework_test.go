@@ -146,14 +146,13 @@ func TestPermutationsGiveOneResult(t *testing.T) {
 		})
 	})
 
-	t.Run("quartal triad is V in every order", func(t *testing.T) {
+	t.Run("two fourths C3 G3 D4 are III.1 in every order", func(t *testing.T) {
 		t.Parallel()
+		// The fifth C3-G3 below the fifth G3-D4 gives the root (ХН-П7а).
 		ns := []note.Note{n(spelling.C(), 3), n(spelling.G(), 3), n(spelling.D(), 4)}
+		want := classOf{hindemith.GroupIII, hindemith.Sub1, spelling.C(), spelling.C()}
 		permute(ns, func(p []note.Note) {
-			c, err := hindemith.AnalyzeChord(trad(), p)
-			require.NoError(t, err)
-			assert.Equal(t, hindemith.GroupV, c.Group(), "order %v", p)
-			assert.False(t, c.HasRoot())
+			assert.Equal(t, want, classifyOf(t, p), "order %v", p)
 		})
 	})
 
@@ -167,18 +166,18 @@ func TestPermutationsGiveOneResult(t *testing.T) {
 	})
 }
 
-// TestGroupVShapes covers the augmented triad and the perfect quartal
-// triad, and the shapes that are not group V.
+// TestGroupVShapes covers the augmented triad and the chord of two fourths
+// in close position, and the shapes that are not group V. The other
+// voicings of the chord of two fourths are in two_fourths_test.go.
 func TestGroupVShapes(t *testing.T) {
 	t.Parallel()
 
-	t.Run("quartal triad in every inversion and with doublings", func(t *testing.T) {
+	t.Run("two fourths in close position, with the allowed doublings", func(t *testing.T) {
 		t.Parallel()
 		voicings := [][]note.Note{
 			{n(spelling.C(), 4), n(spelling.F(), 4), n(spelling.BFlat(), 4)},
-			{n(spelling.F(), 4), n(spelling.BFlat(), 4), n(spelling.C(), 5)},
-			{n(spelling.BFlat(), 4), n(spelling.C(), 5), n(spelling.F(), 5)},
-			{n(spelling.C(), 4), n(spelling.F(), 4), n(spelling.BFlat(), 4), n(spelling.C(), 5)},
+			{n(spelling.C(), 3), n(spelling.C(), 4), n(spelling.F(), 4), n(spelling.BFlat(), 4)},
+			{n(spelling.C(), 4), n(spelling.F(), 4), n(spelling.BFlat(), 4), n(spelling.BFlat(), 5)},
 		}
 		for _, ns := range voicings {
 			c, err := hindemith.AnalyzeChord(trad(), ns)

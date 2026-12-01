@@ -113,9 +113,10 @@ func permutations(ns []note.Note, visit func([]note.Note)) {
 
 // doublingBases are undoubled chords of every kind the doubling rule must
 // hold for: group VI (diminished triad, diminished seventh, bare tritone),
-// group V (augmented and perfect quartal triads), triads and seventh chords
-// in every inversion, and chords whose best interval has its root on top
-// (seconds, fourths, sixths).
+// group V (augmented triads), triads and seventh chords in every inversion,
+// and chords whose best interval has its root on top (seconds, fourths,
+// sixths). The chord of two fourths is not here: its doublings may change
+// its class (ХН-П7а, ХН-Т3); two_fourths_test.go covers it.
 func doublingBases() []struct {
 	name  string
 	notes []note.Note
@@ -157,9 +158,6 @@ func doublingBases() []struct {
 		{"augmented triad root position", []note.Note{n(spelling.C(), 4), n(spelling.E(), 4), n(spelling.GSharp(), 4)}},
 		{"augmented triad first inversion", []note.Note{n(spelling.E(), 4), n(spelling.GSharp(), 4), n(spelling.C(), 5)}},
 		{"augmented triad second inversion", []note.Note{n(spelling.GSharp(), 4), n(spelling.C(), 5), n(spelling.E(), 5)}},
-		{"quartal triad root position", []note.Note{n(spelling.C(), 4), n(spelling.F(), 4), n(spelling.BFlat(), 4)}},
-		{"quartal triad first inversion", []note.Note{n(spelling.F(), 4), n(spelling.BFlat(), 4), n(spelling.C(), 5)}},
-		{"quartal triad second inversion", []note.Note{n(spelling.BFlat(), 4), n(spelling.C(), 5), n(spelling.F(), 5)}},
 		{"major second root on top", []note.Note{n(spelling.C(), 4), n(spelling.D(), 4)}},
 		{"minor second root on top", []note.Note{n(spelling.C(), 4), n(spelling.DFlat(), 4)}},
 		{"minor seventh root at the bottom", []note.Note{n(spelling.D(), 3), n(spelling.C(), 4)}},
@@ -353,9 +351,11 @@ func TestDoubledChordClasses(t *testing.T) {
 			hindemith.GroupV, hindemith.SubNone, n(spelling.C(), 4), note.Note{}, false, 11,
 		},
 		{
-			"quartal triad with the middle doubled above",
+			// The chord of two fourths with the middle tone doubled above:
+			// the fifth B flat 4 - F5 makes it III.2 (ХН-П7а, ХН-К3а).
+			"two fourths with the middle doubled above",
 			[]note.Note{n(spelling.C(), 4), n(spelling.F(), 4), n(spelling.BFlat(), 4), n(spelling.F(), 5)},
-			hindemith.GroupV, hindemith.SubNone, n(spelling.C(), 4), note.Note{}, false, 11,
+			hindemith.GroupIII, hindemith.Sub2, n(spelling.C(), 4), n(spelling.BFlat(), 4), true, 8,
 		},
 		// Enharmonic doublings: the class of a tone is its position in the
 		// system modulo 12, not its spelling.

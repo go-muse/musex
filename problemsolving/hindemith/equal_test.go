@@ -166,7 +166,7 @@ func TestChordEqualWithoutRoot(t *testing.T) {
 	t.Parallel()
 
 	augmented := []note.Note{n(spelling.C(), 4), n(spelling.E(), 4), n(spelling.GSharp(), 4)}
-	quartal := []note.Note{n(spelling.C(), 3), n(spelling.G(), 3), n(spelling.D(), 4)}
+	quartal := []note.Note{n(spelling.C(), 4), n(spelling.F(), 4), n(spelling.BFlat(), 4)}
 	diminished := []note.Note{n(spelling.B(), 3), n(spelling.D(), 4), n(spelling.F(), 4)}
 	major := []note.Note{n(spelling.C(), 4), n(spelling.E(), 4), n(spelling.G(), 4)}
 
@@ -178,10 +178,10 @@ func TestChordEqualWithoutRoot(t *testing.T) {
 	}{
 		// Equal values without a root.
 		{"group V augmented triad C4 E4 G#4 analyzed twice", chordOf(augmented...), chordOf(augmented...), rootless, rootless, true},
-		{"group V quartal triad C3 G3 D4 analyzed twice", chordOf(quartal...), chordOf(quartal...), rootless, rootless, true},
-		{"group V quartal triad C4 F4 Bb4 analyzed twice",
-			chordOf(n(spelling.C(), 4), n(spelling.F(), 4), n(spelling.BFlat(), 4)),
-			chordOf(n(spelling.C(), 4), n(spelling.F(), 4), n(spelling.BFlat(), 4)),
+		{"group V two fourths C4 F4 Bb4 analyzed twice", chordOf(quartal...), chordOf(quartal...), rootless, rootless, true},
+		{"group V two fourths with the lowest tone doubled below analyzed twice",
+			chordOf(n(spelling.C(), 3), n(spelling.C(), 4), n(spelling.F(), 4), n(spelling.BFlat(), 4)),
+			chordOf(n(spelling.C(), 3), n(spelling.C(), 4), n(spelling.F(), 4), n(spelling.BFlat(), 4)),
 			rootless, rootless, true},
 		{"group V doubled augmented triad analyzed twice",
 			chordOf(n(spelling.C(), 4), n(spelling.E(), 4), n(spelling.GSharp(), 4), n(spelling.E(), 5)),
@@ -228,10 +228,10 @@ func TestChordEqualWithoutRoot(t *testing.T) {
 			chordOf(n(spelling.C(), 4), n(spelling.E(), 4), n(spelling.AFlat(), 4)), rootless, rootless, false},
 		{"augmented triad with an added doubling", chordOf(augmented...),
 			chordOf(n(spelling.C(), 4), n(spelling.E(), 4), n(spelling.GSharp(), 4), n(spelling.E(), 5)), rootless, rootless, false},
-		{"quartal triad with the notes in another order", chordOf(quartal...),
-			chordOf(n(spelling.G(), 3), n(spelling.C(), 3), n(spelling.D(), 4)), rootless, rootless, false},
-		{"quartal triad from another note", chordOf(quartal...),
-			chordOf(n(spelling.D(), 3), n(spelling.A(), 3), n(spelling.E(), 4)), rootless, rootless, false},
+		{"two fourths with the notes in another order", chordOf(quartal...),
+			chordOf(n(spelling.F(), 4), n(spelling.C(), 4), n(spelling.BFlat(), 4)), rootless, rootless, false},
+		{"two fourths from another note", chordOf(quartal...),
+			chordOf(n(spelling.D(), 4), n(spelling.G(), 4), n(spelling.C(), 5)), rootless, rootless, false},
 		{"diminished triad in another octave", chordOf(diminished...),
 			chordOf(n(spelling.B(), 4), n(spelling.D(), 5), n(spelling.F(), 5)), rootless, rootless, false},
 		{"diminished triad and diminished seventh", chordOf(diminished...),
@@ -309,7 +309,8 @@ func TestEqualIsEquivalenceOnSetValues(t *testing.T) {
 		notes []note.Note
 	}{
 		{"group V C4 E4 G#4", []note.Note{n(spelling.C(), 4), n(spelling.E(), 4), n(spelling.GSharp(), 4)}},
-		{"group V C3 G3 D4", []note.Note{n(spelling.C(), 3), n(spelling.G(), 3), n(spelling.D(), 4)}},
+		{"group V C4 F4 Bb4", []note.Note{n(spelling.C(), 4), n(spelling.F(), 4), n(spelling.BFlat(), 4)}},
+		{"III.1 C3 G3 D4", []note.Note{n(spelling.C(), 3), n(spelling.G(), 3), n(spelling.D(), 4)}},
 		{"group VI B3 D4 F4", []note.Note{n(spelling.B(), 3), n(spelling.D(), 4), n(spelling.F(), 4)}},
 		{"I.1 C4 E4 G4", []note.Note{n(spelling.C(), 4), n(spelling.E(), 4), n(spelling.G(), 4)}},
 	}
