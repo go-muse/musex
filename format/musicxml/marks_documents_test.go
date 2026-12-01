@@ -474,6 +474,55 @@ func docGracesOfTwoMainNotes() xdoc {
 		wholeNote("F", 4)))
 }
 
+// docGraceCue, docGraceUnpitched, docGraceRest: a single grace note with
+// cue, without pitch, or a rest; then C5 whole.
+func docGraceCue() xdoc { return onePart(bar1(grace("B", 4, "eighth").asCue(), wholeNote("C", 5))) }
+
+func docGraceUnpitched() xdoc {
+	return onePart(bar1(xnote{grace: "<grace/>", unpitched: true, typ: "eighth", voice: "1"}, wholeNote("C", 5)))
+}
+
+func docGraceRest() xdoc {
+	return onePart(bar1(xnote{grace: "<grace/>", rest: "<rest/>", typ: "eighth", voice: "1"}, wholeNote("C", 5)))
+}
+
+// docGraceInSlash: a grace B4 (and with chord a grace chord B4–D5) inside
+// slash notation; the slash stops before C5.
+func docGraceInSlash(chord bool) xdoc {
+	content := []string{
+		attributes(divisions("1"), timeSig("4", "4"), `<measure-style><slash type="start"/></measure-style>`),
+		grace("B", 4, "eighth").String(),
+	}
+	if chord {
+		content = append(content, grace("D", 5, "eighth").withChord().String())
+	}
+	content = append(content, attributes(`<measure-style><slash type="stop"/></measure-style>`), wholeNote("C", 5).String())
+	return onePart(measureN("1", content...))
+}
+
+// docGraceChordAfterNote: C5 half; E5 with grace and chord; D5 half.
+func docGraceChordAfterNote() xdoc {
+	return onePart(bar1(halfNote("C", 5), grace("E", 5, "eighth").withChord(), halfNote("D", 5)))
+}
+
+// docGraceAcrossOtherVoice: a grace D4 of voice "1" before the barline;
+// measure 2 starts with G3 of voice "2", then after a backup the note E4 of
+// voice "1": at position 0, or after a forward at 1/4.
+func docGraceAcrossOtherVoice(atZero bool) xdoc {
+	m2 := []any{wholeNote("G", 3).withVoice("2"), backup("4")}
+	if atZero {
+		m2 = append(m2, wholeNote("E", 4))
+	} else {
+		m2 = append(m2, forward("1", "1"), pitched("E", 4, "3", "half").withDots(1))
+	}
+	return barsDoc(items(wholeNote("C", 4), grace("D", 4, "eighth")), m2)
+}
+
+// docGraceWrongTuplet: an imported grace C5 with a tuplet 0:1, then C5.
+func docGraceWrongTuplet() xdoc {
+	return onePart(bar1(grace("C", 5, "eighth").withTuplet(0, 1, ""), wholeNote("C", 5)))
+}
+
 func markRuleDocuments() []namedDocument {
 	return append(markCaseDocuments(), []namedDocument{
 		{"tie long bar", docTieLongBar()},
@@ -491,5 +540,6 @@ func markRuleDocuments() []namedDocument {
 		{"start of bar 6 out of range", hugeBars(false)},
 		{"start of bar 6 out of range after a grace note", hugeBars(true)},
 		{"grace notes of two main notes", docGracesOfTwoMainNotes()},
+		{"grace chord after a note", docGraceChordAfterNote()},
 	}...)
 }

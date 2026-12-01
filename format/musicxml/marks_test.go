@@ -169,6 +169,30 @@ func TestGraceNoteRules(t *testing.T) {
 	runMarkCases(t, graceNoteRuleCases())
 }
 
+// TestGraceChordAfterNote checks a note with grace and chord after a note
+// that is not a grace note: a loss of note/grace with the reason "chord
+// without first note" (П-25б5); the main events stay. The offset of its
+// place is not checked: the requirements give the counter position, and
+// the architecture gives the start of the chord for a note with chord.
+func TestGraceChordAfterNote(t *testing.T) {
+	t.Parallel()
+
+	res := mustImportText(t, docGraceChordAfterNote().partwise())
+	p := onlyPart(t, res)
+	assert.Equal(t, [][]ev{{at("0/1", "C5", "w:2"), at("1/2", "D5", "w:2")}}, allEvents(t, p))
+
+	entries := entriesOf(res.Report)
+	require.Len(t, entries, 1)
+	e := entries[0]
+	assert.Equal(t, musicxml.EntryLoss, e.Kind)
+	assert.Equal(t, element("note/grace"), e.Element)
+	assert.Equal(t, musicxml.ReasonNoChordFirstNote, e.Reason)
+	assert.Equal(t, musicxml.LevelMeasure, e.Place.Level)
+	assert.Equal(t, 1, e.Place.Bar)
+	assert.True(t, e.Place.HasVoice)
+	assert.Equal(t, "1", e.Place.Voice)
+}
+
 // TestFermataRules checks fermatas of events and of barlines beyond the
 // control examples (П-25б6, П-25б7, Д-7б3).
 func TestFermataRules(t *testing.T) {
@@ -765,6 +789,68 @@ func tieRuleCases() []markCase {
 func graceNoteRuleCases() []markCase {
 	return []markCase{
 		{
+			name:    "a single grace note with cue",
+			xd:      docGraceCue(),
+			events:  [][]ev{{at("0/1", "C5", "w:1")}},
+			entries: []musicxml.Entry{graceLoss(v1("0"), 0)},
+		},
+		{
+			name:    "a single grace note without pitch",
+			xd:      docGraceUnpitched(),
+			events:  [][]ev{{at("0/1", "C5", "w:1")}},
+			entries: []musicxml.Entry{graceLoss(v1("0"), 0)},
+		},
+		{
+			name:    "a single grace rest",
+			xd:      docGraceRest(),
+			events:  [][]ev{{at("0/1", "C5", "w:1")}},
+			entries: []musicxml.Entry{graceLoss(v1("0"), 0)},
+		},
+		{
+			name:   "a grace note inside slash notation",
+			xd:     docGraceInSlash(false),
+			events: [][]ev{{at("0/1", "C5", "w:1")}},
+			entries: []musicxml.Entry{
+				loss("measure-style/slash", m1("0"), 0),
+				graceLoss(v1("0"), musicxml.ReasonConventionalPitch),
+				loss("measure-style/slash", m1("0"), 0),
+			},
+		},
+		{
+			name:   "a grace chord inside slash notation",
+			xd:     docGraceInSlash(true),
+			events: [][]ev{{at("0/1", "C5", "w:1")}},
+			entries: []musicxml.Entry{
+				loss("measure-style/slash", m1("0"), 0),
+				graceLoss(v1("0"), musicxml.ReasonConventionalPitch),
+				graceLoss(v1("0"), musicxml.ReasonConventionalPitch),
+				loss("measure-style/slash", m1("0"), 0),
+			},
+		},
+		{
+			name: "the main note across the barline is found by voice, after another voice",
+			xd:   docGraceAcrossOtherVoice(true),
+			events: [][]ev{
+				{at("0/1", "C4", "w:1"), g("1/1", "D4", "w:8"), at("1/1", "E4", "w:1")},
+				{at("1/1", "G3", "w:1")},
+			},
+			extra: func(t *testing.T, res *musicxml.Result) {
+				assert.Equal(t, []musicxml.VoiceSource{fromFile("1"), fromFile("2")}, sources(t, onlyPart(t, res)))
+			},
+		},
+		{
+			name: "the main note across the barline of its voice is not at the start of the bar",
+			xd:   docGraceAcrossOtherVoice(false),
+			events: [][]ev{
+				{at("0/1", "C4", "w:1"), at("1/1", "rest", "v:1/4"), at("5/4", "E4", "w:2.")},
+				{at("1/1", "G3", "w:1")},
+			},
+			entries: []musicxml.Entry{
+				graceLoss(v1("1"), musicxml.ReasonNoNextNote),
+				conv("measure/note", musicxml.ConversionGapRest, m2v1("0")),
+			},
+		},
+		{
 			name: "before the barline when the bar length is the same in two parts",
 			xd:   xdoc{parts: []xpart{graceBeforeBarline("P1", ""), graceBeforeBarline("P2", "")}},
 			parts: [][][]ev{
@@ -1036,6 +1122,12 @@ func multimeasureRestRuleCases() []markCase {
 // markRefusalCases are the cases of TestMarkRefusals.
 func markRefusalCases() []markCase {
 	return []markCase{
+		{
+			name:    "Е-11 of the tuplet of an imported grace note",
+			xd:      docGraceWrongTuplet(),
+			refusal: musicxml.ErrRejected,
+			place:   placeOf(voiced(refusalPlace(1, "1", "0"), "1")),
+		},
 		{
 			name:    "Е-10 of the end of a part before the refusals of grace notes of later parts",
 			xd:      docHugePartBeforeGrace(),
