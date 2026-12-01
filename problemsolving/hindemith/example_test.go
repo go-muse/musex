@@ -76,29 +76,23 @@ func ExampleAnalyzeDyad_fifth() {
 	// 3 perfect fifth true C4
 }
 
-// The quartal triad has no tritone and is built of perfect fourths, so it is
-// group V in any voicing and has no root in isolation.
-func ExampleAnalyzeChord_quartal() {
+// A chord of two fourths is group V only in close position. With the
+// lowest tone doubled above, the fifth F4-C5 gives the root F: III.2.
+func ExampleAnalyzeChord_twoFourths() {
 	sys := system.Traditional()
-	voicings := [][]note.Note{
-		{
-			note.MustFromASPN(spelling.C(), 4, cents.Zero(), nil),
-			note.MustFromASPN(spelling.F(), 4, cents.Zero(), nil),
-			note.MustFromASPN(spelling.BFlat(), 4, cents.Zero(), nil),
-		},
-		{
-			note.MustFromASPN(spelling.C(), 3, cents.Zero(), nil),
-			note.MustFromASPN(spelling.G(), 3, cents.Zero(), nil),
-			note.MustFromASPN(spelling.D(), 4, cents.Zero(), nil),
-		},
-	}
-	for _, ns := range voicings {
-		c := hindemith.MustAnalyzeChord(sys, ns)
-		fmt.Println(c.Group(), c.HasRoot())
-	}
+	c4 := note.MustFromASPN(spelling.C(), 4, cents.Zero(), nil)
+	f4 := note.MustFromASPN(spelling.F(), 4, cents.Zero(), nil)
+	bb4 := note.MustFromASPN(spelling.BFlat(), 4, cents.Zero(), nil)
+	c5 := note.MustFromASPN(spelling.C(), 5, cents.Zero(), nil)
+
+	closed := hindemith.MustAnalyzeChord(sys, []note.Note{c4, f4, bb4})
+	fmt.Println(closed.Group(), closed.HasRoot())
+
+	doubled := hindemith.MustAnalyzeChord(sys, []note.Note{c4, f4, bb4, c5})
+	fmt.Println(doubled.Group(), doubled.Subgroup(), doubled.Root().Letter(), doubled.Best().Name())
 	// Output:
 	// V false
-	// V false
+	// III 2 F perfect fifth
 }
 
 // Fluctuation rises from the root-position triad to its inversion and to
