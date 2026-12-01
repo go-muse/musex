@@ -235,6 +235,9 @@ func importDocument(doc gomusicxml.Document, cfg config) (*Result, error) {
 		}
 		res.Parts = append(res.Parts, part)
 	}
+	if err := im.tempoMap(res); err != nil {
+		return nil, err
+	}
 	rep, err := im.report()
 	if err != nil {
 		return nil, err
