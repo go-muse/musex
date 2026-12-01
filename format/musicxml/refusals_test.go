@@ -517,21 +517,29 @@ func TestSettings(t *testing.T) {
 		assert.Equal(t, int64(1), last.calls.Load())
 	})
 
-	t.Run("pitch mode and initial tempo do not change the parts", func(t *testing.T) {
+	t.Run("pitch mode and initial tempo do not change the parts; Н-г gives the map only without a tempo at 0", func(t *testing.T) {
 		t.Parallel()
-		for _, nd := range []namedDocument{{"КП-11", kp11()}, {"КП-21", kp21()}, {"КП-24", kp24()}} {
-			without := viewOf(t, mustImportText(t, nd.doc.partwise()))
-			with := mustImportText(t, nd.doc.partwise(),
+		for _, tc := range []struct {
+			nd      namedDocument
+			initial tempo.Tempo
+		}{
+			{namedDocument{"КП-11", kp11()}, quarterTempo(120)},
+			{namedDocument{"КП-21", kp21()}, quarterTempo(96)},
+			{namedDocument{"КП-24", kp24()}, quarterTempo(96)},
+		} {
+			without := viewOf(t, mustImportText(t, tc.nd.doc.partwise()))
+			with := mustImportText(t, tc.nd.doc.partwise(),
 				musicxml.WithPitchMode(musicxml.PitchWritten), musicxml.WithInitialTempo(quarterTempo(96)))
-			assert.False(t, with.TempoMap.IsSet(), "%s: no common tempo map with Н-г", nd.name)
-			assert.Nil(t, with.Score, "%s: no score with Н-г", nd.name)
+			assert.True(t, with.TempoMap.Equal(tempoMap(tc.initial)), "%s: the map with Н-г", tc.nd.name)
+			assert.NotNil(t, with.Score, "%s: a score with Н-г", tc.nd.name)
 
 			got := viewOf(t, with)
 			for i := range got.Parts {
-				assert.Equal(t, musicxml.PitchWritten, got.Parts[i].PitchMode, "%s: the applied mode is Н-а", nd.name)
+				assert.Equal(t, musicxml.PitchWritten, got.Parts[i].PitchMode, "%s: the applied mode is Н-а", tc.nd.name)
 				got.Parts[i].PitchMode = without.Parts[i].PitchMode
 			}
-			assert.Equal(t, without, got, nd.name)
+			assert.Equal(t, without.Parts, got.Parts, tc.nd.name)
+			assert.Equal(t, without.Report, got.Report, tc.nd.name)
 		}
 	})
 

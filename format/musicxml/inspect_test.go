@@ -36,14 +36,30 @@ func mustImportText(t *testing.T, text string, opts ...musicxml.Option) *musicxm
 	return res
 }
 
-// requireResult checks the invariants of a successful result in 36.2: a
-// report and no common tempo map or score (П-27).
+// requireResult checks the invariants of a successful result: a report;
+// a score exactly when there is a common tempo map, with the map as its
+// clock and a key per part whose track equals the track of the part
+// (П-27в7, architecture 4.2).
 func requireResult(t *testing.T, res *musicxml.Result) {
 	t.Helper()
 	require.NotNil(t, res)
 	require.NotNil(t, res.Report, "a successful import has a report")
-	assert.False(t, res.TempoMap.IsSet(), "no common tempo map before 36.4")
-	assert.Nil(t, res.Score, "no score before 36.4")
+	if res.TempoMap.IsSet() {
+		require.NotNil(t, res.Score, "a result with a common tempo map has a score")
+		clock, err := res.Score.Map()
+		require.NoError(t, err)
+		assert.True(t, clock.Equal(res.TempoMap), "the clock of the score is the common tempo map")
+		ids, err := res.Score.Parts()
+		require.NoError(t, err)
+		require.Len(t, ids, len(res.Parts), "a key of the score per part of the result")
+		for i, id := range ids {
+			track, err := res.Score.Part(id)
+			require.NoError(t, err)
+			assert.True(t, track.Equal(res.Parts[i].Track), "key %d of the score is part %d", i, i)
+		}
+	} else {
+		assert.Nil(t, res.Score, "no score without a common tempo map")
+	}
 	for i, p := range res.Parts {
 		require.NotNil(t, p.Track, "part %d has a track", i)
 		require.True(t, p.Track.IsSet(), "part %d has a set track", i)
@@ -322,16 +338,19 @@ type partView struct {
 	Instrument string
 }
 
-// resultView is a result as plain values.
+// resultView is a result as plain values: the canonical text of the
+// common tempo map, whether there is a score, the parts and the report.
 type resultView struct {
-	Parts  []partView
-	Report []musicxml.Entry
+	TempoMap string
+	HasScore bool
+	Parts    []partView
+	Report   []musicxml.Entry
 }
 
 func viewOf(t *testing.T, res *musicxml.Result) resultView {
 	t.Helper()
 	requireResult(t, res)
-	view := resultView{Report: entriesOf(res.Report)}
+	view := resultView{TempoMap: res.TempoMap.String(), HasScore: res.Score != nil, Report: entriesOf(res.Report)}
 	for _, p := range res.Parts {
 		view.Parts = append(view.Parts, partView{
 			File:       p.File,

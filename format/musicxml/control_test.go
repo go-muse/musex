@@ -37,7 +37,7 @@ func TestControlExamples(t *testing.T) {
 		name string
 		run  func(t *testing.T)
 	}{
-		{"КП-11 four quarters and a lost sound with tempo", testKP11},
+		{"КП-11 four quarters with the tempo in the common map", testKP11},
 		{"КП-12 chord, two voices, empty report", testKP12},
 		{"КП-13 КП-12 as score-timewise", testKP13},
 		{"КП-14 implicit first measure is a pickup", testKP14},
@@ -100,9 +100,9 @@ func testKP11(t *testing.T) {
 	assert.Equal(t, grid4(1), gridText(p))
 	assert.Equal(t, []musicxml.MeasureSource{{Bar: 1, Ordinal: 1, Number: "1"}}, p.Measures)
 	assertNoteSources(t, p)
-	assertEntries(t, []musicxml.Entry{
-		loss("measure/sound", m1("0"), musicxml.ReasonNotYetImported),
-	}, res.Report)
+	assertTempoMap(t, tempoMap(tq(120)), res)
+	assertNoteTimes(t, res, []noteTime{startsAt(0, "1/4", 1, 2), endsAt(0, "3/4", 2, 1)})
+	assertEntries(t, nil, res.Report)
 }
 
 // checkKP12 checks the result of КП-12 and КП-13.

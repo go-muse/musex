@@ -235,12 +235,13 @@ func docCueInChord() xdoc {
 	return onePart(bar1(c4("4", "whole"), pitched("E", 4, "4", "whole").withChord().asCue()))
 }
 
-// docNotYetImported: metronome and sound tempo in a direction; a fermata
-// and an arpeggiate on the note; a fermata at the right barline.
+// docNotYetImported: a metronome of a metric modulation (♩ = ♩.) and a
+// sound with tempo 60 in a direction; a fermata and an arpeggiate on the
+// note; a fermata at the right barline.
 func docNotYetImported() xdoc {
 	return onePart(bar1(
-		direction(directionType(`<metronome><beat-unit>quarter</beat-unit><per-minute>60</per-minute></metronome>`),
-			`<sound tempo="60"/>`),
+		direction(directionType(`<metronome><beat-unit>quarter</beat-unit><beat-unit>quarter</beat-unit>`+
+			`<beat-unit-dot/></metronome>`), `<sound tempo="60"/>`),
 		c4("4", "whole").withNotations(`<fermata/><arpeggiate/>`),
 		`<barline location="right"><fermata/></barline>`))
 }

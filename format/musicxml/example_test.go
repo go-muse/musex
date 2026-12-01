@@ -5,7 +5,10 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/go-muse/musex/common/fraction"
+	"github.com/go-muse/musex/common/rounding"
 	"github.com/go-muse/musex/format/musicxml"
+	"github.com/go-muse/musex/tempo"
 
 	gomusicxml "github.com/go-muse/musicxml"
 )
@@ -24,7 +27,8 @@ const exampleScore = `<?xml version="1.0" encoding="UTF-8"?>
 </score-partwise>`
 
 // Import a document parsed by go-muse/musicxml and read the parts and the
-// report. The tempo is not imported yet: it is in the report.
+// report. The tempo of the sound is in the common tempo map, not in the
+// report, and the result has a score.
 func ExampleImport() {
 	doc, err := gomusicxml.Decode(strings.NewReader(exampleScore))
 	if err != nil {
@@ -52,8 +56,83 @@ func ExampleImport() {
 	// P1 Violin
 	// 0/1 C 4 4
 	// 1/4 E 4 4
-	// loss measure/sound not-yet-imported 1 0/1
+	// true false
+}
+
+// The tempo of the document is the initial tempo of the common map; the
+// score of all parts gives the seconds of the notes. A document without a
+// tempo at the start has no map and no score unless WithInitialTempo sets
+// the initial tempo.
+func ExampleImport_tempo() {
+	doc, err := gomusicxml.Decode(strings.NewReader(exampleScore))
+	if err != nil {
+		fmt.Println(err)
+		return
+	}
+	res, err := musicxml.Import(doc)
+	if err != nil {
+		fmt.Println(err)
+		return
+	}
+	initial, err := res.TempoMap.Initial()
+	if err != nil {
+		fmt.Println(err)
+		return
+	}
+	ids, err := res.Score.Parts()
+	if err != nil {
+		fmt.Println(err)
+		return
+	}
+	fmt.Println(initial, len(ids), len(res.Parts))
+	timed, err := res.Score.SoundSeconds(3, rounding.HalfEven)
+	if err != nil {
+		fmt.Println(err)
+		return
+	}
+	for _, ts := range timed {
+		start, err := ts.Start.Value()
+		if err != nil {
+			fmt.Println(err)
+			return
+		}
+		end, err := ts.End.Value()
+		if err != nil {
+			fmt.Println(err)
+			return
+		}
+		fmt.Println(ts.Sound.Sound.Note.Letter(), start, end)
+	}
+
+	noTempo, err := gomusicxml.Decode(strings.NewReader(strings.Replace(exampleScore, `<sound tempo="96"/>`, "", 1)))
+	if err != nil {
+		fmt.Println(err)
+		return
+	}
+	res, err = musicxml.Import(noTempo)
+	if err != nil {
+		fmt.Println(err)
+		return
+	}
+	fmt.Println(res.TempoMap.IsSet(), res.Score == nil)
+
+	res, err = musicxml.Import(noTempo, musicxml.WithInitialTempo(tempo.MustNewQuarter(fraction.MustNew(120, 1))))
+	if err != nil {
+		fmt.Println(err)
+		return
+	}
+	initial, err = res.TempoMap.Initial()
+	if err != nil {
+		fmt.Println(err)
+		return
+	}
+	fmt.Println(initial, res.Score != nil)
+	// Output:
+	// 4=96 1 1
+	// C 0/1 5/8
+	// E 5/8 5/4
 	// false true
+	// 4=120 true
 }
 
 // A refusal names its kind and place. The bar of the part is not known for

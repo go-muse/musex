@@ -15,8 +15,9 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// TestImportConcurrent runs the four operations at once on real documents
-// with a shared document, shared settings and a shared instrument rule. The
+// TestImportConcurrent runs the four operations at once on real documents,
+// one of them with tempo indications, with a shared document, shared
+// settings and a shared instrument rule. The
 // import has no shared mutable state: every call gives the same result as a
 // sequential one, every refusal is a new *Error, and the shared document
 // does not change. Run with -race (НФ-4, КР-MX-12).
@@ -38,6 +39,10 @@ func TestImportConcurrent(t *testing.T) {
 	}
 	want := viewOf(t, mustImport(t)(musicxml.Import(doc, opts...)))
 	overlap := decodeText(t, kp32().partwise())
+	tempoDoc := decodeText(t, kp11v29().partwise())
+	tempoBefore := encode(t, tempoDoc)
+	wantTempo := viewOf(t, mustImport(t)(musicxml.Import(tempoDoc, opts...)))
+	require.NotEqual(t, "Map(unset)", wantTempo.TempoMap, "the document has a common tempo map")
 
 	calls := []func() (*musicxml.Result, error){
 		func() (*musicxml.Result, error) { return musicxml.Import(doc, opts...) },
@@ -46,6 +51,7 @@ func TestImportConcurrent(t *testing.T) {
 		func() (*musicxml.Result, error) { return musicxml.ImportFile(path, opts...) },
 		func() (*musicxml.Result, error) { return musicxml.Import(overlap, opts...) },
 		func() (*musicxml.Result, error) { return musicxml.Import(nil, opts...) },
+		func() (*musicxml.Result, error) { return musicxml.Import(tempoDoc, opts...) },
 	}
 
 	type outcome struct {
@@ -78,6 +84,9 @@ func TestImportConcurrent(t *testing.T) {
 			refusal := requireRefusal(t, o.res, o.err, musicxml.ErrNoDocument)
 			refusals[refusal] = struct{}{}
 			all = append(all, refusal)
+		case 6:
+			require.NoError(t, o.err)
+			assert.Equal(t, wantTempo, viewOf(t, o.res), "a document with tempo indications")
 		default:
 			require.NoError(t, o.err)
 			assert.Equal(t, want, viewOf(t, o.res))
@@ -97,6 +106,7 @@ func TestImportConcurrent(t *testing.T) {
 	}
 
 	assert.Equal(t, before, encode(t, doc), "the shared document must not change")
+	assert.Equal(t, tempoBefore, encode(t, tempoDoc), "the shared document with tempo must not change")
 }
 
 // TestReadingConcurrent reads shared values at once: a real report, a

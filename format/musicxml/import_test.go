@@ -193,7 +193,11 @@ func TestImportDoesNotChangeInput(t *testing.T) {
 
 	t.Run("document", func(t *testing.T) {
 		t.Parallel()
-		for _, nd := range []namedDocument{{"КП-20", kp20()}, {"КП-21", kp21()}, {"report order", docReportOrder()}} {
+		for _, nd := range []namedDocument{
+			{"КП-20", kp20()}, {"КП-21", kp21()}, {"report order", docReportOrder()},
+			{"КП-11в10 case 2", kp11v10(2)}, {"КП-11в29", kp11v29()}, {"КП-11в14", kp11v14()},
+			{"КП-11в25 case 2", kp11v25(2)}, {"КП-11в19 case 1", kp11v19(1)},
+		} {
 			doc := decodeText(t, nd.doc.partwise())
 			before := encode(t, doc)
 

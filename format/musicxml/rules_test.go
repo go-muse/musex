@@ -140,11 +140,10 @@ func TestMeters(t *testing.T) {
 			events: [][]ev{{at("0/1", "C4", "w:2."), at("3/4", "C4", "w:1")}},
 		},
 		{
-			name:    "fallback meter does not replace the time of the file",
-			doc:     kp11(),
-			opts:    []musicxml.Option{musicxml.WithFallbackMeter(meter.ThreeFour())},
-			grid:    grid4(1),
-			entries: []musicxml.Entry{loss("measure/sound", m1("0"), musicxml.ReasonNotYetImported)},
+			name: "fallback meter does not replace the time of the file",
+			doc:  kp11(),
+			opts: []musicxml.Option{musicxml.WithFallbackMeter(meter.ThreeFour())},
+			grid: grid4(1),
 		},
 		{
 			name:   "decimal divisions by their shortest decimal text",
@@ -571,16 +570,16 @@ func TestNotYetImportedAndRepeats(t *testing.T) {
 	m4 := barPlace(4, "4", 4, "0")
 	runResultCases(t, []resultCase{
 		{
-			name:   "metronome and sound tempo are not yet imported; fermatas are, arpeggiate of a single note is lost",
+			name:   "a metric modulation of a metronome is not yet imported; the sound tempo and fermatas are, arpeggiate of a single note is lost",
 			doc:    docNotYetImported(),
 			events: [][]ev{{atm("0/1", "C4", "w:1", "fermata")}},
 			entries: []musicxml.Entry{
 				loss("direction-type/metronome", m1("0"), musicxml.ReasonNotYetImported),
-				loss("direction/sound", m1("0"), musicxml.ReasonNotYetImported),
 				loss("notations/arpeggiate", v1("0"), musicxml.ReasonNowhereToMove),
 			},
 			extra: func(t *testing.T, res *musicxml.Result) {
 				assert.Equal(t, []int{1}, fermataBars(t, onlyPart(t, res)), "the fermata at the right barline")
+				assertTempoMap(t, tempoMap(tq(60)), res)
 			},
 		},
 		{
