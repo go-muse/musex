@@ -219,6 +219,37 @@ func TestMarkRefusals(t *testing.T) {
 		refusal := requireRefusal(t, res, err, musicxml.ErrNoteNotAdmitted)
 		assert.Equal(t, "P2", refusal.Place.PartID)
 	})
+	t.Run("Е-10 of the start of a bar belongs to that bar", func(t *testing.T) {
+		t.Parallel()
+		res, err := importText(t, hugeBars(false).partwise())
+		refusal := requireRefusal(t, res, err, musicxml.ErrOutOfRange)
+		assert.Equal(t, musicxml.LevelMeasure, refusal.Place.Level)
+		assert.Equal(t, "P1", refusal.Place.PartID)
+		assert.Equal(t, 6, refusal.Place.MeasureOrdinal, "the start of bar 6 is out of range")
+	})
+	t.Run("a grace note before the barline of a bar comes before Е-10 of the start of the next bar", func(t *testing.T) {
+		t.Parallel()
+		res, err := importText(t, hugeBars(true).partwise(), fractional...)
+		refusal := requireRefusal(t, res, err, musicxml.ErrNoteNotAdmitted)
+		p := refusal.Place
+		assert.Equal(t, musicxml.LevelMeasure, p.Level)
+		assert.Equal(t, "P1", p.PartID)
+		assert.Equal(t, 1, p.PartOrdinal)
+		assert.Equal(t, 5, p.MeasureOrdinal)
+		assert.Equal(t, "5", p.MeasureNumber)
+		assert.Equal(t, 5, p.Bar, "a refusal after the traversal knows its bar")
+		assert.Equal(t, "1425"+strings.Repeat("0", 73)+"/1", p.Offset.String(), "the grace note stands at the end of bar 5")
+		assert.True(t, p.HasVoice)
+		assert.Equal(t, "1", p.Voice)
+		assert.Zero(t, p.Staff)
+	})
+	t.Run("grace notes of two main notes: the refusal of the earlier main note", func(t *testing.T) {
+		t.Parallel()
+		res, err := importText(t, docGracesOfTwoMainNotes().partwise(), fractional...)
+		refusal := requireRefusal(t, res, err, musicxml.ErrNoteNotAdmitted)
+		assert.Equal(t, voiced(refusalPlace(1, "1", "0"), "2"), refusal.Place,
+			"the main note E4 of the grace note of voice 2 stands before F4")
+	})
 }
 
 // TestMarkEnumerations checks the values of Conversion and Reason added by

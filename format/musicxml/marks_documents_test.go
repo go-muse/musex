@@ -442,6 +442,38 @@ func docOrdinaryRestWithWrongTuplet() xdoc {
 	return barsDoc(items(r.withTuplet(0, 1, ""), grace("D", 4, "eighth")), items(wholeNote("E", 4)))
 }
 
+// hugeBars is a part P1 in 4/4 of six measures: measures 1–5 with C4 of
+// duration 57·10^75 (bar length 1.425·10^76), measure 6 with E4 whole. The
+// starts of bars 2–5 are in the range of exact arithmetic (±(2^255−1)),
+// the start of bar 6 (7.125·10^76) is not. With grace, measure 5 ends with
+// a grace D4 with alter 0.5 before the barline.
+func hugeBars(withGrace bool) xdoc {
+	long := c4("57"+strings.Repeat("0", 75), "whole")
+	measures := []xmeasure{bar1(long)}
+	for i := 2; i <= 5; i++ {
+		content := []any{long}
+		if i == 5 && withGrace {
+			content = append(content, grace("D", 4, "eighth").withAlter("0.5"))
+		}
+		measures = append(measures, meas(fmt.Sprint(i), content...))
+	}
+	measures = append(measures, meas("6", wholeNote("E", 4)))
+	return onePart(measures...)
+}
+
+// docGracesOfTwoMainNotes: a grace C5 of voice "1" and a grace D5 of voice
+// "2", both with alter 0.5; E4 of voice "2"; backup; F4 of voice "1". The
+// main note E4 of the second grace note stands before the main note F4 of
+// the first one.
+func docGracesOfTwoMainNotes() xdoc {
+	return onePart(bar1(
+		grace("C", 5, "eighth").withAlter("0.5"),
+		grace("D", 5, "eighth").withAlter("0.5").withVoice("2"),
+		wholeNote("E", 4).withVoice("2"),
+		backup("4"),
+		wholeNote("F", 4)))
+}
+
 func markRuleDocuments() []namedDocument {
 	return append(markCaseDocuments(), []namedDocument{
 		{"tie long bar", docTieLongBar()},
@@ -456,5 +488,8 @@ func markRuleDocuments() []namedDocument {
 		{"huge grace before barline", docHugeGraceBeforeBarline()},
 		{"huge grace in the bar of its main note", docHugeGraceSameBar()},
 		{"ordinary rest with wrong tuplet", docOrdinaryRestWithWrongTuplet()},
+		{"start of bar 6 out of range", hugeBars(false)},
+		{"start of bar 6 out of range after a grace note", hugeBars(true)},
+		{"grace notes of two main notes", docGracesOfTwoMainNotes()},
 	}...)
 }
