@@ -288,24 +288,22 @@ func TestVoicesAndLayers(t *testing.T) {
 			entries: []musicxml.Entry{conv("measure/note", musicxml.ConversionGapRest, v1("0"))},
 		},
 		{
-			name:    "grace notes are not counted in layers",
+			name:    "an imported grace note without voice is in the layer of its main note",
 			doc:     docGraceWithoutVoice(),
 			sources: []musicxml.VoiceSource{layer(1)},
-			events:  [][]ev{{at("0/1", "C4", "w:1")}},
+			events:  [][]ev{{atm("0/1", "B4", "w:8", "grace"), at("0/1", "C4", "w:1")}},
 			entries: []musicxml.Entry{
-				counted(conv("measure/note", musicxml.ConversionVoiceNotGiven, partPlace("P1", 1)), 1),
-				loss("note/grace", m1("0"), musicxml.ReasonNotYetImported),
+				counted(conv("measure/note", musicxml.ConversionVoiceNotGiven, partPlace("P1", 1)), 2),
 			},
 		},
 		{
 			name:    "staff numbers of a part of two staves give one summary loss",
 			doc:     docStaves(),
 			sources: []musicxml.VoiceSource{fromFile("1"), fromFile("2")},
-			events:  [][]ev{{at("0/1", "C4", "w:1")}, {at("0/1", "C3", "w:1")}},
+			events:  [][]ev{{atm("0/1", "B4", "w:8", "grace"), at("0/1", "C4", "w:1")}, {at("0/1", "C3", "w:1")}},
 			entries: []musicxml.Entry{
 				counted(loss("note/staff", partPlace("P1", 1), 0), 3),
 				loss("attributes/staves", m1("0"), 0),
-				loss("note/grace", onStaff(v1("0"), 1), musicxml.ReasonNotYetImported),
 			},
 		},
 		{
@@ -335,7 +333,7 @@ func TestMeasurePlaces(t *testing.T) {
 				loss("attributes/staves", m1("0"), 0),
 				loss("attributes/clef", onStaff(m1("0"), 2), 0),
 				loss("note/lyric", onStaff(v1("0"), 1), 0),
-				loss("note/tie", onStaff(v1("1/2"), 1), musicxml.ReasonNotYetImported),
+				loss("note/tie", onStaff(v1("1/2"), 1), musicxml.ReasonNoNextNote),
 				loss("note/lyric", onStaff(voiced(m1("0"), "2"), 2), 0),
 			},
 		},
@@ -573,15 +571,16 @@ func TestNotYetImportedAndRepeats(t *testing.T) {
 	m4 := barPlace(4, "4", 4, "0")
 	runResultCases(t, []resultCase{
 		{
-			name:   "metronome, sound tempo, fermatas and arpeggiate",
+			name:   "metronome and sound tempo are not yet imported; fermatas are, arpeggiate of a single note is lost",
 			doc:    docNotYetImported(),
-			events: [][]ev{{at("0/1", "C4", "w:1")}},
+			events: [][]ev{{atm("0/1", "C4", "w:1", "fermata")}},
 			entries: []musicxml.Entry{
 				loss("direction-type/metronome", m1("0"), musicxml.ReasonNotYetImported),
 				loss("direction/sound", m1("0"), musicxml.ReasonNotYetImported),
-				loss("notations/fermata", v1("0"), musicxml.ReasonNotYetImported),
-				loss("notations/arpeggiate", v1("0"), musicxml.ReasonNotYetImported),
-				loss("barline/fermata", m1("1"), musicxml.ReasonNotYetImported),
+				loss("notations/arpeggiate", v1("0"), musicxml.ReasonNowhereToMove),
+			},
+			extra: func(t *testing.T, res *musicxml.Result) {
+				assert.Equal(t, []int{1}, fermataBars(t, onlyPart(t, res)), "the fermata at the right barline")
 			},
 		},
 		{

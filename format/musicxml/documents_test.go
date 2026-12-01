@@ -269,6 +269,8 @@ func allDocuments() []namedDocument {
 	docs := controlDocuments()
 	docs = append(docs, ruleDocuments()...)
 	docs = append(docs, transposeDocuments()...)
+	docs = append(docs, marksControlDocuments()...)
+	docs = append(docs, markRuleDocuments()...)
 	return docs
 }
 

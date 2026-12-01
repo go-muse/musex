@@ -113,7 +113,7 @@ func TestEnumerations(t *testing.T) {
 		conversionCase("ConversionMeasureRest", musicxml.ConversionMeasureRest, true, "measure-rest-to-rest"),
 		conversionCase("ConversionHiddenNote", musicxml.ConversionHiddenNote, true, "hidden-note"),
 		conversionCase("ConversionHiddenRest", musicxml.ConversionHiddenRest, true, "hidden-rest"),
-		conversionCase("Conversion after the list", 13, false, "Conversion(invalid)"),
+		conversionCase("Conversion far after the list", 200, false, "Conversion(invalid)"),
 		conversionCase("Conversion 255", 255, false, "Conversion(invalid)"),
 
 		reasonCase("Reason zero", 0, false, "Reason(none)"),
@@ -123,7 +123,7 @@ func TestEnumerations(t *testing.T) {
 		reasonCase("ReasonConventionalPitch", musicxml.ReasonConventionalPitch, true, "conventional-pitch"),
 		reasonCase("ReasonNoChordFirstNote", musicxml.ReasonNoChordFirstNote, true, "chord-without-first-note"),
 		reasonCase("ReasonNowhereToMove", musicxml.ReasonNowhereToMove, true, "nowhere-to-move"),
-		reasonCase("Reason after the list", 7, false, "Reason(invalid)"),
+		reasonCase("Reason far after the list", 200, false, "Reason(invalid)"),
 		reasonCase("Reason 255", 255, false, "Reason(invalid)"),
 	}
 

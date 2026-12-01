@@ -28,8 +28,9 @@ type xnote struct {
 	unpitched  bool
 	duration   string // "" for no duration
 	ties       []string
-	voice      string // "" for no voice
-	typ        string // "" for no type
+	tieAttrs   []string // attributes of each tie, each with a leading space
+	voice      string   // "" for no voice
+	typ        string   // "" for no type
 	typAttrs   string
 	dots       int
 	accidental string // the whole accidental element
@@ -76,8 +77,12 @@ func (n xnote) withTypeAttrs(a string) xnote {
 	return n
 }
 
-func (n xnote) withTie(typ string) xnote {
+func (n xnote) withTie(typ string) xnote { return n.withTieAttrs(typ, "") }
+
+// withTieAttrs adds a tie of a type with attributes.
+func (n xnote) withTieAttrs(typ, attrs string) xnote {
 	n.ties = append(append([]string(nil), n.ties...), typ)
+	n.tieAttrs = append(append([]string(nil), n.tieAttrs...), attrs)
 	return n
 }
 
@@ -134,8 +139,12 @@ func (n xnote) String() string {
 	if n.duration != "" {
 		b.WriteString("<duration>" + n.duration + "</duration>")
 	}
-	for _, typ := range n.ties {
-		b.WriteString(`<tie type="` + typ + `"/>`)
+	for i, typ := range n.ties {
+		attrs := ""
+		if i < len(n.tieAttrs) {
+			attrs = n.tieAttrs[i]
+		}
+		b.WriteString(`<tie type="` + typ + `"` + attrs + `/>`)
 	}
 	if n.voice != "" {
 		b.WriteString("<voice>" + n.voice + "</voice>")

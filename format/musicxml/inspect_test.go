@@ -90,13 +90,22 @@ func requireRefusal(t *testing.T, res *musicxml.Result, err, kind error) *musicx
 // not zero), or the notes of a chord joined by spaces. Dur is "w:" and the
 // written duration, "v:" and the exact value, or "m:" and the number of
 // measures.
+//
+// Marks lists the marks of the event: "grace", "ties=" and the indexes of
+// the tied notes, "fermata", "arpeggio", separated by spaces; "" for none.
 type ev struct {
 	Start string
 	What  string
 	Dur   string
+	Marks string
 }
 
 func at(start, what, dur string) ev { return ev{Start: start, What: what, Dur: dur} }
+
+// atm is an event with marks.
+func atm(start, what, dur, marks string) ev {
+	return ev{Start: start, What: what, Dur: dur, Marks: marks}
+}
 
 // noteText is the text of a note in ev.What.
 func noteText(n note.Note) string {
@@ -137,8 +146,24 @@ func eventView(t *testing.T, e track.Entry) ev {
 	default:
 		what = "unset"
 	}
-	if m := e.Event.MustMarks(); len(m.Ties) > 0 || m.Fermata || m.Arpeggio || m.Grace {
-		what += " with marks"
+	m := e.Event.MustMarks()
+	var marks []string
+	if m.Grace {
+		marks = append(marks, "grace")
+		assert.True(t, e.Time.Start.Equal(e.Time.End), "a grace note has length 0")
+	}
+	if len(m.Ties) > 0 {
+		ties := make([]string, 0, len(m.Ties))
+		for _, i := range m.Ties {
+			ties = append(ties, strconv.Itoa(i))
+		}
+		marks = append(marks, "ties="+strings.Join(ties, ","))
+	}
+	if m.Fermata {
+		marks = append(marks, "fermata")
+	}
+	if m.Arpeggio {
+		marks = append(marks, "arpeggio")
 	}
 
 	d := e.Event.MustDuration()
@@ -153,7 +178,30 @@ func eventView(t *testing.T, e track.Entry) ev {
 	default:
 		dur = "unset"
 	}
-	return ev{Start: e.Time.Start.String(), What: what, Dur: dur}
+	return ev{Start: e.Time.Start.String(), What: what, Dur: dur, Marks: strings.Join(marks, " ")}
+}
+
+// soundsOf returns the sounds of the part as "note start-end", such as
+// "C4 0/1-3/2": tied notes are one sound.
+func soundsOf(t *testing.T, p musicxml.Part) []string {
+	t.Helper()
+	sounds := p.Track.MustSounds()
+	out := make([]string, 0, len(sounds))
+	for _, s := range sounds {
+		out = append(out, noteText(s.Note)+" "+s.Time.Start.String()+"-"+s.Time.End.String())
+	}
+	return out
+}
+
+// fermataBars returns the bars after which the part has a fermata at the
+// barline.
+func fermataBars(t *testing.T, p musicxml.Part) []int {
+	t.Helper()
+	bars := p.Track.MustFermataBars()
+	if len(bars) == 0 {
+		return nil
+	}
+	return bars
 }
 
 // bars returns the bars of the part: from 0 or 1 to the last bar.

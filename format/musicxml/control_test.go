@@ -52,9 +52,6 @@ func TestControlExamples(t *testing.T) {
 		{"КП-23 quarter tone in three settings", testKP23},
 		{"КП-24 notes without voice form layers", testKP24},
 		{"КП-25 incomplete bar", testKP25},
-		{"КП-26 ties are not yet imported", testKP26},
-		{"КП-27 grace note is not yet imported", testKP27},
-		{"КП-29 multiple rest is not yet imported", testKP29},
 		{"КП-30 decimal durations", testKP30},
 		{"КП-31 no time signature", testKP31},
 		{"КП-32 overlap in a voice", testKP32},
@@ -322,40 +319,6 @@ func testKP25(t *testing.T) {
 	assert.Equal(t, grid4(1), gridText(p), "the bar keeps the length of 4/4")
 	assertEntries(t, []musicxml.Entry{
 		conv("score/measure", musicxml.ConversionIncompleteBar, m1("0")),
-	}, res.Report)
-}
-
-func testKP26(t *testing.T) {
-	res := mustImportText(t, kp26().partwise())
-	p := onlyPart(t, res)
-
-	assert.Equal(t, [][]ev{{at("0/1", "C4", "w:1"), at("1/1", "C4", "w:2"), at("3/2", "rest", "w:2")}},
-		allEvents(t, p))
-	assertEntries(t, []musicxml.Entry{
-		loss("note/tie", v1("0"), musicxml.ReasonNotYetImported),
-		loss("note/tie", voiced(barPlace(2, "2", 2, "0"), "1"), musicxml.ReasonNotYetImported),
-	}, res.Report)
-}
-
-func testKP27(t *testing.T) {
-	res := mustImportText(t, kp27().partwise())
-	p := onlyPart(t, res)
-
-	assert.Equal(t, [][]ev{{at("0/1", "C5", "w:1")}}, allEvents(t, p))
-	assertEntries(t, []musicxml.Entry{
-		loss("note/grace", v1("0"), musicxml.ReasonNotYetImported),
-	}, res.Report)
-}
-
-func testKP29(t *testing.T) {
-	res := mustImportText(t, kp29().partwise())
-	p := onlyPart(t, res)
-
-	assert.Equal(t, [][]ev{{
-		at("0/1", "rest", "m:1"), at("1/1", "rest", "m:1"), at("2/1", "rest", "m:1"), at("3/1", "C4", "w:1"),
-	}}, allEvents(t, p))
-	assertEntries(t, []musicxml.Entry{
-		loss("measure-style/multiple-rest", m1("0"), musicxml.ReasonNotYetImported),
 	}, res.Report)
 }
 
