@@ -20,6 +20,7 @@ import (
 	"github.com/go-muse/musex/note"
 	"github.com/go-muse/musex/settings"
 	"github.com/go-muse/musex/spelling"
+	"github.com/go-muse/musex/tempo"
 	"github.com/go-muse/musex/tuplet"
 
 	gomusicxml "github.com/go-muse/musicxml"
@@ -38,6 +39,7 @@ type config struct {
 	microtones MicrotoneMode
 	rule       InstrumentRule
 	fallback   meter.Meter
+	initial    tempo.Tempo // unset without WithInitialTempo
 }
 
 // importer holds the state of one import.
@@ -47,6 +49,10 @@ type importer struct {
 	doc     *docInput
 	header  block
 	parts   []*partState
+
+	indications []*indication // the tempo indications in traversal order
+	dirSound    *tempoMark    // the sound mark of the direction being walked
+	dirMarks    []*tempoMark  // its exact metronome marks still to reserve
 }
 
 // voiceKey identifies a voice of a part: a voice value of the file, or a
@@ -590,7 +596,7 @@ func (mw *measureWalk) element(j int, c content) error {
 	case c.Harmony != nil:
 		mw.ms.blk.add(loss(Element{ParentMeasure, "harmony"}, at.withStaff(staffOf(c.Harmony.Staff)), 0))
 	case c.Sound != nil:
-		mw.ms.blk.add(soundLoss(Element{ParentMeasure, "sound"}, c.Sound, at))
+		return mw.measureSound(c.Sound, at)
 	case c.Barline != nil:
 		mw.barline(c.Barline, at)
 	case c.Print != nil:
@@ -642,16 +648,6 @@ func staffOf[T ~uint64](s *T) int {
 		return 0
 	}
 	return int(*s)
-}
-
-// soundLoss returns the loss of a sound element: with the reason "not yet
-// imported" when it has a tempo (П-27, П-31).
-func soundLoss(e Element, s *gomusicxml.Sound, w where) *rec {
-	reason := Reason(0)
-	if s.Tempo != nil {
-		reason = ReasonNotYetImported
-	}
-	return loss(e, w, reason)
 }
 
 // attributes walks an attributes element (П-10, П-26, П-30).
@@ -883,6 +879,13 @@ func meterError(err error) error {
 // position of the counter plus its offset, its voice and its staff (П-31).
 func (mw *measureWalk) direction(d *gomusicxml.Direction, at where) error {
 	w := at.withVoice(d.Voice).withStaff(staffOf(d.Staff))
+	if d.Offset != nil && nonFinite(float64(d.Offset.Value)) {
+		return mw.refuse(ErrInconsistent, errNotFinite, w)
+	}
+	read, err := mw.directionTempo(d, w)
+	if err != nil {
+		return err
+	}
 	if d.Offset != nil {
 		off, err := decimal(float64(d.Offset.Value))
 		if err != nil {
@@ -907,7 +910,11 @@ func (mw *measureWalk) direction(d *gomusicxml.Direction, at where) error {
 			w.pos = pos
 		}
 	}
+	if err := read(); err != nil {
+		return err
+	}
 	mw.im.container(mw.ms.blk, Element{ParentMeasure, "direction"}, reflect.ValueOf(d), w)
+	mw.im.dirSound, mw.im.dirMarks = nil, nil
 	return nil
 }
 
@@ -1581,13 +1588,15 @@ func (im *importer) element(parent *block, e Element, v reflect.Value, w where) 
 		}
 		return
 	case Element{"direction-type", "metronome"}:
-		parent.add(loss(e, w, ReasonNotYetImported))
+		if m, ok := as[gomusicxml.Metronome](v); ok {
+			im.metronome(parent, m, w)
+		}
 		return
 	case Element{"direction", "offset"}, Element{"direction", "voice"}, Element{"direction", "staff"}:
 		return
 	case Element{"direction", "sound"}:
 		if s, ok := as[gomusicxml.Sound](v); ok {
-			parent.add(soundLoss(e, s, w))
+			im.directionSound(parent, s, w)
 		}
 		return
 	}
