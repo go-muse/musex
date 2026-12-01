@@ -89,6 +89,11 @@ type partState struct {
 	usedLayers   map[int]bool
 	first        map[string]appearance
 
+	carry       []*grace     // grace notes that wait for the next measure
+	barGraces   []*grace     // grace notes before a barline with a main note
+	barFermatas map[int]bool // fermatas at the barline after these measures
+	multis      []*multiRest // multiple-rest elements in document order
+
 	measures []*measureState
 }
 
@@ -105,8 +110,11 @@ type measureState struct {
 	others   []span
 	layerEnd map[int]fraction.Fraction
 
+	walk *measureWalk
+
 	nominal fraction.Fraction
 	length  fraction.Fraction
+	start   fraction.Fraction // the start of the measure in the part
 	bar     int
 }
 
@@ -135,6 +143,17 @@ type evt struct {
 	stop          fraction.Fraction // the end of the event in its measure
 	blk, restBlk  *block
 	at            where
+	ms            *measureState
+
+	grace     bool       // a transferred grace note: length 0
+	deferRest bool       // a measure rest decided after the lengths
+	ties      []noteTies // the tie elements of each note
+	tieSlots  []int      // the notes tied to the next event
+	arps      []*arpRec  // the arpeggiate elements before the decision
+	fermata   bool
+	arpeggio  bool
+	multi     int  // a rest of this many measures; 0 otherwise
+	absorbed  bool // a rest collected into a rest of several measures
 }
 
 // end returns the end of e in its measure.
@@ -148,6 +167,7 @@ type noteHead struct {
 	start, length fraction.Fraction
 	ev            *evt // nil when the note is not an event
 	voice         voiceKey
+	grace         *grace // the grace note when the note has grace
 }
 
 // walkHeader adds the entries of the header of the document (П-30, П-31).
@@ -186,6 +206,7 @@ func (im *importer) walkParts() error {
 			slashStaves: make(map[int]bool),
 			usedLayers:  make(map[int]bool),
 			first:       make(map[string]appearance),
+			barFermatas: make(map[int]bool),
 		}
 		im.parts = append(im.parts, p)
 		if !in.hasPart {
@@ -232,17 +253,26 @@ func (im *importer) walkPart(p *partState) error {
 			return err
 		}
 	}
+	return nil
+}
+
+// summaries returns the summary entries of the part p, after the decisions
+// on its grace notes: the loss of note/staff (П-16) and the conversion
+// "voice not given" (П-17, П-25б4).
+func (p *partState) summaries() []*rec {
+	at := p.partWhere()
+	var out []*rec
 	if p.maxStaves > 1 && p.staffNotes > 0 {
 		r := loss(Element{"note", "staff"}, at, 0)
 		r.entry.Count = p.staffNotes
-		p.blk.add(r)
+		out = append(out, r)
 	}
 	if p.unvoiced > 0 {
 		r := conversion(Element{ParentMeasure, "note"}, at, ConversionVoiceNotGiven)
 		r.entry.Count = p.unvoiced
-		p.blk.add(r)
+		out = append(out, r)
 	}
-	return nil
+	return out
 }
 
 // filePart returns the information about the file part of p.
@@ -293,9 +323,14 @@ type measureWalk struct {
 	head    *noteHead
 	timeAt0 bool // a time signature of the part at the position 0
 
-	transposes []measureTranspose // the transposes of the measure
-	pending    []pendingPitch     // the notes to build after the walk
-	attrIndex  int                // the element of the attributes being walked
+	transposes     []measureTranspose // the transposes of the measure
+	startTranspose transposeState     // the transposition at the start
+	pending        []pendingPitch     // the notes to build after the walk
+	attrIndex      int                // the element of the attributes being walked
+
+	graces  []*grace // the grace notes of the measure
+	unbound []*grace // grace notes of the measure that wait for a main note
+	carried []*grace // grace notes of the previous measure that wait
 }
 
 // transposeElement walks the transpose t, the order-th of its attributes
@@ -338,8 +373,12 @@ func (im *importer) walkMeasure(p *partState, i int) error {
 			level: LevelMeasure, partID: p.id, partOrdinal: p.in.ordinal,
 			measure: ms.ordinal, number: in.number, pos: fraction.Zero(),
 		},
-		counter: fraction.Zero(),
+		counter:        fraction.Zero(),
+		startTranspose: p.transpose,
+		carried:        p.carry,
 	}
+	p.carry = nil
+	ms.walk = mw
 	ms.blk = &block{}
 	ms.blk.partial = partialLoss(Element{ParentScore, "measure"}, mw.base, measureComponents(in.element))
 
@@ -354,14 +393,25 @@ func (im *importer) walkMeasure(p *partState, i int) error {
 		key int
 		err error
 	}
+	sortTransposes(mw.transposes)
 	var found []keyed
+	if e := mw.decideGraces(mw.graces); e != nil {
+		found = append(found, keyed{e.index, e.err})
+	}
 	if failed != nil {
 		found = append(found, keyed{failIndex, failed})
 	}
 	if e := mw.overlaps(); e != nil {
 		found = append(found, keyed{e.index, e.err})
 	}
-	if e := mw.measureRests(); e != nil {
+	last := ms.ordinal == len(p.in.measures)
+	deferred := make(map[voiceKey]bool)
+	if !last {
+		for _, g := range mw.unbound {
+			deferred[g.carryKey()] = true
+		}
+	}
+	if e := mw.measureRests(deferred); e != nil {
 		found = append(found, keyed{e.index, e.err})
 	}
 	if e := mw.pitches(); e != nil {
@@ -376,7 +426,21 @@ func (im *importer) walkMeasure(p *partState, i int) error {
 		best := slices.MinFunc(found, func(a, b keyed) int { return cmp.Compare(a.key, b.key) })
 		return best.err
 	}
-	mw.finish()
+	for _, g := range mw.carried {
+		g.fail(ReasonNoNextNote)
+	}
+	for _, g := range mw.unbound {
+		if last {
+			g.fail(ReasonNoNextNote)
+			continue
+		}
+		p.carry = append(p.carry, g)
+	}
+	for _, ev := range ms.events {
+		if !ev.grace {
+			ev.decideArpeggio()
+		}
+	}
 	for _, t := range mw.transposes {
 		p.transpose = p.transpose.apply(t)
 	}
@@ -528,7 +592,7 @@ func (mw *measureWalk) element(j int, c content) error {
 	case c.Sound != nil:
 		mw.ms.blk.add(soundLoss(Element{ParentMeasure, "sound"}, c.Sound, at))
 	case c.Barline != nil:
-		mw.im.container(mw.ms.blk, Element{ParentMeasure, "barline"}, reflect.ValueOf(c.Barline), at)
+		mw.barline(c.Barline, at)
 	case c.Print != nil:
 	default:
 		name := ""
@@ -644,7 +708,9 @@ func (mw *measureWalk) measureStyle(b *block, ms *gomusicxml.MeasureStyle, w whe
 		e := Element{"measure-style", c.name}
 		switch c.name {
 		case "multiple-rest":
-			b.add(loss(e, w, ReasonNotYetImported))
+			mw.p.multis = append(mw.p.multis, &multiRest{
+				ms: mw.ms, n: uint64(ms.MultipleRest.Value), staff: staffOf(ms.Number), blk: b.sub(), at: w,
+			})
 		case "measure-repeat", "beat-repeat":
 			b.add(loss(e, w, 0))
 		case "slash":
@@ -887,7 +953,7 @@ func (mw *measureWalk) inSlash(n *gomusicxml.Note) bool {
 	return mw.p.slashStaves[staff]
 }
 
-// note walks a note element (П-15…П-25).
+// note walks a note element (П-15…П-25б11).
 func (mw *measureWalk) note(j int, n *gomusicxml.Note) error {
 	p := mw.p
 	at := mw.at().withVoice(n.Voice).withStaff(staffOf(n.Staff))
@@ -897,10 +963,15 @@ func (mw *measureWalk) note(j int, n *gomusicxml.Note) error {
 	if n.Voice == nil && n.Grace == nil {
 		p.unvoiced++
 	}
+	chord := n.Chord != nil
+	kind := mw.kindOf(n)
+	var main *mainNote
+	if !chord && kind != kindGrace {
+		main = mw.bind(j, n.Voice, kind == kindPitch)
+	}
 	if n.Pitch == nil && n.Rest == nil && n.Unpitched == nil {
 		return mw.refuse(ErrInconsistent, nil, at)
 	}
-	chord := n.Chord != nil
 	head := mw.head
 	if chord {
 		if head == nil {
@@ -908,7 +979,10 @@ func (mw *measureWalk) note(j int, n *gomusicxml.Note) error {
 		}
 		at.pos = head.start
 	}
-	kind := mw.kindOf(n)
+	if kind == kindGrace {
+		mw.graceNote(j, n, at, chord)
+		return nil
+	}
 
 	var written writtenPitch
 	var micro bool
@@ -923,15 +997,12 @@ func (mw *measureWalk) note(j int, n *gomusicxml.Note) error {
 	if noteStaff == 0 {
 		noteStaff = 1
 	}
-	length := fraction.Zero()
-	if n.Duration != nil {
-		l, err := mw.length(float64(*n.Duration), at)
-		if err != nil {
-			return err
-		}
-		length = l
-	} else if kind != kindGrace {
+	if n.Duration == nil {
 		return mw.refuse(ErrInconsistent, nil, at)
+	}
+	length, err := mw.length(float64(*n.Duration), at)
+	if err != nil {
+		return err
 	}
 	end, err := at.pos.Add(length)
 	if err != nil {
@@ -940,12 +1011,6 @@ func (mw *measureWalk) note(j int, n *gomusicxml.Note) error {
 
 	elem := Element{ParentMeasure, "note"}
 	switch kind {
-	case kindGrace:
-		mw.ms.blk.add(loss(Element{"note", "grace"}, at, ReasonNotYetImported))
-		if !chord {
-			mw.head = &noteHead{start: mw.counter, length: fraction.Zero()}
-		}
-		return nil
 	case kindCue, kindUnpitched, kindSlash:
 		switch kind {
 		case kindCue:
@@ -956,6 +1021,9 @@ func (mw *measureWalk) note(j int, n *gomusicxml.Note) error {
 			mw.ms.blk.add(loss(elem, at, ReasonConventionalPitch))
 		}
 		key := mw.voiceOf(n, head, chord, at.pos, end)
+		if main != nil {
+			main.key = key
+		}
 		mw.ms.others = append(mw.ms.others, span{start: at.pos, end: end, voice: key, index: j})
 		if !chord {
 			mw.head = &noteHead{start: at.pos, length: length, voice: key}
@@ -971,8 +1039,10 @@ func (mw *measureWalk) note(j int, n *gomusicxml.Note) error {
 		}
 		ev := head.ev
 		ev.notes = append(ev.notes, note.Note{})
+		ev.ties = append(ev.ties, noteTies{})
+		slot := len(ev.notes) - 1
 		mw.pending = append(mw.pending, pendingPitch{
-			ev: ev, slot: len(ev.notes) - 1, written: written, staff: noteStaff, at: at, index: j,
+			ev: ev, slot: slot, written: written, staff: noteStaff, at: at, index: j,
 		})
 		if n.Voice == nil && ev.voice.layer > 0 {
 			mw.place(ev.voice.layer, end)
@@ -982,12 +1052,18 @@ func (mw *measureWalk) note(j int, n *gomusicxml.Note) error {
 		if !length.Equal(head.length) {
 			blk.convert(conversion(elem, at, ConversionChordDuration))
 		}
-		mw.noteChildren(blk, n, at, ev, micro)
+		mw.noteChildren(blk, n, at, ev, slot, micro)
 		return nil
 	}
 
 	key := mw.voiceOf(n, head, chord, at.pos, end)
-	ev := &evt{index: j, start: at.pos, length: length, stop: end, rest: kind == kindRest, voice: key, at: at, gap: fraction.Zero()}
+	if main != nil {
+		main.key = key
+	}
+	ev := &evt{
+		index: j, start: at.pos, length: length, stop: end, rest: kind == kindRest,
+		voice: key, at: at, gap: fraction.Zero(), ms: mw.ms,
+	}
 	if kind == kindPitch {
 		ev.notes = []note.Note{{}}
 		mw.pending = append(mw.pending, pendingPitch{
@@ -996,6 +1072,7 @@ func (mw *measureWalk) note(j int, n *gomusicxml.Note) error {
 	} else {
 		ev.measureRest = isYes(n.Rest.Measure)
 	}
+	ev.ties = []noteTies{{}}
 	ev.note = n
 	if !ev.measureRest {
 		// The form of a measure rest is decided after the walk of the
@@ -1010,7 +1087,7 @@ func (mw *measureWalk) note(j int, n *gomusicxml.Note) error {
 	if hasDoubleTremolo(n) {
 		ev.blk.convert(conversion(elem, at, ConversionTremoloValue))
 	}
-	mw.noteChildren(ev.blk, n, at, ev, micro)
+	mw.noteChildren(ev.blk, n, at, ev, 0, micro)
 	mw.ms.events = append(mw.ms.events, ev)
 	if !chord {
 		mw.head = &noteHead{start: at.pos, length: length, ev: ev, voice: key}
@@ -1035,9 +1112,9 @@ func (mw *measureWalk) noteBlock(blk *block, n *gomusicxml.Note, at where) {
 	}
 }
 
-// noteChildren adds the entries of the children of the note n of the event ev
-// to blk (П-20…П-25, П-29…П-31).
-func (mw *measureWalk) noteChildren(blk *block, n *gomusicxml.Note, at where, ev *evt, micro bool) {
+// noteChildren adds the entries of the children of the note n, the note slot
+// of the event ev, to blk (П-20…П-25б10, П-29…П-31).
+func (mw *measureWalk) noteChildren(blk *block, n *gomusicxml.Note, at where, ev *evt, slot int, micro bool) {
 	for _, c := range nodeOf(n).children() {
 		e := Element{"note", c.name}
 		switch c.name {
@@ -1054,16 +1131,35 @@ func (mw *measureWalk) noteChildren(blk *block, n *gomusicxml.Note, at where, ev
 			if n.PrintObject != nil && *n.PrintObject == gomusicxml.YesNoNo {
 				rb.convert(conversion(e, at, ConversionHiddenRest))
 			}
-		case "chord", "duration", "voice", "type", "dot", "staff", "grace", "cue", "unpitched":
+		case "grace":
+			var comps []Component
+			for _, a := range nodeOf(n.Grace).attrs() {
+				if a == "slash" && !isYes(n.Grace.Slash) {
+					continue
+				}
+				comps = append(comps, Component{Name: a, Attribute: true})
+			}
+			if r := partialLoss(e, at, comps); r != nil {
+				blk.add(r)
+			}
+		case "duration":
+			if ev.grace {
+				blk.add(loss(e, at, 0))
+			}
+		case "chord", "voice", "type", "dot", "staff", "cue", "unpitched":
 		case "time-modification":
 			blk.add(transferredParts(e, at, nodeOf(n.TimeModification), "actual-notes", "normal-notes"))
 		case "tie":
-			blk.add(loss(e, at, ReasonNotYetImported))
+			t, _ := as[gomusicxml.Tie](c.value)
+			mw.tie(blk, t, at, ev, slot)
 		case "accidental":
 			acc := n.Accidental
 			if acc.Cautionary != nil || acc.Editorial != nil || acc.Parentheses != nil || acc.Bracket != nil {
 				blk.add(loss(e, at, 0))
 			}
+		case "notations":
+			nt, _ := as[gomusicxml.Notations](c.value)
+			mw.notations(blk, nt, at, ev, slot)
 		default:
 			mw.im.element(blk, e, c.value, at)
 		}
@@ -1352,9 +1448,15 @@ func (mw *measureWalk) overlaps() *overlap {
 		if evs[0].voice.layer > 0 {
 			continue
 		}
-		for k := 1; k < len(evs); k++ {
-			ev := evs[k]
-			if ev.start.Less(evs[k-1].end()) && (best == nil || ev.index < best.index) {
+		var main []*evt
+		for _, ev := range evs {
+			if !ev.grace {
+				main = append(main, ev)
+			}
+		}
+		for k := 1; k < len(main); k++ {
+			ev := main[k]
+			if ev.start.Less(main[k-1].end()) && (best == nil || ev.index < best.index) {
 				best = &overlap{index: ev.index, err: mw.refuse(ErrVoiceOverlap, nil, ev.at)}
 			}
 		}
@@ -1370,27 +1472,39 @@ func (mw *measureWalk) overlaps() *overlap {
 // with the written value of its type when that agrees with its duration. It
 // returns the refusal of building a written value with the smallest key, or
 // nil.
-func (mw *measureWalk) measureRests() *overlap {
+func (mw *measureWalk) measureRests(deferred map[voiceKey]bool) *overlap {
 	var best *overlap
-	for _, evs := range mw.byVoice() {
+	for key, evs := range mw.byVoice() {
 		for _, ev := range evs {
 			if !ev.measureRest {
 				continue
 			}
-			if len(evs) == 1 && ev.start.Sign() == 0 {
-				ev.fullMeasure = true
+			if deferred[key] {
+				// A grace note before the barline in this voice decides
+				// it after the lengths of the measures (Т-б1).
+				ev.deferRest = true
 				continue
 			}
-			if err := mw.form(ev, ev.note, ev.at); err != nil {
-				if best == nil || ev.index < best.index {
-					best = &overlap{index: ev.index, err: err}
-				}
-				continue
+			if err := mw.restForm(ev, len(evs)); err != nil && (best == nil || ev.index < best.index) {
+				best = &overlap{index: ev.index, err: err}
 			}
-			ev.mismatch = !ev.hasWritten && ev.note.Type != nil && !hasDoubleTremolo(ev.note)
 		}
 	}
 	return best
+}
+
+// restForm decides the measure rest ev, one of count events of its voice in
+// the measure, counting transferred grace notes (П-23, П-25б4).
+func (mw *measureWalk) restForm(ev *evt, count int) error {
+	if count == 1 && ev.start.Sign() == 0 {
+		ev.fullMeasure = true
+		return nil
+	}
+	if err := mw.form(ev, ev.note, ev.at); err != nil {
+		return err
+	}
+	ev.mismatch = !ev.hasWritten && ev.note.Type != nil && !hasDoubleTremolo(ev.note)
+	return nil
 }
 
 // byVoice returns the events of the measure by voice, each by start and, at
@@ -1461,20 +1575,12 @@ func (mw *measureWalk) appear(key voiceKey, index int) {
 // by the first matching case of П-31.
 func (im *importer) element(parent *block, e Element, v reflect.Value, w where) {
 	switch e {
-	case Element{"notations", "tied"}:
-		reason := ReasonNotYetImported
-		if t, ok := as[gomusicxml.Tied](v); ok && t.Type == gomusicxml.TiedTypeLetRing {
-			reason = 0
-		}
-		parent.add(loss(e, w, reason))
-		return
 	case Element{"notations", "tuplet"}:
 		if t, ok := as[gomusicxml.Tuplet](v); ok && t.Number != nil && *t.Number > 1 {
 			parent.add(loss(e, w, 0))
 		}
 		return
-	case Element{"notations", "fermata"}, Element{"notations", "arpeggiate"},
-		Element{"barline", "fermata"}, Element{"direction-type", "metronome"}:
+	case Element{"direction-type", "metronome"}:
 		parent.add(loss(e, w, ReasonNotYetImported))
 		return
 	case Element{"direction", "offset"}, Element{"direction", "voice"}, Element{"direction", "staff"}:

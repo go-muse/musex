@@ -1,6 +1,7 @@
 package musicxml
 
 import (
+	"cmp"
 	"errors"
 	"slices"
 
@@ -94,14 +95,7 @@ func (p *partState) grid() (measure.Grid, error) {
 	if err != nil {
 		return measure.Grid{}, withPart(fromMusex(err), p)
 	}
-	short := first.length.Less(first.nominal)
-	pickup := short && len(ms) > 1 && ms[1].meter.Equal(first.meter)
-	for i, m := range ms {
-		m.bar = i + 1
-		if pickup {
-			m.bar = i
-		}
-	}
+	short, pickup := p.bars()
 	if pickup {
 		d, err := duration.FromFraction(first.length)
 		if err == nil {
@@ -144,6 +138,104 @@ func (p *partState) grid() (measure.Grid, error) {
 	return g, nil
 }
 
+// bars sets the bars of the measures of p and reports whether the first
+// measure is short and whether it is a pickup (П-13).
+func (p *partState) bars() (short, pickup bool) {
+	ms := p.measures
+	first := ms[0]
+	short = first.length.Less(first.nominal)
+	pickup = short && len(ms) > 1 && ms[1].meter.Equal(first.meter)
+	for i, m := range ms {
+		m.bar = i + 1
+		if pickup {
+			m.bar = i
+		}
+	}
+	return short, pickup
+}
+
+// decideBars makes the decisions of the measures of p that need the lengths
+// of the measures (12.6, 12.7) and returns the first refusal of the row: by
+// measure, group 1 — the length and the start of the measure, for the last
+// measure also the end of the part; group 2 — the grace notes before its
+// barline and the measure rests decided by them, in document order. Then it
+// completes every measure: gaps, conversions and the first appearances of the
+// voices.
+func (p *partState) decideBars() error {
+	p.bars()
+	start := fraction.Zero()
+	for i, m := range p.measures {
+		m.start = start
+		if _, err := duration.FromFraction(m.length); err != nil {
+			return p.barError(err, m)
+		}
+		next, err := start.Add(m.length)
+		if err != nil {
+			return p.barError(err, m)
+		}
+		if i+1 < len(p.measures) {
+			if _, err := duration.PositionFromFraction(next); err != nil {
+				return p.barError(err, p.measures[i+1])
+			}
+		} else if _, err := duration.PositionFromFraction(next); err != nil {
+			return p.barError(err, m)
+		}
+		start = next
+		if err := p.barlineGraces(m); err != nil {
+			return err
+		}
+	}
+	for _, m := range p.measures {
+		m.walk.finish()
+	}
+	return nil
+}
+
+// barlineGraces decides the grace notes before the barline of the measure m
+// and the measure rests whose form depends on them (П-25б3, П-25б11, Т-б1),
+// and returns the first refusal in document order.
+func (p *partState) barlineGraces(m *measureState) error {
+	type keyed struct {
+		index int
+		err   error
+	}
+	var found []keyed
+	for _, g := range p.barGraces {
+		if g.mw.ms != m || g.decided {
+			continue
+		}
+		if !g.main.pitched || g.main.pos.Sign() != 0 || !g.pos.Equal(m.length) {
+			g.fail(ReasonNoNextNote)
+			continue
+		}
+		if err := g.transfer(); err != nil {
+			found = append(found, keyed{g.notes[0].index, err})
+		}
+	}
+	count := make(map[voiceKey]int)
+	for _, ev := range m.events {
+		count[ev.voice]++
+	}
+	for _, ev := range m.events {
+		if !ev.deferRest {
+			continue
+		}
+		if err := m.walk.restForm(ev, count[ev.voice]); err != nil {
+			found = append(found, keyed{ev.index, err})
+		}
+	}
+	if len(found) == 0 {
+		return nil
+	}
+	err := slices.MinFunc(found, func(a, b keyed) int { return cmp.Compare(a.index, b.index) }).err
+	if e, ok := errors.AsType[*Error](err); ok && e.Place.Level == LevelMeasure {
+		// The refusal comes after the lengths of the measures: its bar is
+		// known.
+		e.Place.Bar = m.bar
+	}
+	return err
+}
+
 // barError returns the refusal for the error err of assembling the measure m
 // of p.
 func (p *partState) barError(err error, m *measureState) *Error {
@@ -178,12 +270,16 @@ func (p *partState) barConversions() {
 		if m.length.Greater(m.nominal) {
 			m.blk.convert(conversion(e, at, ConversionLongBar))
 		}
-		if m.in.implicit || len(m.events) == 0 {
+		if m.in.implicit {
 			continue
 		}
 		last := fraction.Zero()
-		full := false
+		full, hasEvents := false, false
 		for _, ev := range m.events {
+			if ev.grace {
+				continue
+			}
+			hasEvents = true
 			if ev.fullMeasure {
 				full = true
 				break
@@ -192,7 +288,7 @@ func (p *partState) barConversions() {
 				last = end
 			}
 		}
-		if !full && last.Less(m.length) {
+		if hasEvents && !full && last.Less(m.length) {
 			m.blk.convert(conversion(e, at, ConversionIncompleteBar))
 		}
 	}
@@ -260,6 +356,10 @@ func (p *partState) build() (Part, error) {
 		}
 		sources = append(sources, src)
 	}
+	p.decideMultiRests(keys)
+	if err := p.decideTies(keys); err != nil {
+		return Part{}, err
+	}
 	var edits []track.BarEdit
 	for i, k := range keys {
 		for _, m := range p.measures {
@@ -272,8 +372,14 @@ func (p *partState) build() (Part, error) {
 			}
 		}
 	}
-	if len(edits) > 0 {
-		if tr, err = tr.Edit(track.Edit{Bars: edits}); err != nil {
+	var barlines []track.BarlineEdit
+	for _, m := range p.measures {
+		if p.barFermatas[m.ordinal] {
+			barlines = append(barlines, track.BarlineEdit{AfterBar: m.bar, Fermata: true})
+		}
+	}
+	if len(edits) > 0 || len(barlines) > 0 {
+		if tr, err = tr.Edit(track.Edit{Bars: edits, Barlines: barlines}); err != nil {
 			return Part{}, p.trackError(err)
 		}
 	}
@@ -305,11 +411,11 @@ func (p *partState) trackError(err error) *Error {
 func (p *partState) cell(k voiceKey, m *measureState) ([]*event.Event, error) {
 	var evs []*evt
 	for _, ev := range m.events {
-		if ev.voice == k {
+		if ev.voice == k && !ev.absorbed {
 			evs = append(evs, ev)
 		}
 	}
-	slices.SortStableFunc(evs, func(a, b *evt) int { return a.start.Compare(b.start) })
+	sortEvents(evs)
 	var out []*event.Event
 	for _, ev := range evs {
 		fail := func(err error) error {
@@ -348,6 +454,8 @@ func (p *partState) cell(k voiceKey, m *measureState) ([]*event.Event, error) {
 		}
 		var d event.Duration
 		switch {
+		case ev.multi > 0:
+			d, err = event.MeasureDuration(ev.multi)
 		case ev.fullMeasure:
 			d, err = event.MeasureDuration(1)
 		case ev.hasWritten:
@@ -358,7 +466,8 @@ func (p *partState) cell(k voiceKey, m *measureState) ([]*event.Event, error) {
 		if err != nil {
 			return nil, fail(err)
 		}
-		e, err := event.New(c, d, event.Marks{})
+		marks := event.Marks{Ties: ev.tieSlots, Fermata: ev.fermata, Arpeggio: ev.arpeggio, Grace: ev.grace}
+		e, err := event.New(c, d, marks)
 		if err != nil {
 			return nil, fail(err)
 		}
@@ -378,6 +487,7 @@ func (im *importer) report() (*Report, error) {
 			continue
 		}
 		recs = p.blk.flatten(recs)
+		recs = append(recs, p.summaries()...)
 		for _, m := range p.measures {
 			for _, r := range m.blk.flatten(nil) {
 				if err := p.finishPlace(r); err != nil {
