@@ -48,10 +48,10 @@ func WithInstruments(rule InstrumentRule) Option {
 	return Option{setting: SettingInstruments, instruments: rule}
 }
 
-// WithInitialTempo sets the initial tempo. Without it, the initial tempo is
-// not given, and the result has a tempo map and a score only when the
-// document gives the initial tempo. In this version the import checks the
-// tempo but does not use it: the result has no tempo map and no score.
+// WithInitialTempo sets the initial tempo for a document without a tempo
+// change at position 0. A tempo of the document at position 0 takes
+// precedence. Without the option and such a tempo, the result has no tempo
+// map and no score.
 func WithInitialTempo(t tempo.Tempo) Option {
 	return Option{setting: SettingInitialTempo, tempo: t}
 }
