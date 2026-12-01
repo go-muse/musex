@@ -10,7 +10,9 @@
 // voices and the positions of the events in the measures; notes, chords,
 // rests and measure rests; the written durations with dots and tuplets, and
 // the exact values. Both score-partwise and score-timewise documents are
-// imported, with the same result for equal documents; an opus is not.
+// imported, with the same result for equal documents; an opus is not. The
+// tempo of all parts becomes one common tempo map, and a score holds all
+// parts with that map (see Tempo below).
 //
 // It also transfers the marks of events that package event and package track
 // keep:
@@ -35,10 +37,36 @@
 // import, except that the pitch of a transferred grace note is checked like
 // the pitch of any note.
 //
-// Everything else in the document, except layout, is reported. Tempo is kept
-// by the musex packages, but this version of the import does not transfer it
-// yet: such losses have the reason ReasonNotYetImported. The result has no
-// common tempo map and no score yet.
+// Everything else in the document, except layout, is reported. Content that
+// the musex packages keep but this version of the import does not transfer
+// yet, such as a metric modulation, is a loss with the reason
+// ReasonNotYetImported.
+//
+// # Tempo
+//
+// A tempo change comes from a sound with a tempo greater than 0, in a measure
+// or in a direction, and from a direction without such a sound but with an
+// exact metronome: one beat unit, with or without dots, and a numeric
+// per-minute greater than 0. The tempo of a sound is in quarter notes per
+// minute; a metronome also gives the designation of the tempo. A change is
+// at the position of its element in the measure, moved by the offset of its
+// sound, or of its direction when that offset applies to the sound or the
+// direction has no sound with a tempo. A change before the common start is
+// moved to position 0 with the conversion ConversionTempoMovedToStart.
+//
+// All parts share one tempo map with one change per position: the first
+// change in the order of the parts, measures and elements gives the tempo,
+// and the first exact metronome of that tempo, if any, gives its
+// designation. A sound or metronome at that position that does not agree
+// with the change is a loss with ReasonOtherTempoSamePosition. A change at a
+// position after 0 is a new main tempo. The initial tempo is the change at
+// position 0, else the tempo of WithInitialTempo. Without either, the result
+// has no tempo map and no score, and the sounds and metronomes of the tempo
+// changes are losses with ReasonNoInitialTempo. A sound or metronome with a
+// tempo of 0 is a loss with ReasonZeroTempo, a metronome of a metric
+// modulation is a loss with ReasonNotYetImported, and any other metronome is
+// a loss without a reason.
+// The times of the notes in seconds come from Result.Score.
 //
 // # Pitch mode
 //
@@ -90,15 +118,15 @@
 //     fractional alteration; without it, a cent offset.
 //   - WithInstruments: a rule that returns the instrument instance of each
 //     file part from its FilePart; without it, a new instance per part.
-//   - WithInitialTempo: the initial tempo; without it, none.
+//   - WithInitialTempo: the initial tempo when the document has none at
+//     position 0; without it, none.
 //   - WithFallbackMeter: the time signature to use when the file has none;
 //     without it, none.
 //
 // The With functions do not check their values; the import does, in argument
 // order, and refuses the first invalid value with ErrInvalidSetting. When a
 // setting is given more than once, the last value applies. The zero Option
-// sets nothing. In this version WithPitchMode and WithInitialTempo are
-// checked but do not change the result.
+// sets nothing.
 //
 // # Result
 //
