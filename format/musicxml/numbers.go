@@ -13,6 +13,9 @@ import (
 	"github.com/go-muse/musex/measure"
 	"github.com/go-muse/musex/meter"
 	"github.com/go-muse/musex/note"
+	"github.com/go-muse/musex/score"
+	"github.com/go-muse/musex/tempo"
+	"github.com/go-muse/musex/tempomap"
 	"github.com/go-muse/musex/tuplet"
 )
 
@@ -23,6 +26,9 @@ var errNotFinite = errors.New("format/musicxml: value is not a finite number")
 // errNotPositive is the cause of divisions or a duration that is not
 // positive.
 var errNotPositive = errors.New("format/musicxml: value is not positive")
+
+// errNegative is the cause of a negative tempo of a sound.
+var errNegative = errors.New("format/musicxml: value is negative")
 
 // decimal converts a decimal value of the document, which go-muse/musicxml
 // keeps as a float64, to the exact fraction of its shortest decimal text that
@@ -115,6 +121,9 @@ func outOfRange(err error) bool {
 		cents.ErrOutOfRange,
 		note.ErrOutOfRange,
 		tuplet.ErrOutOfRange,
+		tempo.ErrOutOfRange,
+		tempomap.ErrOutOfRange,
+		score.ErrOutOfRange,
 	} {
 		if errors.Is(err, target) {
 			return true
