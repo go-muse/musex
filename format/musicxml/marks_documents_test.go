@@ -423,6 +423,17 @@ func docHugeGraceBeforeBarline() xdoc {
 		meas("2", wholeNote("E", 4).withStaff("1")))
 }
 
+// docHugeGraceSameBar: two staves; a transposition of staff 2 by an
+// octave-change of the largest int64; a grace C5 on staff 2 and its main
+// note D5 of the same voice on staff 1 at the same position.
+func docHugeGraceSameBar() xdoc {
+	return onePart(measureN("1",
+		attributes(divisions("1"), timeSig("4", "4"), "<staves>2</staves>",
+			transposeEl("2", "0", "0", "9223372036854775807")),
+		grace("C", 5, "eighth").withStaff("2").String(),
+		wholeNote("D", 5).withStaff("1").String()))
+}
+
 // docOrdinaryRestWithWrongTuplet: a measure rest with type whole and a
 // tuplet 0:1, then a grace note before the barline.
 func docOrdinaryRestWithWrongTuplet() xdoc {
@@ -432,7 +443,7 @@ func docOrdinaryRestWithWrongTuplet() xdoc {
 }
 
 func markRuleDocuments() []namedDocument {
-	return []namedDocument{
+	return append(markCaseDocuments(), []namedDocument{
 		{"tie long bar", docTieLongBar()},
 		{"tie repeated note", docTieRepeatedNote()},
 		{"tie and tied lost", docTieAndTiedLost()},
@@ -443,6 +454,7 @@ func markRuleDocuments() []namedDocument {
 		{"tie of rest", docTieOfRest()},
 		{"huge part before grace", docHugePartBeforeGrace()},
 		{"huge grace before barline", docHugeGraceBeforeBarline()},
+		{"huge grace in the bar of its main note", docHugeGraceSameBar()},
 		{"ordinary rest with wrong tuplet", docOrdinaryRestWithWrongTuplet()},
-	}
+	}...)
 }
