@@ -303,11 +303,14 @@ const (
 	// ConversionHiddenRest is a rest that is not printed, imported as an
 	// ordinary rest.
 	ConversionHiddenRest
+	// ConversionFermataShape is a fermata of another shape than normal: the
+	// event or the barline gets a normal fermata sign.
+	ConversionFermataShape
 )
 
 // IsValid reports whether c is one of the named conversions.
 func (c Conversion) IsValid() bool {
-	return c >= ConversionMeterMoved && c <= ConversionHiddenRest
+	return c >= ConversionMeterMoved && c <= ConversionFermataShape
 }
 
 // String returns the name of the conversion, such as "gap-to-rest";
@@ -340,6 +343,8 @@ func (c Conversion) String() string {
 		return "hidden-note"
 	case ConversionHiddenRest:
 		return "hidden-rest"
+	case ConversionFermataShape:
+		return "fermata-shape-to-normal"
 	default:
 		return "Conversion(invalid)"
 	}
@@ -353,8 +358,8 @@ type Reason uint8
 // Reasons, in the order of the list of reasons.
 const (
 	// ReasonNotYetImported is content that the musex packages keep but the
-	// import does not transfer yet: later versions transfer it, such as ties,
-	// grace notes and tempo.
+	// import does not transfer yet, such as tempo: later versions transfer
+	// it.
 	ReasonNotYetImported Reason = iota + 1
 	// ReasonTranspositionNotApplied is a transpose of a part that stays as
 	// written although sounding pitches were asked for: a transposition of the
@@ -368,14 +373,28 @@ const (
 	// ReasonNoChordFirstNote is a chord note whose first note did not become
 	// an event or is a rest.
 	ReasonNoChordFirstNote
-	// ReasonNowhereToMove is a time signature in the middle of the last
-	// measure of a part: there is no next measure to move it to.
+	// ReasonNowhereToMove is content that the musex packages keep but that
+	// has no place in the part: a time signature in the middle of the last
+	// measure, a fermata at the left barline of the first measure or at a
+	// middle barline, an arpeggio of a single note, a multiple rest that no
+	// voice collects.
 	ReasonNowhereToMove
+	// ReasonNoFreeEqualNote is a tie start whose next event has no free note
+	// with the same written pitch.
+	ReasonNoFreeEqualNote
+	// ReasonNoNextNote is a tie start followed by a rest, empty time or the
+	// end of the part, or a grace note without a main note at its position.
+	ReasonNoNextNote
+	// ReasonTieWithoutStart is a tie stop at a note that no carried-over tie
+	// holds.
+	ReasonTieWithoutStart
+	// ReasonNoWrittenDuration is a grace note without a type.
+	ReasonNoWrittenDuration
 )
 
 // IsValid reports whether r is one of the named reasons.
 func (r Reason) IsValid() bool {
-	return r >= ReasonNotYetImported && r <= ReasonNowhereToMove
+	return r >= ReasonNotYetImported && r <= ReasonNoWrittenDuration
 }
 
 // String returns the name of the reason, such as "not-yet-imported";
@@ -396,6 +415,14 @@ func (r Reason) String() string {
 		return "chord-without-first-note"
 	case ReasonNowhereToMove:
 		return "nowhere-to-move"
+	case ReasonNoFreeEqualNote:
+		return "no-free-equal-note"
+	case ReasonNoNextNote:
+		return "no-next-note"
+	case ReasonTieWithoutStart:
+		return "tie-without-start"
+	case ReasonNoWrittenDuration:
+		return "no-written-duration"
 	default:
 		return "Reason(invalid)"
 	}

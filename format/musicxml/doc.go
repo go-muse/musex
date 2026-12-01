@@ -12,10 +12,32 @@
 // the exact values. Both score-partwise and score-timewise documents are
 // imported, with the same result for equal documents; an opus is not.
 //
-// Everything else in the document, except layout, is reported. Some of it
-// the musex packages keep, but this version of the import does not transfer
-// it yet: ties, grace notes, fermatas, arpeggios, multimeasure rests and
-// tempo. Such losses have the reason ReasonNotYetImported. The result has no
+// It also transfers the marks of events that package event and package track
+// keep:
+//
+//   - a tie carries a note over to the first free note with the same written
+//     pitch of the next main event of its voice, which starts where the note
+//     ends, also across a barline;
+//   - a grace note becomes an event of length 0 with its written duration
+//     before its main note, the next note of its voice at the same position,
+//     also across a barline; a grace chord is one such event;
+//   - a fermata of a note, a chord, a rest or a grace note marks its event,
+//     and a fermata of a barline marks the barline after a bar of the part;
+//   - an arpeggiate of a note of a chord marks the chord;
+//   - a multiple rest over N measures becomes one rest of N measures in each
+//     voice that has a rest of the whole bar in each of them.
+//
+// A mark that the musex packages cannot take where the document writes it is
+// reported as a loss with a reason that tells why: ReasonNoFreeEqualNote,
+// ReasonNoNextNote, ReasonTieWithoutStart, ReasonNoWrittenDuration or
+// ReasonNowhereToMove. A fermata of another shape than normal is transferred
+// with the conversion ConversionFermataShape. The marks never refuse an
+// import, except that the pitch of a transferred grace note is checked like
+// the pitch of any note.
+//
+// Everything else in the document, except layout, is reported. Tempo is kept
+// by the musex packages, but this version of the import does not transfer it
+// yet: such losses have the reason ReasonNotYetImported. The result has no
 // common tempo map and no score yet.
 //
 // # Pitch mode

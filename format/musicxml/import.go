@@ -224,6 +224,9 @@ func importDocument(doc gomusicxml.Document, cfg config) (*Result, error) {
 		if !p.in.hasPart {
 			continue
 		}
+		if err := p.decideBars(); err != nil {
+			return nil, err
+		}
 		part, err := p.build()
 		if err != nil {
 			return nil, err

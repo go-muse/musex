@@ -18,7 +18,7 @@ import (
 // content of the element, a slice of variants, each with one non-nil pointer
 // field. The name of a variant is the name of its Go field in kebab case
 // (FiguredBass is figured-bass, MIDIDevice is midi-device), which is the rule
-// of go-muse/musicxml v0.2.0. Embedded structures are expanded as fields of
+// of go-muse/musicxml v0.2.2. Embedded structures are expanded as fields of
 // the outer one. The field XMLName and the character data are skipped.
 
 // Namespaces of attribute names, by their prefixes.
