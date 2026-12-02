@@ -111,7 +111,7 @@ Flattened counts are limited to the machine integer range, while the chain coeff
 
 A tuplet is written as its two counts separated by a colon, such as `3:2` or `6:4`, in plain digits without signs, spaces, leading zeros, or zero counts. The same text is used when a tuplet is stored as part of a larger structured document. The short form writes only the actual count, such as `3`, and is read back with a kind of division, which gives the default tuplet for that count — not necessarily the original pair. Names are read in lower case in English, in the alternative English forms, and in Russian.
 
-The French notation "3 pour 2", MusicXML, and MEI are not read: exchange with these formats happens outside the library, and their numbers map directly to the pair. ABC and LilyPond markers are read and written at the token level, without a score parser.
+The French notation "3 pour 2", MusicXML, and MEI are not read here: MusicXML files are read by the [MusicXML import](format/musicxml.md), exchange with the other formats happens outside the library, and their numbers map directly to the pair. ABC and LilyPond markers are read and written at the token level, without a score parser.
 
 ## ABC and LilyPond markers
 

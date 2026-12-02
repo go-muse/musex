@@ -126,6 +126,8 @@ Definitions may differ from conventional ones. Each linked term has a chapter in
 
 **[Score](guide/packages/score.md)** is an immutable ensemble of tracks with one common start and one tempo map, in which every track keeps its own measure grid.
 
+**[MusicXML import](guide/packages/format/musicxml.md)** reads a MusicXML or compressed MXL file into tracks, one common tempo map, and a score, with a report of everything that was not transferred or was transferred in another form.
+
 ### Problem solving
 
 **[Scale choice](guide/packages/problemsolving/scalechoice.md)** supports a composer's choice of pitch collection: compatible modal readings, common and missing notes, possible continuations, and the consequences of one trial replacement. The caller chooses the scope, comparison, condition, and optional center.
