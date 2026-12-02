@@ -1,0 +1,56 @@
+# Importing MusicXML
+
+MusicXML is the common exchange format of notation programs. The musicxml package reads a MusicXML document into the library: every part of the file becomes a [track](../track.md) with its instrument, measures, and voices, the tempo of all parts becomes one [tempo map](../tempomap.md), and a [score](../score.md) holds the parts on that common timeline. A file always contains more than the library keeps, such as layout, lyrics, and dynamics, so every import also returns a report of what was not transferred and what was transferred in another form. An import either succeeds completely or is refused with a typed error; there is no partial result.
+
+```go
+start := tempo.MustNewQuarter(fraction.MustNew(96, 1))
+res, err := musicxml.ImportFile("quartet.musicxml", musicxml.WithInitialTempo(start))
+if err != nil {
+	if e, ok := errors.AsType[*musicxml.Error](err); ok {
+		log.Fatalf("refused: %v at bar %d", e.Kind, e.Place.Bar)
+	}
+	log.Fatal(err)
+}
+for _, p := range res.Parts {
+	fmt.Println(p.File.Name, len(p.Measures), "bars", p.PitchMode)
+}
+for _, e := range res.Report.ByKind(musicxml.EntryLoss) {
+	fmt.Println(e.Element, e.Reason, e.Place.PartID, e.Place.Bar)
+}
+```
+
+## Input
+
+A document can come in four forms: already parsed by [go-muse/musicxml](https://github.com/go-muse/musicxml), as an uncompressed `.musicxml` stream, as a compressed `.mxl` stream, or as a file path, where the extension `.mxl` in any letter case means a compressed file. Both kinds of MusicXML score are read: score-partwise, written part by part, and score-timewise, written measure by measure. Equal content gives the same result in both. An opus, a collection of scores, is not imported. The package never reads XML itself: parsing belongs to go-muse/musicxml, whose package is also named musicxml and is usually imported as `gomusicxml`.
+
+## What becomes a track
+
+Each part of the part-list that has music in the file becomes one part of the result, in the order of the part-list. It carries its track, its name and abbreviation from the file, the pitch mode actually used, and the source of every voice and every bar, so a program can find the file's measure number for any bar of the track. The instrument of a part comes from a rule that the caller may set; by default every part gets a new instance of its own.
+
+The import keeps the basis of the notation: measures with their time signatures and changes, pickups and bars longer or shorter than their time signature, voices and the positions of their events, notes, chords, rests, and whole-bar rests, written durations with dots and tuplets, and the exact values behind them. Voice numbers of the file become voices of the track. Notes without a voice number form their own voices by layer.
+
+The marks of events are transferred too. A tie joins a note to the first free note of the same written pitch in the next event of its voice, also across a barline. A grace note becomes an event of length zero before its main note. Fermatas mark their events or the barline after a bar, an arpeggio marks its chord, and a multiple rest becomes one rest over all its measures in each voice that rests through them. A mark that the library cannot place where the document writes it is reported with a reason, and never refuses the import.
+
+## Pitch
+
+Transposing instruments are written at a different pitch than they sound. By default, every pitch is recalculated to sounding pitch by the transposition in effect for its staff; the written pitch can be kept instead. A part whose transposition cannot be applied exactly stays as written, and its part says so. Quarter tones and other fractional alterations become cent offsets by default, or fractional alterations when the caller asks for them. The settings of the instrument of a part check every pitch that goes to it.
+
+## Tempo and the score
+
+A tempo change comes from a sound with a tempo or from a metronome mark that gives one beat unit and a number per minute. Its position follows the offset of the element, and a change written before the common start moves to the start. All parts share one tempo map with one change per position: the first change at a position decides its tempo, and the first metronome of that tempo, if any, decides its designation, such as a dotted quarter at 60. Metric modulations are not imported yet.
+
+The initial tempo is the tempo at position zero, or the tempo given by the caller when the document has none there. Without either, the result has no tempo map and no score, because time in seconds cannot be known; the tracks are still complete. With a tempo map, the score gives seconds and vertical slices across all parts.
+
+## The report
+
+The report is an ordered list of entries. A loss names content of the document that is not transferred, and a conversion names content transferred in another form, such as a bar longer than its time signature or a fermata of an unusual shape. Every entry names the element, such as `direction-type/dynamics`, the attributes and child elements that were lost from it, a reason when there is one, and its place: the header, a part, or a measure with the bar of the track, the position in that bar, the voice, and the staff. Layout is not reported. Entries can be selected by kind, element, conversion, part, header, and reason, and counted per element, so a program can decide whether an import is good enough for its purpose.
+
+## Settings, errors, and concurrency
+
+All settings are optional: the pitch mode, the microtone mode, the instrument rule, the initial tempo, and a time signature to use when a part has none. The import checks them and refuses the first invalid one.
+
+Every refusal is a `*musicxml.Error` whose kind is exactly one of twelve error values: no document, a document not read, an unsupported kind, an inconsistent document, a missing time signature, overlapping events in a voice, an instrument not obtained, a note not admitted by the instrument, a value out of range, content rejected by a library package, and an invalid setting. The twelfth, not implemented, is kept only for compatibility and is no longer returned. A refusal names its place in the document where there is one, and keeps the original error as its cause.
+
+The package has no mutable global state. Imports may run concurrently, and each returns new values that belong to the caller.
+
+[Package reference](https://pkg.go.dev/github.com/go-muse/musex/format/musicxml) · [Go examples](../../../format/musicxml/example_test.go) · [Roadmap](../../../ROADMAP.md)

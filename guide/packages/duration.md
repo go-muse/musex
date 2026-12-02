@@ -155,7 +155,7 @@ Every value has a short canonical text modeled on LilyPond:
 - a written duration is its value, one period per dot, and its tuplets in brackets: `4.` is a dotted quarter, `8[3:2]` an eighth in a triplet, `4.[5:4,3:2]` a dotted quarter in a quintuplet holding a triplet, and `breve..` a breve with two dots;
 - a tied duration joins its parts with a tilde: `2~4` is a half tied to a quarter, `4[3:2]~8[3:2]` a triplet quarter tied to a triplet eighth.
 
-Reading accepts exactly this grammar: no spaces, signs, leading zeros, other case, or names. An unreduced fraction such as `6/16` is read as `3/8`. The digits of a value are read as a whole, so `16.` is a dotted sixteenth, and `3` is not a value. Reading the text of any value gives the same value back. The same texts are used inside structured documents such as JSON. MusicXML note types, MEI durations, and LilyPond markup for tuplets and ties are not read; exchange with those formats happens outside the library.
+Reading accepts exactly this grammar: no spaces, signs, leading zeros, other case, or names. An unreduced fraction such as `6/16` is read as `3/8`. The digits of a value are read as a whole, so `16.` is a dotted sixteenth, and `3` is not a value. Reading the text of any value gives the same value back. The same texts are used inside structured documents such as JSON. MusicXML note types, MEI durations, and LilyPond markup for tuplets and ties are not read here; MusicXML files are read by the [MusicXML import](format/musicxml.md), and exchange with the other formats happens outside the library.
 
 When a long text is rejected, the error quotes at most its first 64 bytes, without cutting a character in half, so error messages stay short however long the input is.
 

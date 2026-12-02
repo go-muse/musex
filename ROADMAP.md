@@ -55,7 +55,7 @@
 - [x] **29c. [`voice`](guide/packages/voice.md)** — melodic lines: monophonic sounds and rests with durations, names, and roles; positions without measures and seconds from a tempo map; melodic intervals, range, ambitus, and tessitura against a singing voice or an instrument; doubling, exact imitation, inversion, transposition, and retrograde.
 - [x] **30. [`track`](guide/packages/track.md)** — instrument-assigned parts with parallel voices in finite measure grids, atomic edits, tied sounds, explicit layout and transformations, measured clocks, and melodic-line conversion.
 - [x] **31. [`score`](guide/packages/score.md)** — immutable ensembles with a common start and tempo map, vertical slices, shared seconds, strict meter changes, and polymetric barlines.
-- [ ] **36. `format/musicxml`** — MusicXML import into tracks, a common tempo map and a score through go-muse/musicxml, with a report of untransferred content by place and typed refusals.
+- [x] **36. [`format/musicxml`](guide/packages/format/musicxml.md)** — MusicXML import into tracks, a common tempo map and a score through go-muse/musicxml, with a report of untransferred content by place and typed refusals.
 
 ## 4. Problem Solving
 

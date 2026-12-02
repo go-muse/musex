@@ -99,7 +99,7 @@ Equal records have equal markups, and equal markups have equal bar lengths. An o
 
 ## Text
 
-Every grid has a short canonical text without spaces: the signature of bar 1, the pickup, the signatures from later bars and the explicit lengths in the order of bars, and the number of bars — `4/4`, `3/4;pickup:1/4`, `4/4;3:3/4;4:length:1/2;bars:8`, `4/4;5:length:1/4:end`. An address is written as its bar and offset, `2:1/8`. Reading accepts exactly this grammar and order, and the signatures and lengths inside it as the time signature and the duration read them. Texts of different records differ, and reading the text of any grid gives the same grid back. MusicXML, MEI, and MIDI files are not read; exchange with those formats happens outside the library.
+Every grid has a short canonical text without spaces: the signature of bar 1, the pickup, the signatures from later bars and the explicit lengths in the order of bars, and the number of bars — `4/4`, `3/4;pickup:1/4`, `4/4;3:3/4;4:length:1/2;bars:8`, `4/4;5:length:1/4:end`. An address is written as its bar and offset, `2:1/8`. Reading accepts exactly this grammar and order, and the signatures and lengths inside it as the time signature and the duration read them. Texts of different records differ, and reading the text of any grid gives the same grid back. MusicXML, MEI, and MIDI files are not read here; MusicXML files are read by the [MusicXML import](format/musicxml.md), and exchange with the other formats happens outside the library.
 
 When a long text is rejected, the error quotes at most its first 64 bytes, without cutting a character in half, so error messages stay short however long the input is.
 
