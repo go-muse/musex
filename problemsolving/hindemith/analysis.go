@@ -352,8 +352,8 @@ func (c Chord) Value() int {
 // group III with the root and best interval of the lowest perfect fifth
 // among all input notes, doublings included, or of the general rule when
 // there is no fifth: C3 G3 D4 is III.1 with root C3, C4 F4 B♭4 C5 is III.2
-// with root F4. This differs from version v0.46.0, where such a chord was
-// group V in any voicing.
+// with root F4. This rule applies from v0.50.0; from v0.46.0 to v0.49.2 such
+// a chord was group V in any voicing.
 //
 // Errors, in this order: ErrUnset for a nil or unset system;
 // ErrUnsupportedSystem; ErrTooFewNotes for fewer than two notes; ErrUnset
