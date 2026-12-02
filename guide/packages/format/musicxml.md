@@ -6,8 +6,8 @@ MusicXML is the common exchange format of notation programs. The musicxml packag
 start := tempo.MustNewQuarter(fraction.MustNew(96, 1))
 res, err := musicxml.ImportFile("quartet.musicxml", musicxml.WithInitialTempo(start))
 if err != nil {
-	if e, ok := errors.AsType[*musicxml.Error](err); ok {
-		log.Fatalf("refused: %v at bar %d", e.Kind, e.Place.Bar)
+	if e, ok := errors.AsType[*musicxml.Error](err); ok && e.Place.Level == musicxml.LevelMeasure {
+		log.Fatalf("refused at bar %d: %v", e.Place.Bar, err)
 	}
 	log.Fatal(err)
 }
@@ -15,7 +15,7 @@ for _, p := range res.Parts {
 	fmt.Println(p.File.Name, len(p.Measures), "bars", p.PitchMode)
 }
 for _, e := range res.Report.ByKind(musicxml.EntryLoss) {
-	fmt.Println(e.Element, e.Reason, e.Place.PartID, e.Place.Bar)
+	fmt.Println(e.Element, e.Reason, e.Place.Level, e.Place.PartID)
 }
 ```
 
@@ -25,11 +25,11 @@ A document can come in four forms: already parsed by [go-muse/musicxml](https://
 
 ## What becomes a track
 
-Each part of the part-list that has music in the file becomes one part of the result, in the order of the part-list. It carries its track, its name and abbreviation from the file, the pitch mode actually used, and the source of every voice and every bar, so a program can find the file's measure number for any bar of the track. The instrument of a part comes from a rule that the caller may set; by default every part gets a new instance of its own.
+Each part of the part-list that has measures in the file becomes one part of the result, in the order of the part-list. It carries its track, its name and abbreviation from the file, the pitch mode actually used, and the source of every voice and every bar, so a program can find the file's measure number for any bar of the track. The instrument of a part comes from a rule that the caller may set; by default every part gets a new instance of its own.
 
 The import keeps the basis of the notation: measures with their time signatures and changes, pickups and bars longer or shorter than their time signature, voices and the positions of their events, notes, chords, rests, and whole-bar rests, written durations with dots and tuplets, and the exact values behind them. Voice numbers of the file become voices of the track. Notes without a voice number form their own voices by layer.
 
-The marks of events are transferred too. A tie joins a note to the first free note of the same written pitch in the next event of its voice, also across a barline. A grace note becomes an event of length zero before its main note. Fermatas mark their events or the barline after a bar, an arpeggio marks its chord, and a multiple rest becomes one rest over all its measures in each voice that rests through them. A mark that the library cannot place where the document writes it is reported with a reason, and never refuses the import.
+The marks of events are transferred too. A tie joins a note to the first free note of the same written pitch in the next main event of its voice, not a grace note, when that event starts where the note ends, also across a barline. A grace note becomes an event of length zero before its main note. Fermatas mark their events or the barline after a bar, an arpeggio marks its chord, and a multiple rest becomes one rest over all its measures in each voice that rests through them. A mark that the library cannot place where the document writes it is reported with a reason, and never refuses the import.
 
 ## Pitch
 
@@ -43,14 +43,14 @@ The initial tempo is the tempo at position zero, or the tempo given by the calle
 
 ## The report
 
-The report is an ordered list of entries. A loss names content of the document that is not transferred, and a conversion names content transferred in another form, such as a bar longer than its time signature or a fermata of an unusual shape. Every entry names the element, such as `direction-type/dynamics`, the attributes and child elements that were lost from it, a reason when there is one, and its place: the header, a part, or a measure with the bar of the track, the position in that bar, the voice, and the staff. Layout is not reported. Entries can be selected by kind, element, conversion, part, header, and reason, and counted per element, so a program can decide whether an import is good enough for its purpose.
+The report is an ordered list of entries. A loss names content of the document that is not transferred, and a conversion names content transferred in another form, such as a bar longer than its time signature or a fermata of an unusual shape. Every entry names the element, such as `direction-type/dynamics`, a reason or a conversion when there is one, and its place: the header, a part, or a measure with the bar of the track, the position in that bar, the voice, and the staff. A loss of part of an element also names the attributes and child elements that were not transferred. Layout is not reported. Entries can be selected by kind, element, conversion, part, header, and reason, and counted per element, so a program can decide whether an import is good enough for its purpose.
 
 ## Settings, errors, and concurrency
 
 All settings are optional: the pitch mode, the microtone mode, the instrument rule, the initial tempo, and a time signature to use when a part has none. The import checks them and refuses the first invalid one.
 
-Every refusal is a `*musicxml.Error` whose kind is exactly one of twelve error values: no document, a document not read, an unsupported kind, an inconsistent document, a missing time signature, overlapping events in a voice, an instrument not obtained, a note not admitted by the instrument, a value out of range, content rejected by a library package, and an invalid setting. The twelfth, not implemented, is kept only for compatibility and is no longer returned. A refusal names its place in the document where there is one, and keeps the original error as its cause.
+Every refusal is a `*musicxml.Error` whose kind is exactly one of twelve error values: no document, a document not read, an unsupported kind, an inconsistent document, a missing time signature, overlapping events in a voice, an instrument not obtained, a note not admitted by the instrument, a value out of range, content rejected by a library package, and an invalid setting. The twelfth, not implemented, is kept only for compatibility and is no longer returned. A refusal names its place in the document where there is one, and keeps the original error as its cause when there is one.
 
-The package has no mutable global state. Imports may run concurrently, and each returns new values that belong to the caller.
+The package has no mutable global state. Imports may run concurrently, also of one parsed document while nobody changes it, and each returns new values that belong to the caller.
 
 [Package reference](https://pkg.go.dev/github.com/go-muse/musex/format/musicxml) · [Go examples](../../../format/musicxml/example_test.go) · [Roadmap](../../../ROADMAP.md)

@@ -113,8 +113,8 @@ x := hindemith.MustAnalyzeChord(sys, []note.Note{c3, g3, d4})
 // x.Root() equals c3.
 ```
 
-Before this rule was checked against the book (version v0.46.0), such a chord
-was group V in any voicing.
+From v0.46.0 to v0.49.2, before this rule was checked against the book, such
+a chord was group V in any voicing; the rule above applies from v0.50.0.
 
 ## Progressions: harmonic fluctuation
 
