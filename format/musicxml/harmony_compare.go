@@ -216,6 +216,7 @@ func (r *Result) harmonySounds(pos duration.Position, selected map[int][]track.V
 		traditional, err := sys.HasTraditionalLayout()
 		vertical.unsupported = vertical.unsupported || err != nil || !traditional
 
+		activeTies := make(map[track.VoiceID]track.Place)
 		for _, sound := range here {
 			vertical.sounds = append(vertical.sounds, HarmonySound{Part: i + 1, Sound: sound})
 			if !vertical.unsupported {
@@ -223,13 +224,11 @@ func (r *Result) harmonySounds(pos duration.Position, selected map[int][]track.V
 				vertical.unsupported = err != nil
 				vertical.tones = append(vertical.tones, tone)
 			}
-			if part.frames[sound.Parts[0]] {
-				if part.PitchMode == PitchSounding {
-					vertical.frame |= soundingFrame
-				} else {
-					vertical.frame |= writtenFrame
-				}
+			frame, err := part.soundFrame(sound, pos, activeTies)
+			if err != nil {
+				return harmonyVertical{}, fmt.Errorf("read pitch context of part %d: %w", i+1, err)
 			}
+			vertical.frame |= frame
 		}
 	}
 	return vertical, nil
@@ -255,6 +254,43 @@ func harmonyTone(n note.Note, sys *system.System) (harmony.Tone, error) {
 	}
 	converted, err := note.FromPitch(p, n.Cents(), nil)
 	return harmony.Tone{Note: converted}, err
+}
+
+// A tied sound keeps all its occurrence addresses. The pitch frame at a
+// position comes from the active occurrence's note and staff, including when
+// the following tied event begins exactly at that position.
+func (p Part) soundFrame(sound track.Sound, pos duration.Position, active map[track.VoiceID]track.Place) (pitchFrame, error) {
+	if len(p.frames) == 0 {
+		return 0, nil
+	}
+	occurrence := sound.Parts[0]
+	if len(sound.Parts) > 1 {
+		voice := occurrence.Place.Voice
+		place, found := active[voice]
+		if !found {
+			entry, sounding, err := p.Track.At(voice, pos)
+			if err != nil {
+				return 0, err
+			}
+			if !sounding {
+				return 0, fmt.Errorf("%w: no active event for tied sound", track.ErrPlace)
+			}
+			place = entry.Place
+			active[voice] = place
+		}
+		i := slices.IndexFunc(sound.Parts, func(part track.Occurrence) bool { return part.Place == place })
+		if i < 0 {
+			return 0, fmt.Errorf("%w: no active occurrence for tied sound", track.ErrPlace)
+		}
+		occurrence = sound.Parts[i]
+	}
+	if !p.frames[occurrence] {
+		return 0, nil
+	}
+	if p.PitchMode == PitchSounding {
+		return soundingFrame, nil
+	}
+	return writtenFrame, nil
 }
 
 func (p Part) soundsAt(pos duration.Position, voices []track.VoiceID) ([]track.Sound, error) {
