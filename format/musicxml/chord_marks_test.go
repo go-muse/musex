@@ -205,26 +205,28 @@ func TestChordMarkPlacesInPickupAndRepeatedMeasures(t *testing.T) {
 func TestChordMarkUnplacedConversionIsLocalAndAddressed(t *testing.T) {
 	t.Parallel()
 
+	beforeBar := chordMark("", cRoot, "major", `<offset>-2</offset><staff>1</staff>`)
 	document := onePart(meas("9", attributes(divisions("2"), timeSig("2", "4")),
 		chordMark("", cRoot, "major"), pitched("C", 4, "1", "eighth"),
-		chordMark("", cRoot, "major", `<offset>-2</offset><staff>1</staff>`),
+		beforeBar, beforeBar,
 		rest("3", "quarter").withDots(1),
 		chordMark("", gRoot, "major", `<offset>0</offset><staff>1</staff>`),
 	))
 	result := importChordDocument(t, document)
 	marks := result.Parts[0].Harmonies
-	require.Len(t, marks, 3)
+	require.Len(t, marks, 4)
 	element := musicxml.Element{Parent: musicxml.ParentMeasure, Name: "harmony"}
 	entries := result.Report.ByElement(element)
-	require.Len(t, entries, 2)
 	want := []struct {
 		conversion musicxml.Conversion
 		name       string
 		cursor     duration.Position
 	}{
 		{musicxml.ConversionHarmonyBeforeBar, "harmony-before-bar", duration.MustNewPosition(1, 8)},
+		{musicxml.ConversionHarmonyBeforeBar, "harmony-before-bar", duration.MustNewPosition(1, 8)},
 		{musicxml.ConversionHarmonyAtOrAfterBar, "harmony-at-or-after-bar", duration.MustNewPosition(1, 2)},
 	}
+	require.Len(t, entries, len(want), "identical conversions must keep their separate harmony ordinals")
 	for i, expected := range want {
 		mark, entry := marks[i+1], entries[i]
 		assert.Equal(t, i+2, mark.ID().Ordinal)
