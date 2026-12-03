@@ -31,6 +31,31 @@ The import keeps the basis of the notation: measures with their time signatures 
 
 The marks of events are transferred too. A tie joins a note to the first free note of the same written pitch in the next main event of its voice, not a grace note, when that event starts where the note ends, also across a barline. A grace note becomes an event of length zero before its main note. Fermatas mark their events or the barline after a bar, an arpeggio marks its chord, and a multiple rest becomes one rest over all its measures in each voice that rests through them. A mark that the library cannot place where the document writes it is reported with a reason, and never refuses the import.
 
+## Authored harmony
+
+`Part.Harmonies` contains every MusicXML `harmony` mark in source order,
+including hidden and alternative marks. A mark gives its one-based address,
+exact musical position and an independent copy of the modeled MusicXML data.
+Marks outside their local bar retain their addresses and source, with an
+unset position and a report entry describing the placement conversion.
+
+```go
+id := imported.Parts[0].Harmonies[0].ID()
+comparison, err := imported.CompareHarmony(id, musicxml.HarmonySelection{Part: 1})
+if err != nil {
+    return err
+}
+fmt.Println(comparison.Status, comparison.BassMismatch)
+```
+
+An empty selection includes all parts and voices. Comparison uses the sounds
+at the mark, including tied notes, and works without a tempo map. It returns
+the author's expected members, missing and extra tones, bass differences,
+and the independent [harmony analysis](../harmony.md). Status is `exact`,
+`compatible`, `different`, or `unavailable`. An unavailable comparison
+carries a reason such as `no-mark`, `unknown-position`, or `pitch-frame`.
+The original source keeps its written spelling in both pitch modes.
+
 ## Pitch
 
 Transposing instruments are written at a different pitch than they sound. By default, every pitch is recalculated to sounding pitch by the transposition in effect for its staff; the written pitch can be kept instead. A part whose transposition cannot be applied exactly stays as written, and its part says so. Quarter tones and other fractional alterations become cent offsets by default, or fractional alterations when the caller asks for them. The settings of the instrument of a part check every pitch that goes to it.

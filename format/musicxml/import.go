@@ -222,6 +222,7 @@ func importDocument(doc gomusicxml.Document, cfg config) (*Result, error) {
 		return nil, err
 	}
 	res := &Result{}
+	var imported []*partState
 	for _, p := range im.parts {
 		if !p.in.hasPart {
 			continue
@@ -234,9 +235,17 @@ func importDocument(doc gomusicxml.Document, cfg config) (*Result, error) {
 			return nil, err
 		}
 		res.Parts = append(res.Parts, part)
+		imported = append(imported, p)
 	}
 	if err := im.tempoMap(res); err != nil {
 		return nil, err
+	}
+	for i, p := range imported {
+		marks, err := p.harmonyMarks(i + 1)
+		if err != nil {
+			return nil, err
+		}
+		res.Parts[i].Harmonies = marks
 	}
 	rep, err := im.report()
 	if err != nil {

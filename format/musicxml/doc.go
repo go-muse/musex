@@ -42,6 +42,19 @@
 // yet, such as a metric modulation, is a loss with the reason
 // ReasonNotYetImported.
 //
+// # Authored harmony
+//
+// Part.Harmonies preserves the MusicXML harmony marks in source order. Each
+// mark gives its source address, its musical position when it falls within
+// the measure, and a deep copy of its authored MusicXML content. Out-of-bar
+// marks receive a conversion entry with their occurrence ordinal.
+//
+// Result.CompareHarmony compares one mark with the sounds of selected parts
+// and voices. It reports the differences and an independent harmony analysis
+// even for a mark with no interpretable chord, when the notes have a usable
+// pitch frame. The comparison uses musical positions and can run without a
+// tempo map.
+//
 // # Tempo
 //
 // A tempo change comes from a sound with a tempo greater than 0, in a measure
@@ -87,8 +100,9 @@
 // which the pitches of each part are actually written. The settings of the
 // instrument of a part check the pitch that goes to the part.
 //
-// The musex packages do not keep the transposition of an instrument, so every
-// transpose is reported as a loss of attributes/transpose, in both modes. The
+// The track keeps the resulting pitches. For harmony comparisons, the
+// importer also keeps the pitch context of the mark and notes. Every transpose
+// is reported as a loss of attributes/transpose, in both modes. The
 // loss has the reason ReasonTranspositionNotApplied only in a part that stays
 // as written although PitchSounding was asked for. In a concert score, a
 // transpose that is not an octave transposition is refused with

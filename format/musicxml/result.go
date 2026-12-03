@@ -4,6 +4,7 @@ import (
 	"slices"
 
 	"github.com/go-muse/musex/score"
+	"github.com/go-muse/musex/system"
 	"github.com/go-muse/musex/tempomap"
 	"github.com/go-muse/musex/track"
 )
@@ -53,8 +54,7 @@ func (r *Result) Equal(other *Result) bool {
 }
 
 // Part is one imported part with the information about its source. Copying a
-// Part copies its fields; the copies share the Voices and Measures slices and
-// the track.
+// Part copies its fields; the copies share the track and the Voices, Measures, and Harmonies slices.
 type Part struct {
 	// Track is the imported part.
 	Track *track.Track
@@ -67,6 +67,12 @@ type Part struct {
 	Voices []VoiceSource
 	// Measures holds one entry per bar of Track, in bar order.
 	Measures []MeasureSource
+	// Harmonies holds every authored harmony mark in source measure and
+	// occurrence order.
+	Harmonies []HarmonyMark
+
+	frames      map[track.Occurrence]bool
+	pitchSystem *system.System
 }
 
 // Voice returns the entry of Voices with the voice key v and true, or the
@@ -95,7 +101,8 @@ func (p Part) Measure(bar int) (MeasureSource, bool) {
 // which compares instrument instances by identity; their file parts and pitch
 // modes by ==; their Voices element by element by Kind, Value and Layer,
 // without the voice keys, which differ between imports; and their Measures
-// element by element by ==. A nil and an empty slice are equal.
+// element by element by ==. Harmony marks compare by HarmonyMark.Equal.
+// A nil and an empty slice are equal.
 func (p Part) Equal(other Part) bool {
 	return p.Track.Equal(other.Track) &&
 		p.File == other.File &&
@@ -103,7 +110,8 @@ func (p Part) Equal(other Part) bool {
 		slices.EqualFunc(p.Voices, other.Voices, func(a, b VoiceSource) bool {
 			return a.Kind == b.Kind && a.Value == b.Value && a.Layer == b.Layer
 		}) &&
-		slices.Equal(p.Measures, other.Measures)
+		slices.Equal(p.Measures, other.Measures) &&
+		slices.EqualFunc(p.Harmonies, other.Harmonies, HarmonyMark.Equal)
 }
 
 // VoiceKind tells where a voice of a part comes from. The zero value is

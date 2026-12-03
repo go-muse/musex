@@ -662,6 +662,28 @@ linters:
             - github.com/go-muse/musex/tempomap$
             - github.com/go-muse/musex/event$
             - github.com/go-muse/musex/track$
+        internal-chordform:
+          list-mode: strict
+          files:
+            - "**/internal/chordform/*.go"
+            - "!$test"
+          allow:
+            - $gostd
+            - github.com/go-muse/musex/letter$
+            - github.com/go-muse/musex/spelling$
+        harmony:
+          list-mode: strict
+          files:
+            - "**/harmony/*.go"
+            - "!$test"
+          allow:
+            - $gostd
+            - github.com/go-muse/musex/internal/chordform$
+            - github.com/go-muse/musex/note$
+            - github.com/go-muse/musex/pcset$
+            - github.com/go-muse/musex/pitch$
+            - github.com/go-muse/musex/spelling$
+            - github.com/go-muse/musex/system$
         format-musicxml:
           list-mode: strict
           files:
@@ -676,7 +698,9 @@ linters:
             - github.com/go-muse/musex/common/
             - github.com/go-muse/musex/duration$
             - github.com/go-muse/musex/event$
+            - github.com/go-muse/musex/harmony$
             - github.com/go-muse/musex/instrument$
+            - github.com/go-muse/musex/internal/chordform$
             - github.com/go-muse/musex/letter$
             - github.com/go-muse/musex/measure$
             - github.com/go-muse/musex/meter$
@@ -684,6 +708,7 @@ linters:
             - github.com/go-muse/musex/score$
             - github.com/go-muse/musex/settings$
             - github.com/go-muse/musex/spelling$
+            - github.com/go-muse/musex/system$
             - github.com/go-muse/musex/tempo$
             - github.com/go-muse/musex/tempomap$
             - github.com/go-muse/musex/track$

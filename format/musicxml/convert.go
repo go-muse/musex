@@ -21,6 +21,7 @@ import (
 	"github.com/go-muse/musex/settings"
 	"github.com/go-muse/musex/spelling"
 	"github.com/go-muse/musex/tempo"
+	"github.com/go-muse/musex/track"
 	"github.com/go-muse/musex/tuplet"
 
 	gomusicxml "github.com/go-muse/musicxml"
@@ -84,6 +85,8 @@ type partState struct {
 	unvoiced   int // notes without voice, except grace notes (П-17)
 	maxStaves  int
 	transpose  transposeState // the transposition in effect (П-26а)
+	staves     int            // most recent explicit staff count
+	frames     map[track.Occurrence]bool
 
 	divisions    fraction.Fraction
 	hasDivisions bool
@@ -106,15 +109,16 @@ type partState struct {
 // measureState is a measure of a part: its entries, its events and, after
 // assembling, its length and bar.
 type measureState struct {
-	ordinal  int
-	in       *measureInput
-	blk      *block // the block of score/measure
-	meter    meter.Meter
-	mark     bool // a time signature of the part applies from this measure
-	content  fraction.Fraction
-	events   []*evt
-	others   []span
-	layerEnd map[int]fraction.Fraction
+	ordinal   int
+	in        *measureInput
+	blk       *block // the block of score/measure
+	meter     meter.Meter
+	mark      bool // a time signature of the part applies from this measure
+	content   fraction.Fraction
+	events    []*evt
+	harmonies []pendingHarmony
+	others    []span
+	layerEnd  map[int]fraction.Fraction
 
 	walk *measureWalk
 
@@ -137,6 +141,7 @@ type evt struct {
 	index         int
 	start, length fraction.Fraction
 	notes         []note.Note
+	nonIdentity   map[int]bool // note slots whose written and sounding pitches differ
 	rest          bool
 	measureRest   bool // a rest with measure="yes"
 	fullMeasure   bool // the only event of its voice: a rest of the whole bar
@@ -331,8 +336,11 @@ type measureWalk struct {
 
 	transposes     []measureTranspose // the transposes of the measure
 	startTranspose transposeState     // the transposition at the start
-	pending        []pendingPitch     // the notes to build after the walk
-	attrIndex      int                // the element of the attributes being walked
+	staffCounts    []staffCount
+	startStaves    int
+	noteStaves     int
+	pending        []pendingPitch // the notes to build after the walk
+	attrIndex      int            // the element of the attributes being walked
 
 	graces  []*grace // the grace notes of the measure
 	unbound []*grace // grace notes of the measure that wait for a main note
@@ -352,12 +360,16 @@ func (mw *measureWalk) transposeElement(b *block, t *gomusicxml.Transpose, w whe
 		reason = ReasonTranspositionNotApplied
 	}
 	b.add(loss(Element{"attributes", "transpose"}, w, reason))
+	table := transpositionOf(t)
+	if table == nil {
+		table = unresolvedTranspose
+	}
 	mw.transposes = append(mw.transposes, measureTranspose{
 		pos:   mw.counter,
 		staff: staffOf(t.Number),
 		index: mw.attrIndex,
 		order: order,
-		table: transpositionOf(t),
+		table: table,
 	})
 	return nil
 }
@@ -381,6 +393,7 @@ func (im *importer) walkMeasure(p *partState, i int) error {
 		},
 		counter:        fraction.Zero(),
 		startTranspose: p.transpose,
+		startStaves:    p.staves,
 		carried:        p.carry,
 	}
 	p.carry = nil
@@ -446,6 +459,10 @@ func (im *importer) walkMeasure(p *partState, i int) error {
 		if !ev.grace {
 			ev.decideArpeggio()
 		}
+	}
+	mw.sortStaffCounts()
+	if len(mw.staffCounts) > 0 {
+		p.staves = mw.staffCounts[len(mw.staffCounts)-1].count
 	}
 	for _, t := range mw.transposes {
 		p.transpose = p.transpose.apply(t)
@@ -594,7 +611,7 @@ func (mw *measureWalk) element(j int, c content) error {
 	case c.Direction != nil:
 		return mw.direction(c.Direction, at)
 	case c.Harmony != nil:
-		mw.ms.blk.add(loss(Element{ParentMeasure, "harmony"}, at.withStaff(staffOf(c.Harmony.Staff)), 0))
+		return mw.harmonyElement(c.Harmony, at)
 	case c.Sound != nil:
 		return mw.measureSound(c.Sound, at)
 	case c.Barline != nil:
@@ -671,8 +688,9 @@ func (mw *measureWalk) attributes(j int, a *gomusicxml.Attributes, at where) err
 				return err
 			}
 		case "staves":
-			if n, err := toInt(*a.Staves); err == nil && n > mw.p.maxStaves {
-				mw.p.maxStaves = n
+			if n, err := toInt(*a.Staves); err == nil && n > 0 {
+				mw.p.maxStaves = max(mw.p.maxStaves, n)
+				mw.staffCounts = append(mw.staffCounts, staffCount{mw.counter, n})
 			}
 			b.add(loss(e, w, 0))
 		case "transpose":
@@ -1004,6 +1022,7 @@ func (mw *measureWalk) note(j int, n *gomusicxml.Note) error {
 	if noteStaff == 0 {
 		noteStaff = 1
 	}
+	mw.noteStaves = max(mw.noteStaves, noteStaff)
 	if n.Duration == nil {
 		return mw.refuse(ErrInconsistent, nil, at)
 	}
@@ -1421,8 +1440,17 @@ func (mw *measureWalk) pitches() *overlap {
 	var best *overlap
 	for _, pp := range mw.pending {
 		var tr *transposition
-		if mw.p.pitches == PitchSounding {
-			tr = transpositionAt(mw.p.transpose, mw.transposes, pp.at.pos, pp.staff)
+		if mw.im.cfg.pitchMode == PitchSounding {
+			table := transpositionAt(mw.startTranspose, mw.transposes, pp.at.pos, pp.staff)
+			if !table.identity(pp.written.letter, true) {
+				if pp.ev.nonIdentity == nil {
+					pp.ev.nonIdentity = make(map[int]bool)
+				}
+				pp.ev.nonIdentity[pp.slot] = true
+			}
+			if mw.p.pitches == PitchSounding {
+				tr = table
+			}
 		}
 		nt, err := mw.buildPitch(pp.written, tr, pp.at)
 		if err != nil {
