@@ -306,3 +306,84 @@ func TestCompareHarmonyPitchFrameWithPartFallback(t *testing.T) {
 		})
 	}
 }
+
+func TestCompareHarmonyPitchFrameUsesActiveTieLink(t *testing.T) {
+	t.Parallel()
+
+	const dRoot = `<root><root-step>D</root-step></root>`
+	const insideLink = `<offset>0.5</offset>`
+	neutral := tr("0", "0")
+	unknown := tr("", "1")
+	cases := []struct {
+		name, attack, continuation    string
+		changeAfterContinuationStarts bool
+		want                          musicxml.HarmonyStatus
+	}{
+		{"neutral_attack_unknown_continuation", neutral, unknown, false, musicxml.HarmonyUnavailable},
+		{"unknown_attack_neutral_continuation", unknown, neutral, false, musicxml.HarmonyExact},
+		{"unknown_change_after_continuation_starts", neutral, neutral, true, musicxml.HarmonyExact},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			continuation := []any{attributes(tc.continuation), pitched("C", 4, "1", "quarter").withTie("stop")}
+			if tc.changeAfterContinuationStarts {
+				continuation = append(continuation, backup("0.75"), attributes(unknown))
+			}
+			score := xdoc{parts: []xpart{
+				{id: "P1", measures: []xmeasure{
+					meas("1", attributes(divisions("1"), timeSig("1", "4"), tc.attack),
+						pitched("C", 4, "1", "quarter").withTie("start")),
+					meas("2", continuation...),
+				}},
+				{id: "P2", measures: []xmeasure{
+					meas("1", attributes(divisions("1"), timeSig("1", "4"), tr("-1", "-2")), rest("1", "quarter")),
+					meas("2", chordMark("", dRoot, "power"), chordMark("", dRoot, "power", insideLink),
+						pitched("A", 4, "1", "quarter")),
+				}},
+			}}
+			result := importChordDocument(t, score, musicxml.WithPitchMode(musicxml.PitchSounding))
+			require.Equal(t, musicxml.PitchWritten, result.Parts[0].PitchMode)
+			require.Equal(t, musicxml.PitchSounding, result.Parts[1].PitchMode)
+			marks := result.Parts[1].Harmonies
+			require.Len(t, marks, 2)
+			p1Voice := result.Parts[0].Voices[0].Voice
+			locations := []struct {
+				name     string
+				position duration.Position
+			}{
+				{"at_link_start", duration.MustNewPosition(1, 4)},
+				{"inside_link", duration.MustNewPosition(3, 8)},
+			}
+			for i, location := range locations {
+				t.Run(location.name, func(t *testing.T) {
+					t.Parallel()
+
+					mark := marks[i]
+					assert.Equal(t, location.position, mark.Position())
+					got := compareChordMark(t, result, mark.ID())
+					assert.Equal(t, tc.want, got.Status)
+					require.Len(t, got.Sounds, 2)
+					assert.Equal(t, 1, got.Sounds[0].Part)
+					assert.Equal(t, spelling.C(), got.Sounds[0].Sound.Note.Spelling())
+					assert.Equal(t, []track.Occurrence{
+						{Place: track.Place{Voice: p1Voice, Bar: 1, Index: 0}},
+						{Place: track.Place{Voice: p1Voice, Bar: 2, Index: 0}},
+					}, got.Sounds[0].Sound.Parts)
+					assert.Equal(t, 2, got.Sounds[1].Part)
+					assert.Equal(t, spelling.G(), got.Sounds[1].Sound.Note.Spelling())
+					if tc.want == musicxml.HarmonyUnavailable {
+						assert.Equal(t, "pitch-frame", got.Reason)
+						assert.Equal(t, -1, got.Inversion)
+						assert.Nil(t, got.Analysis)
+					} else {
+						assert.Empty(t, got.Reason)
+						assert.Equal(t, "1:C 5:G", comparisonMembers(got.Expected))
+						assertChordSymbol(t, got, "C5")
+					}
+				})
+			}
+		})
+	}
+}
