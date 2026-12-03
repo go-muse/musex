@@ -65,6 +65,33 @@ func TestHarmonyReadingsPreserveRegisterSpellingAndOrder(t *testing.T) {
 	assert.Equal(t, "C(+3)", large.Symbol)
 }
 
+func TestHarmonyAddedToneRegisterWithThirdInBass(t *testing.T) {
+	t.Parallel()
+
+	cases := []struct {
+		name, pitches       string
+		kind, other, symbol string
+		members             string
+		degrees             []int
+	}{
+		{"second_above_root", "E3 G3 C4 D4", "added-second", "added-ninth", "Cadd2/E", "C D E G", []int{1, 2, 3, 5}},
+		{"ninth_above_root", "E3 G3 C4 D5", "added-ninth", "added-second", "Cadd9/E", "C E G D", []int{1, 3, 5, 9}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			got := readVertical(t, tc.pitches)
+			reading := requireReading(t, got.Readings, tc.kind, "C")
+			assert.Equal(t, tc.symbol, reading.Symbol)
+			assert.Equal(t, spelling.E(), reading.Bass)
+			assert.Equal(t, harmonicMembers(tc.members, tc.degrees), reading.Present)
+			assert.Empty(t, reading.Missing)
+			assert.False(t, slices.ContainsFunc(got.Readings, hasReading(tc.other, "C")))
+		})
+	}
+}
+
 func TestHarmonyKnownOmissions(t *testing.T) {
 	t.Parallel()
 
