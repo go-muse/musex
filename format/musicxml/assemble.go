@@ -373,7 +373,7 @@ func (p *partState) build() (Part, error) {
 	var edits []track.BarEdit
 	for i, k := range keys {
 		for _, m := range p.measures {
-			evs, err := p.cell(k, m)
+			evs, err := p.cell(k, sources[i].Voice, m)
 			if err != nil {
 				return Part{}, err
 			}
@@ -393,7 +393,7 @@ func (p *partState) build() (Part, error) {
 			return Part{}, p.trackError(err)
 		}
 	}
-	part := Part{Track: tr, File: p.filePart(), PitchMode: p.pitches, Voices: sources}
+	part := Part{Track: tr, File: p.filePart(), PitchMode: p.pitches, Voices: sources, frames: p.frames, pitchSystem: p.inst.Settings().System()}
 	for _, m := range p.measures {
 		part.Measures = append(part.Measures, MeasureSource{Bar: m.bar, Ordinal: m.ordinal, Number: m.in.number})
 	}
@@ -418,7 +418,7 @@ func (p *partState) trackError(err error) *Error {
 
 // cell returns the events of the voice k in the measure m: each gap as a rest
 // of the exact value, then the event (П-18).
-func (p *partState) cell(k voiceKey, m *measureState) ([]*event.Event, error) {
+func (p *partState) cell(k voiceKey, voice track.VoiceID, m *measureState) ([]*event.Event, error) {
 	var evs []*evt
 	for _, ev := range m.events {
 		if ev.voice == k && !ev.absorbed {
@@ -480,6 +480,13 @@ func (p *partState) cell(k voiceKey, m *measureState) ([]*event.Event, error) {
 		e, err := event.New(c, d, marks)
 		if err != nil {
 			return nil, fail(err)
+		}
+		for slot := range ev.nonIdentity {
+			if p.frames == nil {
+				p.frames = make(map[track.Occurrence]bool)
+			}
+			place := track.Place{Voice: voice, Bar: m.bar, Index: len(out)}
+			p.frames[track.Occurrence{Place: place, NoteIndex: slot}] = true
 		}
 		out = append(out, e)
 	}

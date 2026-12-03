@@ -184,6 +184,9 @@ type Entry struct {
 	// Count is the number of occurrences that the entry stands for, at least
 	// 1.
 	Count int
+	// HarmonyOrdinal is the 1-based harmony occurrence within the measure,
+	// or zero for an entry unrelated to a harmony mark.
+	HarmonyOrdinal int
 	// Place is the address of the entry.
 	Place Place
 	// Comment is free text for people; programs do not rely on it.
@@ -199,6 +202,7 @@ func (e Entry) Equal(other Entry) bool {
 		e.Conversion == other.Conversion &&
 		e.Reason == other.Reason &&
 		e.Count == other.Count &&
+		e.HarmonyOrdinal == other.HarmonyOrdinal &&
 		e.Place == other.Place &&
 		e.Comment == other.Comment
 }
@@ -309,11 +313,16 @@ const (
 	// ConversionTempoMovedToStart is an element of a tempo indication whose
 	// position is before the common start: its tempo change is at position 0.
 	ConversionTempoMovedToStart
+	// ConversionHarmonyBeforeBar reports a harmony mark before its measure.
+	ConversionHarmonyBeforeBar
+	// ConversionHarmonyAtOrAfterBar reports a harmony mark at or beyond its
+	// measure end.
+	ConversionHarmonyAtOrAfterBar
 )
 
 // IsValid reports whether c is one of the named conversions.
 func (c Conversion) IsValid() bool {
-	return c >= ConversionMeterMoved && c <= ConversionTempoMovedToStart
+	return c >= ConversionMeterMoved && c <= ConversionHarmonyAtOrAfterBar
 }
 
 // String returns the name of the conversion, such as "gap-to-rest";
@@ -350,6 +359,10 @@ func (c Conversion) String() string {
 		return "fermata-shape-to-normal"
 	case ConversionTempoMovedToStart:
 		return "tempo-moved-to-start"
+	case ConversionHarmonyBeforeBar:
+		return "harmony-before-bar"
+	case ConversionHarmonyAtOrAfterBar:
+		return "harmony-at-or-after-bar"
 	default:
 		return "Conversion(invalid)"
 	}
@@ -513,7 +526,7 @@ type Place struct {
 	// measure depends on the lengths of the measures of all parts.
 	Bar int
 	// Offset is the position in the bar; measure level. It is unset when it
-	// is not known yet, which only refusals allow.
+	// is not known, as for an unplaced harmony mark or a refusal.
 	Offset duration.Position
 	// Voice is the voice value of the file as it is; measure level, when
 	// HasVoice.

@@ -26,9 +26,23 @@ var letterSemitones = [7]int64{0, 2, 4, 5, 7, 9, 11}
 
 // transposition is the table of one transpose element.
 type transposition struct {
+	unknown bool
 	letters [7]letter.Letter // the sounding letter of each written letter
 	octaves [7]*big.Int      // the shift of the octave of each written letter
 	shifts  [7]int           // the shift of the alteration, from −2 to 2
+}
+
+var unresolvedTranspose = &transposition{unknown: true}
+
+func (tr *transposition) identity(l letter.Letter, withOctave bool) bool {
+	if tr == nil {
+		return true
+	}
+	if tr.unknown || !l.IsValid() {
+		return false
+	}
+	i := l.Ordinal()
+	return tr.letters[i] == l && tr.shifts[i] == 0 && (!withOctave || tr.octaves[i].Sign() == 0)
 }
 
 // transpositionOf returns the table of the transpose t, or nil when it is not
@@ -182,12 +196,15 @@ func sortTransposes(ts []measureTranspose) {
 // the sorted transposes ts: the transposes at a position not greater than pos
 // apply (П-26а, musicxml.inv-38).
 func transpositionAt(start transposeState, ts []measureTranspose, pos fraction.Fraction, staff int) *transposition {
-	s := start
+	return transposeStateAt(start, ts, pos).of(staff)
+}
+
+func transposeStateAt(s transposeState, ts []measureTranspose, pos fraction.Fraction) transposeState {
 	for _, t := range ts {
 		if t.pos.Greater(pos) {
 			break
 		}
 		s = s.apply(t)
 	}
-	return s.of(staff)
+	return s
 }

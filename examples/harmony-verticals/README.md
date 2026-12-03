@@ -35,3 +35,24 @@ and its root. The command checks each pass against the expected notes, source
 addresses, and analysis. Try changing the second note in P2 in a copy of the
 file and passing that copy's path. The command reports a mismatch at position
 `3/8` and exits with a nonzero status.
+
+## Compare authored chord symbols
+
+From the same checkout, pass a MusicXML or MXL file to the chord-symbol command:
+
+```sh
+go -C examples/harmony-verticals run -mod=readonly ./cmd/chord-symbols chord-symbols.musicxml
+```
+
+The example repeats the vertical E3–G3–C4. The first mark specifies E as
+the bass and the second specifies G.
+
+```text
+1/1/1 C/E exact
+1/1/2 C/E different
+```
+
+Each line gives the one-based part, measure and mark ordinals, the first
+symbol found independently in the notes, and the comparison status. A
+dash means no independent symbol is available. The [MusicXML guide](../../guide/packages/format/musicxml.md#authored-harmony)
+describes the API for examining the observed notes and the differences.
