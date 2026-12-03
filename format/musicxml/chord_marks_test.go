@@ -267,22 +267,70 @@ func TestImportChordMarkOffsetErrorsPrecedeLocalPlacement(t *testing.T) {
 	}{
 		{"non_finite", math.Inf(1), musicxml.ErrInconsistent},
 		{"nan", math.NaN(), musicxml.ErrInconsistent},
-		{"outside_exact_fraction_range", math.Exp2(100), musicxml.ErrOutOfRange},
-		{"fraction_division_overflow", 1e-18, musicxml.ErrOutOfRange},
+		{"outside_exact_fraction_range", math.MaxFloat64, musicxml.ErrOutOfRange},
+		{"fraction_division_overflow", 1e-76, musicxml.ErrOutOfRange},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 
-			d := decodeText(t, chordSymbolControl(chordMark("", cRoot, "major", `<offset>2</offset>`)).partwise())
-			firstXMLHarmony(t, d).Offset.Value = mx.Divisions(tc.value)
-			if tc.name == "fraction_division_overflow" {
-				partwise, ok := mx.AsScorePartwise(d)
-				require.True(t, ok)
-				*partwise.Part[0].Measure[0].Content[0].Attributes.Divisions = 4
-			}
-			result, err := musicxml.Import(d)
+			result, err := musicxml.Import(documentWithChordOffset(t, "4", tc.value))
 			assert.Nil(t, result)
 			require.ErrorIs(t, err, tc.want)
+		})
+	}
+}
+
+func documentWithChordOffset(t *testing.T, divisionCount string, offset float64) mx.Document {
+	t.Helper()
+
+	fixture := onePart(meas("1", attributes(divisions(divisionCount), timeSig("1", "4")),
+		chordMark("", cRoot, "major", `<offset>0</offset>`), pitched("C", 4, divisionCount, "quarter")))
+	doc := decodeText(t, fixture.partwise())
+	firstXMLHarmony(t, doc).Offset.Value = mx.Divisions(offset)
+	return doc
+}
+
+func TestImportChordMarkRepresentableOffsets(t *testing.T) {
+	t.Parallel()
+
+	t.Run("large_offset_remains_a_local_conversion", func(t *testing.T) {
+		t.Parallel()
+
+		result, err := musicxml.Import(documentWithChordOffset(t, "4", math.Exp2(100)))
+		require.NoError(t, err)
+		marks := result.Parts[0].Harmonies
+		require.Len(t, marks, 1)
+		assert.False(t, marks[0].Position().IsSet())
+		assert.False(t, marks[0].Place().Offset.IsSet())
+		assert.Equal(t, mx.Divisions(math.Exp2(100)), marks[0].Source().Offset.Value)
+
+		entry := result.Report.ByConversion(musicxml.ConversionHarmonyAtOrAfterBar)
+		require.Len(t, entry, 1)
+		assert.Equal(t, marks[0].ID().Ordinal, entry[0].HarmonyOrdinal)
+		assert.True(t, entry[0].Place.Offset.Equal(duration.Origin()))
+	})
+
+	cases := []struct {
+		name, divisions, position string
+		offset                    float64
+	}{
+		{"position_with_wide_denominator", "4", "1/16000000000000000000", 1e-18},
+		// 10^76 fits before scaling. Division by four still fits, while
+		// division by sixteen in the error test exceeds the fraction range.
+		{"position_near_denominator_limit", "1", "1/4" + strings.Repeat("0", 76), 1e-76},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			result, err := musicxml.Import(documentWithChordOffset(t, tc.divisions, tc.offset))
+			require.NoError(t, err)
+			marks := result.Parts[0].Harmonies
+			require.Len(t, marks, 1)
+			want := duration.MustParsePosition(tc.position)
+			assert.True(t, marks[0].Position().Equal(want))
+			assert.True(t, marks[0].Place().Offset.Equal(want))
+			assert.Empty(t, result.Report.ByElement(musicxml.Element{Parent: musicxml.ParentMeasure, Name: "harmony"}))
 		})
 	}
 }

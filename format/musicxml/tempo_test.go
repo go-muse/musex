@@ -1260,9 +1260,8 @@ func withMeasureItem(d xdoc, i int, item string) xdoc {
 	return d
 }
 
-// TestTempoEnumerations checks the conversion and the reasons of 36.4:
-// names, texts, validity, their order after the values of 36.3 and the
-// complete lists (architecture 4.1). The numbers are not the contract.
+// TestTempoEnumerations checks the complete lists, validity, and order of
+// conversions and reasons, including the harmony conversions added after 36.4.
 func TestTempoEnumerations(t *testing.T) {
 	t.Parallel()
 
@@ -1284,6 +1283,8 @@ func TestTempoEnumerations(t *testing.T) {
 		{musicxml.ConversionHiddenRest, "hidden-rest"},
 		{musicxml.ConversionFermataShape, "fermata-shape-to-normal"},
 		{musicxml.ConversionTempoMovedToStart, "tempo-moved-to-start"},
+		{musicxml.ConversionHarmonyBeforeBar, "harmony-before-bar"},
+		{musicxml.ConversionHarmonyAtOrAfterBar, "harmony-at-or-after-bar"},
 	}
 	reasons := []struct {
 		value musicxml.Reason
@@ -1306,7 +1307,7 @@ func TestTempoEnumerations(t *testing.T) {
 
 	t.Run("Conversion", func(t *testing.T) {
 		t.Parallel()
-		require.Len(t, conversions, 14)
+		require.Len(t, conversions, 16)
 		assert.False(t, musicxml.Conversion(0).IsValid())
 		assert.Equal(t, "Conversion(none)", musicxml.Conversion(0).String())
 		previous := musicxml.Conversion(0)
@@ -1316,12 +1317,13 @@ func TestTempoEnumerations(t *testing.T) {
 			assert.Greater(t, c.value, previous, "%s follows in the order of the list", c.text)
 			previous = c.value
 		}
-		next := musicxml.ConversionTempoMovedToStart + 1
+		last := musicxml.ConversionHarmonyAtOrAfterBar
+		next := last + 1
 		assert.False(t, next.IsValid(), "the value after the last one")
 		assert.Equal(t, "Conversion(invalid)", next.String())
 		for v := range 256 {
 			c := musicxml.Conversion(v)
-			want := v > 0 && c <= musicxml.ConversionTempoMovedToStart
+			want := v > 0 && c <= last
 			assert.Equal(t, want, c.IsValid(), "Conversion(%d)", v)
 		}
 	})
