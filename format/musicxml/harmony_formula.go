@@ -137,6 +137,7 @@ type modifiedInterval struct {
 	explicit   bool
 	removed    bool
 	unresolved bool
+	mayRemove  bool
 }
 
 func modifyHarmonyForm(base []chordform.Interval, degrees []*gomusicxml.Degree) ([]modifiedInterval, string) {
@@ -181,6 +182,7 @@ func modifyHarmonyForm(base []chordform.Interval, degrees []*gomusicxml.Degree) 
 			member.explicit = true
 			if !whole {
 				member.unresolved = true
+				member.mayRemove = spec.DegreeType.Value == "subtract"
 				continue
 			}
 			n := int(amount.Int64())
@@ -245,15 +247,12 @@ func writtenChord(group harmonyGroup, intervals []modifiedInterval, mode gomusic
 		}
 		inversion = i
 	}
-	root, ok := harmonyName(group.root.RootStep.Value, group.root.RootAlter)
-	if !ok {
-		return authorChord{}, "unsupported-pitch"
-	}
+	root, rootOK := harmonyName(group.root.RootStep.Value, group.root.RootAlter)
 	chord := authorChord{root: root, inversion: -1, kind: group.kind, mode: mode, unmodified: len(group.degrees) == 0}
-	var unsupported bool
+	unsupported := !rootOK
 	for _, interval := range intervals {
 		var name spelling.Spelling
-		if !interval.unresolved {
+		if rootOK && !interval.unresolved {
 			name, _ = interval.Name(root)
 		}
 		unsupported = unsupported || !name.IsValid()
@@ -262,17 +261,35 @@ func writtenChord(group harmonyGroup, intervals []modifiedInterval, mode gomusic
 		})
 	}
 	if group.bass != nil {
+		var ok bool
 		chord.bass, ok = harmonyName(group.bass.BassStep.Value, group.bass.BassAlter)
 		unsupported = unsupported || !ok
 		chord.inversion = chord.index(chord.bass)
 	}
 	if inversion >= 0 {
 		name := chord.members[inversion].Name
-		unresolvedOrder := slices.ContainsFunc(intervals, func(interval modifiedInterval) bool {
-			return interval.unresolved && interval.Degree <= chord.members[inversion].Degree
+		degree := intervals[inversion].Degree
+		// Lower degrees occupy their slots even when their written
+		// alterations are unresolved. Only a subtraction with an unknown
+		// outcome can change this degree's position in the formula.
+		membershipUnknown := slices.ContainsFunc(intervals, func(interval modifiedInterval) bool {
+			return interval.mayRemove && interval.Degree <= degree
 		})
-		if !unresolvedOrder && name.IsValid() && chord.bass.IsValid() && !chord.bass.Equal(name) {
-			return authorChord{}, "conflicting-spec"
+		if group.bass != nil && !membershipUnknown {
+			requiredLetter := letters[group.root.RootStep.Value].Shift(degree - 1)
+			bassLetter := letters[group.bass.BassStep.Value]
+			degreeKnown := degree < math.MaxInt || !intervals[inversion].unresolved
+			if degreeKnown && requiredLetter.IsValid() && bassLetter.IsValid() && requiredLetter != bassLetter {
+				return authorChord{}, "conflicting-spec"
+			}
+
+			// Members of the same degree are ordered by alteration.
+			spellingOrderUnknown := slices.ContainsFunc(intervals, func(interval modifiedInterval) bool {
+				return interval.unresolved && interval.Degree == degree
+			})
+			if !spellingOrderUnknown && name.IsValid() && chord.bass.IsValid() && !chord.bass.Equal(name) {
+				return authorChord{}, "conflicting-spec"
+			}
 		}
 		chord.bass, chord.inversion = name, inversion
 	}
