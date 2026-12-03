@@ -211,6 +211,12 @@ func TestCompareChordDegreeOperations(t *testing.T) {
 		{"identical_add", "major", "C4 E4 G4", chordDegree(5, "0", "add"), unavailable, "", "", ""},
 		{"conflicting_operations", "major", "C4 E4 G4", chordDegree(5, "0", "subtract") + chordDegree(5, "1", "alter"),
 			unavailable, "", "", ""},
+		{"subtract_then_add_same_member", "major", "C4 E4 G4", chordDegree(5, "0", "subtract") + chordDegree(5, "0", "add"),
+			unavailable, "", "", ""},
+		{"add_then_subtract_same_member", "major", "C4 E4 G4", chordDegree(5, "0", "add") + chordDegree(5, "0", "subtract"),
+			unavailable, "", "", ""},
+		{"subtract_and_add_differently_spelled_member", "major", "C4 E4 G+14", chordDegree(5, "0", "subtract") + chordDegree(5, "1", "add"),
+			exact, "1:C 3:E 5:G+1", "", ""},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
