@@ -21,25 +21,7 @@ import (
 func TestHarmonyVerticals(t *testing.T) {
 	t.Parallel()
 
-	root, err := filepath.Abs("../..")
-	require.NoError(t, err)
-	exampleDir := filepath.Join(root, "examples", "harmony-verticals")
-	info, err := os.Stat(exampleDir)
-	if errors.Is(err, os.ErrNotExist) {
-		ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
-		defer cancel()
-		modCache, envErr := exec.CommandContext(ctx, "go", "env", "GOMODCACHE").Output()
-		require.NoError(t, envErr, "locating the Go module cache")
-		cacheDir := strings.TrimSpace(string(modCache))
-		require.NotEmpty(t, cacheDir, "go env GOMODCACHE returned no path")
-		inCache, cacheErr := harmonyVerticalsInModuleCache(root, cacheDir)
-		require.NoError(t, cacheErr, "determining the provenance of the MuseX module")
-		if inCache {
-			t.Skip("the Go module ZIP excludes the nested harmony-verticals example")
-		}
-	}
-	require.NoError(t, err, "locating the example module")
-	require.True(t, info.IsDir(), "%s must be a directory", exampleDir)
+	exampleDir := requireHarmonyVerticalsExampleDir(t)
 
 	binary := filepath.Join(t.TempDir(), "harmony-verticals.exe")
 	buildContext, cancelBuild := context.WithTimeout(t.Context(), 3*time.Minute)
@@ -155,6 +137,32 @@ func TestHarmonyVerticals(t *testing.T) {
 			})
 		}
 	})
+}
+
+func requireHarmonyVerticalsExampleDir(t *testing.T) string {
+	t.Helper()
+
+	root, err := filepath.Abs("../..")
+	require.NoError(t, err)
+	exampleDir := filepath.Join(root, "examples", "harmony-verticals")
+	info, err := os.Stat(exampleDir)
+	if errors.Is(err, os.ErrNotExist) {
+		ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
+		defer cancel()
+		modCache, envErr := exec.CommandContext(ctx, "go", "env", "GOMODCACHE").Output()
+		require.NoError(t, envErr, "locating the Go module cache")
+		cacheDir := strings.TrimSpace(string(modCache))
+		require.NotEmpty(t, cacheDir, "go env GOMODCACHE returned no path")
+		inCache, cacheErr := harmonyVerticalsInModuleCache(root, cacheDir)
+		require.NoError(t, cacheErr, "determining the provenance of the MuseX module")
+		if inCache {
+			t.Skip("the Go module ZIP excludes the nested harmony-verticals example")
+		}
+	}
+	require.NoError(t, err, "locating the example module")
+	require.True(t, info.IsDir(), "%s must be a directory", exampleDir)
+
+	return exampleDir
 }
 
 func TestExampleRefusalDiagnostic(t *testing.T) {
