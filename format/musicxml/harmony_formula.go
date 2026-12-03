@@ -134,8 +134,9 @@ func parseHarmonyGroup(content gomusicxml.HarmonyContents) (harmonyGroup, string
 
 type modifiedInterval struct {
 	chordform.Interval
-	explicit bool
-	removed  bool
+	explicit   bool
+	removed    bool
+	unresolved bool
 }
 
 func modifyHarmonyForm(base []chordform.Interval, degrees []*gomusicxml.Degree) ([]modifiedInterval, string) {
@@ -145,50 +146,74 @@ func modifyHarmonyForm(base []chordform.Interval, degrees []*gomusicxml.Degree) 
 	}
 	for _, spec := range degrees {
 		degree, err := toInt(spec.DegreeValue.Value)
-		if err != nil {
-			return nil, "unsupported-pitch"
-		}
-		if degree == 0 {
+		if err == nil && degree == 0 {
 			return nil, "conflicting-spec"
 		}
-		alter, ok := integerOf(float64(spec.DegreeAlter.Value))
-		if !ok || !alter.IsInt64() {
-			return nil, "unsupported-pitch"
-		}
-		n := int(alter.Int64())
+		amount, whole := integerOf(float64(spec.DegreeAlter.Value))
+		whole = whole && amount.IsInt64()
 		switch spec.DegreeType.Value {
 		case "add":
-			interval, ok := addedInterval(degree, n)
-			if !ok {
-				return nil, "unsupported-pitch"
+			member := modifiedInterval{explicit: true}
+			if err != nil {
+				// This degree follows every representable degree. Retain
+				// its slot for independently verifiable shape conflicts.
+				degree = math.MaxInt
 			}
-			if slices.Contains(base, interval) {
-				return nil, "conflicting-spec"
+			member.Degree = degree
+			member.unresolved = err != nil || !whole
+			if !member.unresolved {
+				interval, ok := addedInterval(degree, int(amount.Int64()))
+				member.unresolved = !ok
+				if ok {
+					member.Interval = interval
+				}
+				if ok && slices.Contains(base, interval) {
+					return nil, "conflicting-spec"
+				}
 			}
-			members = append(members, modifiedInterval{Interval: interval, explicit: true})
+			members = append(members, member)
 		case "alter", "subtract":
 			i := slices.IndexFunc(base, func(m chordform.Interval) bool { return m.Degree == degree })
 			if i < 0 || members[i].explicit {
 				return nil, "conflicting-spec"
 			}
-			switch spec.DegreeType.Value {
-			case "alter":
-				if n > math.MaxInt-base[i].Semitones {
-					return nil, "unsupported-pitch"
-				}
-				members[i].Semitones += n
-			case "subtract":
+			member := &members[i]
+			member.explicit = true
+			if !whole {
+				member.unresolved = true
+				continue
+			}
+			n := int(amount.Int64())
+			if spec.DegreeType.Value == "subtract" {
 				if n != 0 {
 					return nil, "conflicting-spec"
 				}
-				members[i].removed = true
+				member.removed = true
+			} else if n > math.MaxInt-base[i].Semitones {
+				member.unresolved = true
+			} else {
+				member.Semitones += n
 			}
-			members[i].explicit = true
 		default:
 			return nil, "conflicting-spec"
 		}
 	}
+
 	members = slices.DeleteFunc(members, func(m modifiedInterval) bool { return m.removed })
+	// Degrees separated by octaves identify the same written name when
+	// their octave-independent intervals agree.
+	seen := make(map[chordform.Interval]bool, len(members))
+	for _, member := range members {
+		if member.unresolved {
+			continue
+		}
+		q, r := (member.Degree-1)/7, (member.Degree-1)%7
+		name := chordform.Interval{Degree: r + 1, Semitones: member.Semitones - 12*q}
+		if seen[name] {
+			return nil, "conflicting-spec"
+		}
+		seen[name] = true
+	}
 	slices.SortFunc(members, func(a, b modifiedInterval) int {
 		if c := cmp.Compare(a.Degree, b.Degree); c != 0 {
 			return c
@@ -225,34 +250,36 @@ func writtenChord(group harmonyGroup, intervals []modifiedInterval, mode gomusic
 		return authorChord{}, "unsupported-pitch"
 	}
 	chord := authorChord{root: root, inversion: -1, kind: group.kind, mode: mode, unmodified: len(group.degrees) == 0}
-	names := make(map[spelling.Spelling]bool, len(intervals))
+	var unsupported bool
 	for _, interval := range intervals {
-		name, ok := interval.Name(root)
-		if !ok {
-			return authorChord{}, "unsupported-pitch"
+		var name spelling.Spelling
+		if !interval.unresolved {
+			name, _ = interval.Name(root)
 		}
-		if names[name] {
-			return authorChord{}, "conflicting-spec"
-		}
-		names[name] = true
+		unsupported = unsupported || !name.IsValid()
 		chord.members = append(chord.members, authorMember{
 			Member: harmony.Member{Degree: interval.Degree, Name: name}, explicit: interval.explicit,
 		})
 	}
 	if group.bass != nil {
 		chord.bass, ok = harmonyName(group.bass.BassStep.Value, group.bass.BassAlter)
-		if !ok {
-			return authorChord{}, "unsupported-pitch"
-		}
+		unsupported = unsupported || !ok
 		chord.inversion = chord.index(chord.bass)
 	}
 	if inversion >= 0 {
 		name := chord.members[inversion].Name
-		if chord.bass.IsValid() && !chord.bass.Equal(name) {
+		unresolvedOrder := slices.ContainsFunc(intervals, func(interval modifiedInterval) bool {
+			return interval.unresolved && interval.Degree <= chord.members[inversion].Degree
+		})
+		if !unresolvedOrder && name.IsValid() && chord.bass.IsValid() && !chord.bass.Equal(name) {
 			return authorChord{}, "conflicting-spec"
 		}
 		chord.bass, chord.inversion = name, inversion
 	}
+	if unsupported {
+		return authorChord{}, "unsupported-pitch"
+	}
+
 	return chord, ""
 }
 
