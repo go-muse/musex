@@ -372,6 +372,31 @@ func TestCompareUnavailablePreservesIndependentAnalysis(t *testing.T) {
 	}
 }
 
+func TestCompareHarmonyConflictingDegreePrecedesUnsupportedPitch(t *testing.T) {
+	t.Parallel()
+
+	addFractionalNinth := chordDegree(9, "0.5", "add")
+	removeAbsentThirteenth := chordDegree(13, "0", "subtract")
+	cases := []struct {
+		name, first, second string
+	}{
+		{"fractional_degree_first", addFractionalNinth, removeAbsentThirteenth},
+		{"conflicting_degree_first", removeAbsentThirteenth, addFractionalNinth},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			mark := chordMark("", cRoot, "major", tc.first, tc.second)
+			got := compareChordNotation(t, mark, "C4 E4 G4")
+			assert.Equal(t, musicxml.HarmonyUnavailable, got.Status)
+			assert.Equal(t, "conflicting-spec", got.Reason)
+			assert.Equal(t, -1, got.Inversion)
+			assertChordSymbol(t, got, "C")
+		})
+	}
+}
+
 func TestCompareUnknownTypeAndUnsupportedSystem(t *testing.T) {
 	t.Parallel()
 
