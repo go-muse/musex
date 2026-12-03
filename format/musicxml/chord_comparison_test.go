@@ -397,6 +397,32 @@ func TestCompareHarmonyConflictingDegreePrecedesUnsupportedPitch(t *testing.T) {
 	}
 }
 
+func TestCompareHarmonyConflictingBassPrecedesUnsupportedPitch(t *testing.T) {
+	t.Parallel()
+
+	const thirdInversion = `<inversion>3</inversion>`
+	addFractionalSecond := chordDegree(2, "0.5", "add")
+	cases := []struct {
+		name, bass, reason string
+	}{
+		{"bass_conflicts_with_inversion", eBass, "conflicting-spec"},
+		{"bass_matches_inversion", gBass, "unsupported-pitch"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			// The added second puts G at index three in the order C, D, E, G.
+			mark := chordMark("", cRoot, "major", thirdInversion, tc.bass, addFractionalSecond)
+			got := compareChordNotation(t, mark, "C4 E4 G4")
+			assert.Equal(t, musicxml.HarmonyUnavailable, got.Status)
+			assert.Equal(t, tc.reason, got.Reason)
+			assert.Equal(t, -1, got.Inversion)
+			assertChordSymbol(t, got, "C")
+		})
+	}
+}
+
 func TestCompareUnknownTypeAndUnsupportedSystem(t *testing.T) {
 	t.Parallel()
 
