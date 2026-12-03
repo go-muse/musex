@@ -4,8 +4,11 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/go-muse/musex/cents"
 	"github.com/go-muse/musex/harmony"
+	"github.com/go-muse/musex/note"
 	"github.com/go-muse/musex/pcset"
+	"github.com/go-muse/musex/settings"
 	"github.com/go-muse/musex/spelling"
 	"github.com/go-muse/musex/system"
 
@@ -133,8 +136,12 @@ func structureIndex(got *harmony.Analysis, kind string) int {
 func TestHarmonyQuintalRowPreservesRepeatedPitchClass(t *testing.T) {
 	t.Parallel()
 
-	// B sharp continues the written chain by a fifth, returning to C's pitch class.
-	got := readVertical(t, "C3 G3 D4 A4 E5 B5 F♯6 C♯7 G♯7 D♯8 A♯8 E♯9 B♯9")
+	tones := writtenTones(t, "C3 G3 D4 A4 E5 B5 F♯6 C♯7 G♯7 D♯8 A♯8 E♯9")
+	// Written B sharp 9 sounds in positional octave 10, like C10.
+	last := note.MustFromWrittenASPN(settings.Standard(), spelling.BSharp(), 9, cents.Zero())
+	require.Equal(t, 10, last.MustASPN())
+	tones = append(tones, harmony.Tone{Note: last})
+	got := harmony.MustAnalyze(system.Traditional(), tones...)
 	wantIndices := []int{0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12}
 	assert.Len(t, got.Tones, len(wantIndices))
 	assert.True(t, got.Classes.Equal(pcset.MustNew(12, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11)))
