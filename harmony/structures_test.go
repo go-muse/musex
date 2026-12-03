@@ -130,6 +130,23 @@ func structureIndex(got *harmony.Analysis, kind string) int {
 	return slices.IndexFunc(got.Structures, func(s harmony.Structure) bool { return s.Kind == kind })
 }
 
+func TestHarmonyQuintalRowPreservesRepeatedPitchClass(t *testing.T) {
+	t.Parallel()
+
+	// B sharp continues the written chain by a fifth, returning to C's pitch class.
+	got := readVertical(t, "C3 G3 D4 A4 E5 B5 F♯6 C♯7 G♯7 D♯8 A♯8 E♯9 B♯9")
+	wantIndices := []int{0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12}
+	assert.Len(t, got.Tones, len(wantIndices))
+	assert.True(t, got.Classes.Equal(pcset.MustNew(12, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11)))
+	assert.Empty(t, got.Readings)
+
+	intervals := requireStructure(t, got, "intervals", 0)
+	assert.Equal(t, wantIndices, intervals.Indices)
+	assert.Equal(t, slices.Repeat([]harmony.Gap{{Steps: 4, Semitones: 7}}, 12), intervals.Gaps)
+	quintal := requireStructure(t, got, "quintal", 0)
+	assert.Equal(t, wantIndices, quintal.Indices)
+}
+
 func TestHarmonyClusterUsesContiguousRegister(t *testing.T) {
 	t.Parallel()
 
