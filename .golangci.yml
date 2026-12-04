@@ -678,7 +678,10 @@ linters:
             - "!$test"
           allow:
             - $gostd
+            - github.com/go-muse/musex/duration$
             - github.com/go-muse/musex/internal/chordform$
+            - github.com/go-muse/musex/interval$
+            - github.com/go-muse/musex/mode$
             - github.com/go-muse/musex/note$
             - github.com/go-muse/musex/pcset$
             - github.com/go-muse/musex/pitch$

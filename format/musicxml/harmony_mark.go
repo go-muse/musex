@@ -40,7 +40,7 @@ func (m HarmonyMark) Place() Place { return m.place }
 func (m HarmonyMark) Position() duration.Position { return m.position }
 
 // Source returns a deep copy of the mark in the MusicXML document model.
-func (m HarmonyMark) Source() gomusicxml.Harmony { return cloneHarmony(m.source) }
+func (m HarmonyMark) Source() gomusicxml.Harmony { return cloneMusicXML(m.source) }
 
 // Equal reports whether two marks have the same address, position, source
 // contents and applied pitch context.
@@ -71,33 +71,32 @@ func equalTransposition(a, b *transposition) bool {
 
 func (tr *transposition) unknownTable() bool { return tr != nil && tr.unknown }
 
-func cloneHarmony(source gomusicxml.Harmony) gomusicxml.Harmony {
-	return cloneHarmonyValue(reflect.ValueOf(source)).Interface().(gomusicxml.Harmony)
+func cloneMusicXML[T gomusicxml.Harmony | gomusicxml.Key](source T) T {
+	return cloneMusicXMLValue(reflect.ValueOf(source)).Interface().(T)
 }
 
-// The generated model of Harmony consists of value fields, pointers and
-// slices. Copy the typed model, including optional fields whose values are
-// empty, without a serialization round trip.
-func cloneHarmonyValue(v reflect.Value) reflect.Value {
+// The generated models of Harmony and Key consist of value fields, pointers
+// and slices. Copy optional fields whose values are empty, too.
+func cloneMusicXMLValue(v reflect.Value) reflect.Value {
 	switch v.Kind() {
 	case reflect.Pointer:
 		if !v.IsNil() {
 			copy := reflect.New(v.Type().Elem())
-			copy.Elem().Set(cloneHarmonyValue(v.Elem()))
+			copy.Elem().Set(cloneMusicXMLValue(v.Elem()))
 			return copy
 		}
 	case reflect.Slice:
 		if !v.IsNil() {
 			copy := reflect.MakeSlice(v.Type(), v.Len(), v.Len())
 			for i := range v.Len() {
-				copy.Index(i).Set(cloneHarmonyValue(v.Index(i)))
+				copy.Index(i).Set(cloneMusicXMLValue(v.Index(i)))
 			}
 			return copy
 		}
 	case reflect.Struct:
 		copy := reflect.New(v.Type()).Elem()
 		for i := range v.NumField() {
-			copy.Field(i).Set(cloneHarmonyValue(v.Field(i)))
+			copy.Field(i).Set(cloneMusicXMLValue(v.Field(i)))
 		}
 		return copy
 	}
@@ -166,12 +165,12 @@ func (p *partState) harmonyMarks(part int) ([]HarmonyMark, error) {
 
 func (p *partState) harmonyMark(m *measureState, pending pendingHarmony, id HarmonyID) (HarmonyMark, error) {
 	mark := HarmonyMark{
-		id: id, place: p.barPlace(m), source: cloneHarmony(*pending.source), pitchMode: p.pitches,
+		id: id, place: p.barPlace(m), source: cloneMusicXML(*pending.source), pitchMode: p.pitches,
 	}
 	mark.place.Staff = pending.at.staff
 	abs, err := m.start.Add(pending.pos)
 	if err != nil {
-		return HarmonyMark{}, harmonyPlaceError(err, mark.place)
+		return HarmonyMark{}, measurePlaceError(err, mark.place)
 	}
 	var converted Conversion
 	switch {
@@ -188,11 +187,11 @@ func (p *partState) harmonyMark(m *measureState, pending pendingHarmony, id Harm
 	}
 	offset, err := duration.PositionFromFraction(pending.pos)
 	if err != nil {
-		return HarmonyMark{}, harmonyPlaceError(err, mark.place)
+		return HarmonyMark{}, measurePlaceError(err, mark.place)
 	}
 	mark.position, err = duration.PositionFromFraction(abs)
 	if err != nil {
-		return HarmonyMark{}, harmonyPlaceError(err, mark.place)
+		return HarmonyMark{}, measurePlaceError(err, mark.place)
 	}
 	mark.place.Offset = offset
 	if m.walk.im.cfg.pitchMode == PitchSounding {
@@ -201,7 +200,7 @@ func (p *partState) harmonyMark(m *measureState, pending pendingHarmony, id Harm
 	return mark, nil
 }
 
-func harmonyPlaceError(err error, place Place) error {
+func measurePlaceError(err error, place Place) error {
 	refusal := fromMusex(err)
 	refusal.Place = place
 	return refusal

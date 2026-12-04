@@ -54,7 +54,8 @@ func (r *Result) Equal(other *Result) bool {
 }
 
 // Part is one imported part with the information about its source. Copying a
-// Part copies its fields; the copies share the track and the Voices, Measures, and Harmonies slices.
+// Part copies its fields; the copies share the track and the Voices,
+// Measures, Harmonies, and Keys slices.
 type Part struct {
 	// Track is the imported part.
 	Track *track.Track
@@ -70,6 +71,9 @@ type Part struct {
 	// Harmonies holds every authored harmony mark in source measure and
 	// occurrence order.
 	Harmonies []HarmonyMark
+	// Keys holds every written key change in source measure and occurrence
+	// order, including changes whose signature is unavailable.
+	Keys []KeyChange
 
 	frames      map[track.Occurrence]bool
 	pitchSystem *system.System
@@ -101,7 +105,8 @@ func (p Part) Measure(bar int) (MeasureSource, bool) {
 // which compares instrument instances by identity; their file parts and pitch
 // modes by ==; their Voices element by element by Kind, Value and Layer,
 // without the voice keys, which differ between imports; and their Measures
-// element by element by ==. Harmony marks compare by HarmonyMark.Equal.
+// element by element by ==. Harmony marks and keys compare by
+// HarmonyMark.Equal and KeyChange.Equal, respectively.
 // A nil and an empty slice are equal.
 func (p Part) Equal(other Part) bool {
 	return p.Track.Equal(other.Track) &&
@@ -111,7 +116,8 @@ func (p Part) Equal(other Part) bool {
 			return a.Kind == b.Kind && a.Value == b.Value && a.Layer == b.Layer
 		}) &&
 		slices.Equal(p.Measures, other.Measures) &&
-		slices.EqualFunc(p.Harmonies, other.Harmonies, HarmonyMark.Equal)
+		slices.EqualFunc(p.Harmonies, other.Harmonies, HarmonyMark.Equal) &&
+		slices.EqualFunc(p.Keys, other.Keys, KeyChange.Equal)
 }
 
 // VoiceKind tells where a voice of a part comes from. The zero value is

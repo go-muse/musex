@@ -159,7 +159,7 @@ func importStream(r io.Reader, opts []Option, decode func(io.Reader) (gomusicxml
 // settingsOf checks the options in argument order and returns the applied
 // settings: the last value of each setting, or its default (4.3, 4.4).
 func settingsOf(opts []Option) (config, error) {
-	cfg := config{pitchMode: PitchSounding, microtones: MicrotonesCents}
+	cfg := config{pitchMode: PitchSounding, microtones: MicrotonesCents, report: true}
 	for _, o := range opts {
 		valid := true
 		switch o.setting {
@@ -182,6 +182,10 @@ func settingsOf(opts []Option) (config, error) {
 	}
 	for _, o := range opts {
 		switch o.setting {
+		case 0:
+			if o.report != nil {
+				cfg.report = *o.report
+			}
 		case SettingPitchMode:
 			cfg.pitchMode = o.pitchMode
 		case SettingMicrotones:
@@ -246,6 +250,11 @@ func importDocument(doc gomusicxml.Document, cfg config) (*Result, error) {
 			return nil, err
 		}
 		res.Parts[i].Harmonies = marks
+		keys, err := p.keyChanges(i + 1)
+		if err != nil {
+			return nil, err
+		}
+		res.Parts[i].Keys = keys
 	}
 	rep, err := im.report()
 	if err != nil {
