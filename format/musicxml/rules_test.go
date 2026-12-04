@@ -328,7 +328,6 @@ func TestMeasurePlaces(t *testing.T) {
 			events:  [][]ev{{at("0/1", "C4 E4", "w:2"), at("1/2", "D4", "w:2")}, {at("0/1", "C3", "w:1")}},
 			entries: []musicxml.Entry{
 				counted(loss("note/staff", partPlace("P1", 1), 0), 4),
-				loss("attributes/key", onStaff(m1("0"), 2), 0),
 				loss("attributes/staves", m1("0"), 0),
 				loss("attributes/clef", onStaff(m1("0"), 2), 0),
 				loss("note/lyric", onStaff(v1("0"), 1), 0),
