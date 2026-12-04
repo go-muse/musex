@@ -1,6 +1,7 @@
 package harmony_test
 
 import (
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -102,6 +103,40 @@ func progressionFinding(t *testing.T, out *harmony.Progression, school, kind, va
 	}
 	t.Fatalf("no %s %s=%q (%s) at %v", school, kind, value, status, path)
 	return harmony.Finding{}
+}
+
+func progressionHasRule(finding harmony.Finding, applicable ...string) bool {
+	for _, rule := range finding.Rules {
+		if slices.Contains(applicable, rule) {
+			return true
+		}
+	}
+	return false
+}
+
+func progressionRequireRule(t *testing.T, finding harmony.Finding, applicable ...string) {
+	t.Helper()
+	assert.True(t, progressionHasRule(finding, applicable...), "%s %s=%s at %v cites %v; want one of %v",
+		finding.School, finding.Kind, finding.Value, finding.Path, finding.Rules, applicable)
+}
+
+func TestProgressionRuleMatchingRejectsUnrelatedEvidence(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name  string
+		rules []string
+		want  bool
+	}{
+		{name: "missing rules"},
+		{name: "nonempty placeholders", rules: []string{"placeholder", "tonal-function/inv-180"}},
+		{name: "only unrelated rule", rules: []string{"non-chord-tone/inv-3"}},
+		{name: "includes applicable rule", rules: []string{"tonal-function/var-17", "tonal-function/inv-18"}, want: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			assert.Equal(t, tc.want, progressionHasRule(harmony.Finding{Rules: tc.rules}, "tonal-function/inv-18", "tonal-function/op-2"))
+		})
+	}
 }
 
 func progressionHas(out *harmony.Progression, school, kind, value string, path []harmony.ChoiceRef) bool {
@@ -226,8 +261,19 @@ func TestAnalyzeProgressionCadence(t *testing.T) {
 		transition := progressionFinding(t, got, school.name, "transition", "resolve-tonic", "confirmed", progressionPath(1, 2))
 		assert.True(t, transition.Start.Equal(progressionTick(4)))
 		assert.True(t, transition.End.Equal(progressionTick(8)))
+		switch school.name {
+		case "OMT":
+			progressionRequireRule(t, transition, "tonal-function/inv-20", "tonal-function/inv-25", "tonal-function/op-3")
+		case "AM":
+			progressionRequireRule(t, transition, "tonal-function/inv-23", "tonal-function/inv-25", "tonal-function/op-3")
+		}
 	}
-	progressionFinding(t, got, "OMT", "pd-strength", "strong", "confirmed", progressionPath(0))
+	strength := progressionFinding(t, got, "OMT", "pd-strength", "strong", "confirmed", progressionPath(0))
+	progressionRequireRule(t, strength, "tonal-function/inv-18", "tonal-function/op-2")
+	preparation := progressionFinding(t, got, "OMT", "transition", "prepare-dominant", "confirmed", progressionPath(0, 1))
+	assert.True(t, preparation.Start.Equal(progressionTick(0)))
+	assert.True(t, preparation.End.Equal(progressionTick(4)))
+	progressionRequireRule(t, preparation, "tonal-function/inv-7", "tonal-function/inv-18", "tonal-function/var-17", "tonal-function/op-2", "progression/ФП-3")
 	progressionFinding(t, got, "OMT", "phrase-role", "predominant", "confirmed", progressionPath(0))
 
 	motions := progressionFindings(got, "", "observed-motion", progressionPath(1, 2))
@@ -282,11 +328,23 @@ func TestAnalyzeProgressionMinorCadence(t *testing.T) {
 	got = progressionAnalyze(t, natural)
 	progressionRomans(t, got, "v7", "i", "VII7", "i")
 	for _, school := range []string{"OMT", "AM"} {
+		progressionUnsupportedGroup(t, got, school, progressionPath(2))
+	}
+	for _, school := range []string{"OMT", "AM"} {
 		for _, path := range [][]harmony.ChoiceRef{progressionPath(0, 1), progressionPath(2, 3)} {
 			assert.False(t, progressionHas(got, school, "transition", "resolve-tonic", path))
 			assert.Empty(t, progressionFindings(got, school, "expected-motion", path))
 		}
 	}
+}
+
+func progressionUnsupportedGroup(t *testing.T, got *harmony.Progression, school string, path []harmony.ChoiceRef) {
+	t.Helper()
+	for _, finding := range progressionFindings(got, school, "group", path) {
+		assert.NotEqual(t, "confirmed", finding.Status, "%s group %s at %v", school, finding.Value, path)
+	}
+	outside := progressionFinding(t, got, school, "group", "", "outside-rule", path)
+	assert.Equal(t, "unsupported-form", outside.Reason)
 }
 
 // K-3: the modal table distinguishes literal chord qualities and each school's coverage.
@@ -357,7 +415,7 @@ func TestAnalyzeProgressionSixModes(t *testing.T) {
 				}
 				if c.kind == "triad-augmented" {
 					assert.False(t, progressionHas(got, "OMT", "pd-strength", "weak", path))
-					assert.False(t, progressionHas(got, "OMT", "group", "PD", path))
+					progressionUnsupportedGroup(t, got, "OMT", path)
 				}
 			}
 		})
