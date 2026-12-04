@@ -22,7 +22,8 @@ type soundPhase struct {
 
 type progressionGestures struct {
 	*progressionAnalysis
-	phases [][]soundPhase
+	phases         [][]soundPhase
+	nonmemberAhead [][]bool
 }
 
 func (a *progressionAnalysis) analyzeGestures() {
