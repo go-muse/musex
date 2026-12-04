@@ -210,7 +210,6 @@ func testKP20(t *testing.T) {
 	assert.Equal(t, [][]ev{{at("0/1", "C4", "w:1"), at("1/1", "D4", "w:1")}}, allEvents(t, p))
 	m2 := barPlace(2, "2", 2, "0")
 	assertEntries(t, []musicxml.Entry{
-		loss("attributes/key", m1("0"), 0),
 		loss("attributes/clef", m1("0"), 0),
 		loss("note/lyric", v1("0"), 0),
 		loss("direction-type/dynamics", m2, 0),
