@@ -476,6 +476,52 @@ func TestAnalyzeProgressionPhraseRoles(t *testing.T) {
 	assert.False(t, progressionHas(got, "OMT", "phrase-role", "predominant", nil))
 }
 
+// K-4 and K-9: the preceding C–F transition cannot borrow the final C from another reading.
+func TestAnalyzeProgressionPlagalContinuationAlternatives(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name                string
+		hasTonicAlternative bool
+	}{
+		{name: "only non-tonic continuation"},
+		{name: "non-tonic and tonic alternatives", hasTonicAlternative: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			in := progressionSequence("C", "ionian", progressionSupport("C", progressionMajor),
+				progressionSupport("F", progressionMajor), progressionSupport("E", progressionMinor))
+			in.Phrases = []harmony.PhraseMark{{Kind: "plagal", First: 0, Last: 2}}
+			if tc.hasTonicAlternative {
+				in.Sections[2].Choices = append(in.Sections[2].Choices, progressionSupport("C", progressionMajor))
+			}
+			got := progressionAnalyze(t, in)
+			left, middle := harmony.ChoiceRef{Section: 0}, harmony.ChoiceRef{Section: 1}
+			tonic := harmony.ChoiceRef{Section: 2, Choice: 1}
+			for _, f := range progressionFindings(got, "OMT", "transition", nil) {
+				if f.Status != "confirmed" || f.Value != "tonic-prolongation" {
+					continue
+				}
+				firstPair := f.Start.Equal(in.Sections[0].Start) && f.End.Equal(in.Sections[1].Start)
+				hasPair := slices.Contains(f.Path, left) && slices.Contains(f.Path, middle)
+				if !firstPair && !hasPair {
+					continue
+				}
+				if !tc.hasTonicAlternative {
+					t.Errorf("C–F–Em cannot confirm tonic prolongation: %v", f.Path)
+					continue
+				}
+				assert.Contains(t, f.Path, tonic, "confirmed prolongation requires the final tonic")
+				assert.NotContains(t, f.Path, harmony.ChoiceRef{Section: 2}, "the Em branch cannot confirm tonic prolongation")
+			}
+			if tc.hasTonicAlternative {
+				progressionPhraseRole(t, got, "tonic-prolongation", middle, left, tonic)
+			} else {
+				assert.False(t, progressionHas(got, "OMT", "phrase-role", "tonic-prolongation", nil))
+			}
+		})
+	}
+}
+
 func progressionExpected(t *testing.T, got *harmony.Progression, school, value string, path []harmony.ChoiceRef, member, from, to int) harmony.ResolutionMotion {
 	t.Helper()
 	for _, finding := range progressionFindings(got, school, "expected-motion", path) {

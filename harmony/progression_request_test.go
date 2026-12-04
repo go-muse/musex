@@ -271,6 +271,10 @@ func TestAnalyzeProgressionInvalidInputs(t *testing.T) {
 			in.Score = nil
 			in.Selection = []score.Selection{{Part: p}}
 		}, nil},
+		{"source without score", func(in *harmony.ProgressionRequest, p score.PartID, v track.VoiceID) {
+			in.Score = nil
+			in.Sections[0].Choices[0].Sources = []harmony.NoteSource{{Part: p, Occurrence: track.Occurrence{Place: track.Place{Voice: v, Bar: 1}}}}
+		}, nil},
 		{"unset score", func(in *harmony.ProgressionRequest, _ score.PartID, _ track.VoiceID) { in.Score = &score.Score{} }, score.ErrUnset},
 		{"invalid note occurrence", func(in *harmony.ProgressionRequest, p score.PartID, v track.VoiceID) {
 			in.Sections[0].Choices[0].Sources = []harmony.NoteSource{{Part: p, Occurrence: track.Occurrence{Place: track.Place{Voice: v, Bar: 1}, NoteIndex: 1}}}
