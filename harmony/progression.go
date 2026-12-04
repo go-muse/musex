@@ -185,7 +185,7 @@ func MustAnalyzeProgression(sys *system.System, in ProgressionRequest) *Progress
 }
 
 func (a *progressionAnalysis) readRequest(in ProgressionRequest) error {
-	if err := a.readSections(in.Sections); err != nil {
+	if err := a.readSections(in.Sections, in.Score != nil); err != nil {
 		return err
 	}
 	if err := checkPhraseMarks(in.Phrases, len(in.Sections)); err != nil {

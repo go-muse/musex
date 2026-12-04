@@ -5,8 +5,12 @@ type phaseLocation struct {
 }
 
 func (g *progressionGestures) analyzePedals() {
+	g.indexPedalEvidence()
 	for sound, phases := range g.phases {
 		for phase, p := range phases {
+			if !g.nonmemberAhead[sound][phase] {
+				continue
+			}
 			previous := g.previousPhase(sound, phase)
 			if previous != nil && previous.section == p.section &&
 				g.Sounds[previous.sound].Pitch.Equal(g.Sounds[p.sound].Pitch) {
@@ -23,6 +27,40 @@ func (g *progressionGestures) analyzePedals() {
 			})
 		}
 	}
+}
+
+// A linked attack always starts later than its predecessor. Visiting sounds
+// and phases in reverse order lets each phase see whether the stationary
+// suffix can contain a nonmember, before enumerating any choice paths.
+func (g *progressionGestures) indexPedalEvidence() {
+	g.nonmemberAhead = make([][]bool, len(g.phases))
+	for sound := len(g.phases) - 1; sound >= 0; sound-- {
+		phases := g.phases[sound]
+		g.nonmemberAhead[sound] = make([]bool, len(phases))
+		for phase := len(phases) - 1; phase >= 0; phase-- {
+			p := phases[phase]
+			var canContainNonmember bool
+			g.choices(p.section, func(choice int) {
+				value, _ := g.membership(p, choice)
+				canContainNonmember = canContainNonmember || value == nonmemberTone
+			})
+			if neighbor, ok := g.nextStationary(phaseLocation{sound, phase}); ok {
+				canContainNonmember = canContainNonmember || g.nonmemberAhead[neighbor.sound][neighbor.phase]
+			}
+			g.nonmemberAhead[sound][phase] = canContainNonmember
+		}
+	}
+}
+
+func (g *progressionGestures) nextStationary(at phaseLocation) (phaseLocation, bool) {
+	next := g.nextPhase(at.sound, at.phase)
+	if next == nil || !g.Sounds[at.sound].Pitch.Equal(g.Sounds[next.sound].Pitch) {
+		return phaseLocation{}, false
+	}
+	if next.sound == at.sound {
+		return phaseLocation{at.sound, at.phase + 1}, true
+	}
+	return phaseLocation{sound: next.sound}, true
 }
 
 func (g *progressionGestures) pedalCanStart(p soundPhase, previous *soundPhase) bool {
@@ -45,19 +83,20 @@ type pedalRun struct {
 }
 
 func (g *progressionGestures) extendPedal(at phaseLocation, run pedalRun) {
+	if !run.nonmember && !g.nonmemberAhead[at.sound][at.phase] {
+		return
+	}
 	p := g.phases[at.sound][at.phase]
-	next := g.nextPhase(at.sound, at.phase)
-	if next == nil || !g.Sounds[at.sound].Pitch.Equal(g.Sounds[next.sound].Pitch) {
+	following, ok := g.nextStationary(at)
+	if !ok {
 		g.finishPedal(p, run)
 		return
 	}
-	following := phaseLocation{at.sound, at.phase + 1}
-	if next.sound != at.sound {
-		following = phaseLocation{sound: next.sound}
-		run.sounds = append(run.sounds, next.sound)
+	if following.sound != at.sound {
+		run.sounds = append(run.sounds, following.sound)
 	}
 	last := run.path[len(run.path)-1]
-	if last.Section == next.section {
+	if last.Section == g.phases[following.sound][following.phase].section {
 		g.extendPedal(following, run)
 		return
 	}

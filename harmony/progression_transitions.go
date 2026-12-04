@@ -170,7 +170,7 @@ func (a *progressionAnalysis) analyzeTransition(t harmonicTransition, marks []Ph
 		if status == "" {
 			status = confirmed
 			if school == omt {
-				value, rule = a.omtTransition(t, marks)
+				value, status, reason, rule = a.omtTransition(t, marks)
 			} else {
 				value, rule = a.amTransition(t)
 			}
@@ -194,32 +194,39 @@ func transitionAvailability(t harmonicTransition) (status, reason string) {
 	return t.right.unavailable()
 }
 
-func (a *progressionAnalysis) omtTransition(t harmonicTransition, marks []PhraseMark) (value, rule string) {
+func (a *progressionAnalysis) omtTransition(t harmonicTransition, marks []PhraseMark) (value, status, reason, rule string) {
 	left, right := t.left.omtGroup(), t.right.omtGroup()
 	li, ri := t.path[0].Section, t.path[1].Section
+	var hasAlternative bool
 	for _, mark := range marks {
-		if a.transitionProlongs(t, mark) {
-			return "tonic-prolongation", rulePhrase
+		switch a.transitionProlongation(t, mark) {
+		case confirmed:
+			return "tonic-prolongation", confirmed, "", rulePhrase
+		case alternative:
+			hasAlternative = true
 		}
+	}
+	if hasAlternative {
+		return "tonic-prolongation", alternative, "competing-readings", rulePhrase
 	}
 	switch {
 	case left.group == "PD" && right.group == "D":
-		return "prepare-dominant", left.rule
+		return "prepare-dominant", confirmed, "", left.rule
 	case left.group == "D" && t.right.tonic():
-		return "resolve-tonic", left.rule
+		return "resolve-tonic", confirmed, "", left.rule
 	case left.group == "D" && cadentialAt(marks, li) && (t.left.dominantSeventh() || t.left.form(5, 7, majorTriad)) &&
 		(t.right.form(6, 9, minorTriad) || t.right.form(6, 8, majorTriad)):
-		return "deceptive", "tonal-function/inv-27"
+		return "deceptive", confirmed, "", "tonal-function/inv-27"
 	case left.group == "PD" && right.group == "PD" && left.strength == "weak" && right.strength == "strong":
-		return "other", left.rule
+		return "other", confirmed, "", left.rule
 	case cadentialAt(marks, ri):
-		return "other", rulePhrase
+		return "other", confirmed, "", rulePhrase
 	default:
-		return "other", ruleEvidence
+		return "other", confirmed, "", ruleEvidence
 	}
 }
 
-func (a *progressionAnalysis) transitionProlongs(t harmonicTransition, mark PhraseMark) bool {
+func (a *progressionAnalysis) transitionProlongation(t harmonicTransition, mark PhraseMark) string {
 	li, ri := t.path[0].Section, t.path[1].Section
 	var middle tonalSupport
 	var sibling, center int
@@ -229,16 +236,25 @@ func (a *progressionAnalysis) transitionProlongs(t harmonicTransition, mark Phra
 	case t.right.tonic() && li > mark.First && ri <= mark.Last:
 		middle, sibling, center = t.left, li-1, li
 	default:
-		return false
+		return ""
 	}
 	if prolongationRule(middle, mark) == "" ||
 		(mark.Kind == "tonic-prolongation" && middle.reading.Inversion <= 0) ||
 		(mark.Kind == "plagal" && (mark.First != center-1 || mark.Last != center+1)) {
-		return false
+		return ""
 	}
-	// A transition is supported by its own pair. The complete proof across
-	// alternative outer tonics is recorded separately as a phrase-role finding.
-	return len(a.tonicChoices(sibling, middle.context)) > 0
+	// The pair confirms prolongation only when every reading at the third
+	// position supplies the required tonic. Phrase-role findings record the
+	// individual complete paths that support the role.
+	n := len(a.tonicChoices(sibling, middle.context))
+	switch {
+	case n == 0:
+		return ""
+	case n < len(a.Sections[sibling].Choices):
+		return alternative
+	default:
+		return confirmed
+	}
 }
 
 func (a *progressionAnalysis) amTransition(t harmonicTransition) (value, rule string) {

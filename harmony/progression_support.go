@@ -14,7 +14,7 @@ type progressionSupport struct {
 	open  bool
 }
 
-func (a *progressionAnalysis) readSections(sections []HarmonicSection) error {
+func (a *progressionAnalysis) readSections(sections []HarmonicSection, hasScore bool) error {
 	if len(sections) == 0 {
 		return nil
 	}
@@ -27,6 +27,9 @@ func (a *progressionAnalysis) readSections(sections []HarmonicSection) error {
 		}
 		a.Sections[i].Choices = slices.Clone(section.Choices)
 		for j, choice := range a.Sections[i].Choices {
+			if !hasScore && len(choice.Sources) != 0 {
+				return fmt.Errorf("section %d choice %d: note sources require a score", i, j)
+			}
 			support, err := readSupport(choice)
 			if err != nil {
 				return fmt.Errorf("section %d choice %d: %w", i, j, err)
