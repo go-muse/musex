@@ -175,14 +175,25 @@ func TestTonalContextKeepsIndependentReadings(t *testing.T) {
 	require.NoError(t, err)
 	assert.Nil(t, degrees)
 
-	group := writtenTones(t, "E3 G3 C4")
-	for i := range group {
-		group[i].Group = 1
+	tones := writtenTones(t, "E3 G3 C4 D♭4 F4 A♭4")
+	for i := range tones {
+		tones[i].Group = i/3 + 1
 	}
-	component := requireStructure(t, harmony.MustAnalyze(system.Traditional(), group...), "component", 1)
-	got, err := ctx.Interpret(requireReading(t, component.Readings, "triad-major", "C"))
-	require.NoError(t, err)
-	assert.Equal(t, "I6", got.Roman)
+	grouped := harmony.MustAnalyze(system.Traditional(), tones...)
+	for _, tc := range []struct {
+		group       int
+		root, roman string
+	}{
+		{1, "C", "I6"},
+		{2, "D♭", "♭II"},
+	} {
+		component := requireStructure(t, grouped, "component", tc.group)
+		reading := requireReading(t, component.Readings, "triad-major", tc.root)
+		got, err := ctx.Interpret(reading)
+		require.NoError(t, err)
+		assert.Equal(t, reading, got.Reading)
+		assert.Equal(t, tc.roman, got.Roman)
+	}
 }
 
 func TestTonalContextRomanKindsAndInversions(t *testing.T) {
