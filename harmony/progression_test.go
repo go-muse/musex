@@ -243,6 +243,28 @@ func progressionCadenceLines() []progressionLine {
 	}
 }
 
+func progressionPhraseRole(t *testing.T, got *harmony.Progression, value string, subject harmony.ChoiceRef, neighbors ...harmony.ChoiceRef) {
+	t.Helper()
+	section := got.Sections[subject.Section]
+	wantRefs := append([]harmony.ChoiceRef{subject}, neighbors...)
+	var found bool
+	for _, f := range progressionFindings(got, "OMT", "phrase-role", nil) {
+		if f.Value != value || f.Status != "confirmed" {
+			continue
+		}
+		atSubject := f.Start.Equal(section.Start) && f.End.Equal(section.End)
+		if !atSubject && !slices.Contains(f.Path, subject) {
+			continue
+		}
+		found = true
+		assert.True(t, atSubject, "%s uses the interval of its subject: %+v", value, f)
+		assert.ElementsMatch(t, wantRefs, f.Path, "%s cites the subject and the applicable neighboring readings", value)
+		assert.Empty(t, f.Reason)
+		assert.NotEmpty(t, f.Rules)
+	}
+	require.True(t, found, "no confirmed OMT %s for %v", value, subject)
+}
+
 // K-1: the harmonic transition and each voice's actual motion are separate findings.
 func TestAnalyzeProgressionCadence(t *testing.T) {
 	t.Parallel()
@@ -274,7 +296,7 @@ func TestAnalyzeProgressionCadence(t *testing.T) {
 	assert.True(t, preparation.Start.Equal(progressionTick(0)))
 	assert.True(t, preparation.End.Equal(progressionTick(4)))
 	progressionRequireRule(t, preparation, "tonal-function/inv-7", "tonal-function/inv-18", "tonal-function/var-17", "tonal-function/op-2", "progression/ФП-3")
-	progressionFinding(t, got, "OMT", "phrase-role", "predominant", "confirmed", progressionPath(0))
+	progressionPhraseRole(t, got, "predominant", harmony.ChoiceRef{Section: 0}, harmony.ChoiceRef{Section: 1})
 
 	motions := progressionFindings(got, "", "observed-motion", progressionPath(1, 2))
 	want := map[score.PartID][3]int{ids[0]: {1, 5, 1}, ids[1]: {3, 7, 1}, ids[2]: {5, 2, 1}, ids[3]: {7, 4, 3}}
@@ -437,15 +459,21 @@ func TestAnalyzeProgressionPhraseRoles(t *testing.T) {
 	plagal := progressionSequence("C", "ionian", progressionSupport("C", progressionMajor),
 		progressionSupport("F", progressionMajor), progressionSupport("C", progressionMajor))
 	plagal.Phrases = []harmony.PhraseMark{{Kind: "plagal", First: 0, Last: 2}}
+	plagal.Sections[2].Choices = []harmony.HarmonicSupport{progressionSupport("E", progressionMinor), progressionSupport("C", progressionMajor)}
 	got = progressionAnalyze(t, plagal)
 	progressionFinding(t, got, "OMT", "group", "PD", "confirmed", progressionPath(1))
-	progressionFinding(t, got, "OMT", "phrase-role", "tonic-prolongation", "confirmed", progressionPath(1))
+	progressionPhraseRole(t, got, "tonic-prolongation", harmony.ChoiceRef{Section: 1}, harmony.ChoiceRef{Section: 0},
+		harmony.ChoiceRef{Section: 2, Choice: 1})
 
-	unmarked := progressionCadence()
-	unmarked.Phrases = nil
-	got = progressionAnalyze(t, unmarked)
+	cadential := progressionCadence()
+	cadential.Sections[1].Choices = []harmony.HarmonicSupport{progressionSupport("E", progressionMinor), progressionSupport("G", progressionDominant)}
+	got = progressionAnalyze(t, cadential)
+	progressionPhraseRole(t, got, "predominant", harmony.ChoiceRef{Section: 0}, harmony.ChoiceRef{Section: 1, Choice: 1})
+
+	cadential.Phrases = nil
+	got = progressionAnalyze(t, cadential)
 	progressionFinding(t, got, "OMT", "group", "PD", "confirmed", progressionPath(0))
-	assert.False(t, progressionHas(got, "OMT", "phrase-role", "predominant", progressionPath(0)))
+	assert.False(t, progressionHas(got, "OMT", "phrase-role", "predominant", nil))
 }
 
 func progressionExpected(t *testing.T, got *harmony.Progression, school, value string, path []harmony.ChoiceRef, member, from, to int) harmony.ResolutionMotion {
