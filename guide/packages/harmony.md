@@ -82,3 +82,79 @@ For imported music, obtain the notes at `pos` with `Track.SoundingAt` and
 choose a context in the same pitch representation as those notes. Look up
 the written key signature separately when needed.
 [MusicXML written key signatures](format/musicxml.md#written-key-signatures)
+
+## Analyzing a harmonic progression
+
+Pass explicit harmonic supports and a tonal context to
+`harmony.AnalyzeProgression`. Each section begins at `Start` and runs up to
+`End`. Sections are contiguous, and each can have multiple choices. A known
+chord formula supplies its written members even when only some of them sound.
+
+This example describes F–G7–C in C major over three quarter notes. The
+cadential mark says that G7 occupies the dominant position in the phrase.
+
+```go
+sys := system.Traditional()
+ctx := harmony.MustNewTonalContext(spelling.C(), mode.MustFromCode("ionian"))
+positions := []duration.Position{
+    duration.Origin(),
+    duration.MustNewPosition(1, 4),
+    duration.MustNewPosition(1, 2),
+    duration.MustNewPosition(3, 4),
+}
+readings := []harmony.Reading{
+    {Kind: "triad-major", Root: spelling.F()},
+    {Kind: "seventh-major-minor", Root: spelling.G()},
+    {Kind: "triad-major", Root: spelling.C()},
+}
+request := harmony.ProgressionRequest{
+    Contexts: []harmony.ContextSpan{{Start: positions[0], Context: ctx}},
+    Phrases:  []harmony.PhraseMark{{Kind: "cadential-dominant", First: 1, Last: 1}},
+}
+for i := range readings {
+    request.Sections = append(request.Sections, harmony.HarmonicSection{
+        Start: positions[i], End: positions[i+1],
+        Choices: []harmony.HarmonicSupport{{Reading: &readings[i]}},
+    })
+}
+result, err := harmony.AnalyzeProgression(sys, request)
+if err != nil {
+    return err
+}
+for _, frame := range result.Frames {
+    fmt.Println(frame.Degrees[0].Reading.Roman) // IV, V7, I
+}
+```
+
+Look for `Kind == "group"` in `result.Findings` to read the classifications
+for the two schools. Open Music Theory gives PD–D–T, and Alekseyev–Myasoyedov
+gives S–D–T. Both describe the last transition as `resolve-tonic`. With
+only the harmonic supports, `expected-motion` describes model resolutions.
+
+For the same passage in a score, set `request.Score` to your assembled
+`*score.Score`. You can also import the passage from MusicXML:
+
+```go
+imported, err := musicxml.ImportFile(path, musicxml.WithPitchMode(musicxml.PitchWritten))
+if err != nil {
+    return err
+}
+request.Score = imported.Score
+result, err = harmony.AnalyzeProgression(sys, request)
+if err != nil {
+    return err
+}
+```
+
+The example assumes the file supplies an initial tempo, starts the passage at
+the origin, and uses the same written pitches as the request. Use the actual
+section boundaries from your score. The final C support can still be a full
+C major triad when the score sounds only C and E.
+
+With score evidence, `observed-motion` gives the actual motion of a line,
+such as B3→C4, and `motion-match` compares it with a school's expectation.
+Membership and OMT gesture findings also refer to the sounding notes.
+`Finding.Path` selects the exact section choices, and `Finding.Sounds` indexes
+`result.Sounds`. Each sound retains the measure addresses of all its tied
+occurrences. You can compare `ErrInvalidProgression` and specific underlying
+error categories with `errors.Is`.
