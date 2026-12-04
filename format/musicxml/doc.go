@@ -55,6 +55,15 @@
 // pitch frame. The comparison uses musical positions and can run without a
 // tempo map.
 //
+// # Written key signatures
+//
+// Part.Keys preserves each attributes/key in source order. The change gives
+// its source address, exact musical position, scope, and a deep copy of the
+// parsed element. Part.KeyAt finds the latest applicable change for a staff.
+// A found change with an unavailable signature still applies until the next
+// change and has a report loss when reporting is enabled. Key signatures
+// keep their written values in both pitch modes.
+//
 // # Tempo
 //
 // A tempo change comes from a sound with a tempo greater than 0, in a measure
@@ -136,6 +145,8 @@
 //     position 0; without it, none.
 //   - WithFallbackMeter: the time signature to use when the file has none;
 //     without it, none.
+//   - WithReport: whether to return report entries. The default is true.
+//     Disabling reporting leaves an empty report and preserves validation.
 //
 // The With functions do not check their values; the import does, in argument
 // order, and refuses the first invalid value with ErrInvalidSetting. When a

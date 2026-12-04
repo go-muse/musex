@@ -23,6 +23,14 @@ type Option struct {
 	instruments InstrumentRule
 	tempo       tempo.Tempo
 	meter       meter.Meter
+	report      *bool
+}
+
+// WithReport controls whether a successful import returns report entries.
+// The default is true. When false, the result still has a non-nil, empty
+// Report. The option does not change import validation or transferred data.
+func WithReport(enabled bool) Option {
+	return Option{report: new(enabled)}
 }
 
 // WithPitchMode selects sounding or written pitches for transposing

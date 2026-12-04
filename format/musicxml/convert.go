@@ -41,6 +41,7 @@ type config struct {
 	rule       InstrumentRule
 	fallback   meter.Meter
 	initial    tempo.Tempo // unset without WithInitialTempo
+	report     bool
 }
 
 // importer holds the state of one import.
@@ -117,6 +118,7 @@ type measureState struct {
 	content   fraction.Fraction
 	events    []*evt
 	harmonies []pendingHarmony
+	keys      []pendingKey
 	others    []span
 	layerEnd  map[int]fraction.Fraction
 
@@ -682,6 +684,11 @@ func (mw *measureWalk) attributes(j int, a *gomusicxml.Attributes, at where) err
 				return mw.placed(err, w)
 			}
 			mw.p.divisions, mw.p.hasDivisions = d, true
+		case "key":
+			key, _ := as[gomusicxml.Key](c.value)
+			if err := mw.keyElement(b, key, w); err != nil {
+				return err
+			}
 		case "time":
 			t, _ := as[gomusicxml.Time](c.value)
 			if err := mw.time(b, t, w); err != nil {

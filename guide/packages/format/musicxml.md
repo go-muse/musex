@@ -56,6 +56,44 @@ and the independent [harmony analysis](../harmony.md). Status is `exact`,
 carries a reason such as `no-mark`, `unknown-position`, or `pitch-frame`.
 The original source keeps its written spelling in both pitch modes.
 
+## Written key signatures
+
+`Part.Keys` contains every written key change in source order. Each change
+has a one-based `KeyID`, a source `Place`, an exact musical position in whole
+notes, and an independent `Source()` copy. `Place.Staff == 0` means the
+change applies to the whole part. `KeyAt` selects the latest change that
+applies to the given staff. At equal positions, the last one written in the
+document applies.
+
+```go
+key, found, err := imported.Parts[0].KeyAt(2, pos)
+if err != nil {
+    return err
+}
+if found {
+    sig, known := key.Signature()
+    switch {
+    case !known:
+        fmt.Println(key.ID(), "signature unavailable")
+    case sig.Fifths != nil:
+        fmt.Println(key.ID(), *sig.Fifths, "fifths")
+    default:
+        fmt.Println(key.ID(), sig.Signs)
+    }
+}
+```
+
+`found == false` means no key change applies yet, while an unavailable
+signature has a known source and takes effect until the next applicable
+change. A known signature can explicitly contain no signs. Traditional
+signatures expose the number of fifths and optional mode and cancellation
+values. Nontraditional signatures expose each step, exact alteration in
+semitones, and optional accidental. Both forms can carry key octaves.
+
+Key signatures keep their written values in both pitch modes and remain
+available for lookup without a score or tempo map. Supply the tonal context
+for chord analysis separately. [Chord degrees](../harmony.md#chord-degrees-in-a-tonal-context)
+
 ## Pitch
 
 Transposing instruments are written at a different pitch than they sound. By default, every pitch is recalculated to sounding pitch by the transposition in effect for its staff; the written pitch can be kept instead. A part whose transposition cannot be applied exactly stays as written, and its part says so. Quarter tones and other fractional alterations become cent offsets by default, or fractional alterations when the caller asks for them. The settings of the instrument of a part check every pitch that goes to it.
@@ -70,9 +108,16 @@ The initial tempo is the tempo at position zero, or the tempo given by the calle
 
 The report is an ordered list of entries. A loss names content of the document that is not transferred, and a conversion names content transferred in another form, such as a bar longer than its time signature or a fermata of an unusual shape. Every entry names the element, such as `direction-type/dynamics`, a reason or a conversion when there is one, and its place: the header, a part, or a measure with the bar of the track, the position in that bar, the voice, and the staff. A loss of part of an element also names the attributes and child elements that were not transferred. Layout is not reported. Entries can be selected by kind, element, conversion, part, header, and reason, and counted per element, so a program can decide whether an import is good enough for its purpose.
 
+An unavailable signature adds one `attributes/key` loss. `Entry.KeyOrdinal`
+identifies that key when multiple keys share the same position and staff.
+`WithReport(false)` leaves `Result.Report` non-nil and empty. The importer
+still validates the document and keeps the same key changes.
+
 ## Settings, errors, and concurrency
 
-All settings are optional: the pitch mode, the microtone mode, the instrument rule, the initial tempo, and a time signature to use when a part has none. The import checks them and refuses the first invalid one.
+All settings are optional. They control the pitch mode, microtone mode,
+instrument rule, initial tempo, fallback time signature, and report entries.
+The import checks them and refuses the first invalid one.
 
 Every refusal is a `*musicxml.Error` whose kind is exactly one of twelve error values: no document, a document not read, an unsupported kind, an inconsistent document, a missing time signature, overlapping events in a voice, an instrument not obtained, a note not admitted by the instrument, a value out of range, content rejected by a library package, and an invalid setting. The twelfth, not implemented, is kept only for compatibility and is no longer returned. A refusal names its place in the document where there is one, and keeps the original error as its cause when there is one.
 

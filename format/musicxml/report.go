@@ -187,6 +187,9 @@ type Entry struct {
 	// HarmonyOrdinal is the 1-based harmony occurrence within the measure,
 	// or zero for an entry unrelated to a harmony mark.
 	HarmonyOrdinal int
+	// KeyOrdinal is the 1-based key occurrence within the measure, or zero
+	// when the entry is unrelated to a key change.
+	KeyOrdinal int
 	// Place is the address of the entry.
 	Place Place
 	// Comment is free text for people; programs do not rely on it.
@@ -203,6 +206,7 @@ func (e Entry) Equal(other Entry) bool {
 		e.Reason == other.Reason &&
 		e.Count == other.Count &&
 		e.HarmonyOrdinal == other.HarmonyOrdinal &&
+		e.KeyOrdinal == other.KeyOrdinal &&
 		e.Place == other.Place &&
 		e.Comment == other.Comment
 }

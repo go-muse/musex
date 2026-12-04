@@ -43,3 +43,42 @@ results own separate slices.
 
 Use [MusicXML harmony](format/musicxml.md#authored-harmony) to compare a
 specific authored mark with an imported verticality.
+
+## Chord degrees in a tonal context
+
+Build a `TonalContext` from a written tonic and a seven-degree mode with an
+octave cycle. The context records one reference spelling for each letter.
+Interpret each selected reading to get the degree, the signed semitone
+difference from its reference, and the Roman numeral when available.
+
+```go
+major := mode.MustFromCode("ionian")
+cMajor := harmony.MustNewTonalContext(spelling.C(), major)
+fMajor := harmony.MustNewTonalContext(spelling.F(), major)
+
+ctx, err := harmony.ContextAt(pos,
+    harmony.ContextSpan{Start: duration.Origin(), Context: cMajor},
+    harmony.ContextSpan{Start: change, Context: fMajor},
+)
+if err != nil {
+    return err
+}
+label, err := ctx.Interpret(reading) // the C/E reading from Analyze above
+if err != nil {
+    return err
+}
+fmt.Println(label.Roman) // I6 before change, V6 at and after change
+```
+
+An explicit `End` excludes that position. Without an `End`, the span lasts
+until the next strictly later start or indefinitely. `ContextAt` reports
+`ErrNoContext` in a gap and `ErrContextConflict` in an overlap with unequal
+contexts. Interpret returns `Degree.Number == 0` for an unset root. A known
+root can still have an empty `Roman`, for example when the inversion is
+unknown. `StructureDegrees` returns the degrees of a structure's established
+roots in order.
+
+For imported music, obtain the notes at `pos` with `Track.SoundingAt` and
+choose a context in the same pitch representation as those notes. Look up
+the written key signature separately when needed.
+[MusicXML written key signatures](format/musicxml.md#written-key-signatures)

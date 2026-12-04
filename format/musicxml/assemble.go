@@ -515,8 +515,10 @@ func (im *importer) report() (*Report, error) {
 		}
 	}
 	rep := &Report{}
-	for _, r := range recs {
-		rep.entries = append(rep.entries, r.entry)
+	if im.cfg.report {
+		for _, r := range recs {
+			rep.entries = append(rep.entries, r.entry)
+		}
 	}
 	return rep, nil
 }
