@@ -76,35 +76,55 @@ func TestAnalyzeProgressionKnownFormulaAndOpenSupport(t *testing.T) {
 	s, _ := progressionScore(progressionFourFour(), progressionQuarters("E4", "G4", "F#4", "Gb4"))
 	short := progressionSupport("C", progressionMajor)
 	partial := progressionSupport("C", progressionMajor)
-	partial.Reading.Present = []harmony.Member{{Degree: 1, Name: spelling.MustParse("C")}}
-	partial.Reading.Missing = []harmony.Member{{Degree: 5, Name: spelling.MustParse("G")}}
-	partial.Names = []spelling.Spelling{spelling.MustParse("E")}
-	partial.Open = true
+	root := harmony.Member{Degree: 1, Name: spelling.MustParse("C")}
+	partial.Reading.Present = []harmony.Member{root}
+	partialOpen := partial
+	partialOpen.Open = true
+	detailed := progressionSupport("C", progressionMajor)
+	detailed.Reading.Present = []harmony.Member{root}
+	detailed.Reading.Missing = []harmony.Member{{Degree: 5, Name: spelling.MustParse("G")}}
+	detailed.Names = []spelling.Spelling{spelling.MustParse("E")}
+	detailed.Open = true
 	custom := harmony.HarmonicSupport{Structure: &harmony.Structure{Kind: "component"}, Names: []spelling.Spelling{spelling.MustParse("E"), spelling.MustParse("F+1")}}
 	open := custom
 	open.Open = true
-	in := harmony.ProgressionRequest{Score: s, Sections: []harmony.HarmonicSection{progressionSection(0, 16, short, partial, custom, open)}}
+	in := harmony.ProgressionRequest{Score: s, Sections: []harmony.HarmonicSection{progressionSection(0, 16, short, partial, partialOpen, detailed, custom, open)}}
 	got := progressionAnalyze(t, in)
-	for choice := range 2 {
+	for choice := range 4 {
 		path := []harmony.ChoiceRef{{Choice: choice}}
 		progressionMember(t, got, path, 0, 4, 0, "member", "confirmed", "")
 		progressionMember(t, got, path, 4, 8, 1, "member", "confirmed", "")
 		progressionMember(t, got, path, 8, 12, 2, "nonmember", "confirmed", "")
 	}
-	for choice := 2; choice < 4; choice++ {
+	for choice := 4; choice < 6; choice++ {
 		path := []harmony.ChoiceRef{{Choice: choice}}
 		progressionMember(t, got, path, 8, 12, 2, "member", "confirmed", "")
 	}
-	progressionMember(t, got, []harmony.ChoiceRef{{Choice: 2}}, 12, 16, 3, "nonmember", "confirmed", "")
-	progressionMember(t, got, []harmony.ChoiceRef{{Choice: 3}}, 12, 16, 3, "", "insufficient", "incomplete-members")
-	require.Len(t, got.Sections[0].Choices, 4)
+	progressionMember(t, got, []harmony.ChoiceRef{{Choice: 4}}, 12, 16, 3, "nonmember", "confirmed", "")
+	progressionMember(t, got, []harmony.ChoiceRef{{Choice: 5}}, 12, 16, 3, "", "insufficient", "incomplete-members")
+	require.Len(t, got.Sections[0].Choices, 6)
 	assert.Equal(t, partial.Reading.Present, got.Sections[0].Choices[1].Reading.Present)
-	assert.Equal(t, partial.Reading.Missing, got.Sections[0].Choices[1].Reading.Missing)
+	assert.Equal(t, partial.Reading.Present, got.Sections[0].Choices[2].Reading.Present)
+	assert.Equal(t, detailed.Reading.Present, got.Sections[0].Choices[3].Reading.Present)
+	assert.Equal(t, detailed.Reading.Missing, got.Sections[0].Choices[3].Reading.Missing)
 
-	in.Sections[0].Choices[1].Names = append(partial.Names, spelling.MustParse("F+1"))
-	invalid, err := harmony.AnalyzeProgression(system.Traditional(), in)
-	require.ErrorIs(t, err, harmony.ErrInvalidProgression)
-	assert.Nil(t, invalid)
+	t.Run("name outside the formula", func(t *testing.T) {
+		bad := progressionSupport("C", progressionMajor)
+		bad.Names = []spelling.Spelling{spelling.MustParse("F+1")}
+		req := harmony.ProgressionRequest{Sections: []harmony.HarmonicSection{progressionSection(0, 16, bad)}}
+		invalid, err := harmony.AnalyzeProgression(system.Traditional(), req)
+		require.ErrorIs(t, err, harmony.ErrInvalidProgression)
+		assert.Nil(t, invalid)
+	})
+	t.Run("same member declared present and missing", func(t *testing.T) {
+		bad := progressionSupport("C", progressionMajor)
+		bad.Reading.Present = []harmony.Member{root}
+		bad.Reading.Missing = []harmony.Member{root}
+		req := harmony.ProgressionRequest{Sections: []harmony.HarmonicSection{progressionSection(0, 16, bad)}}
+		invalid, err := harmony.AnalyzeProgression(system.Traditional(), req)
+		require.ErrorIs(t, err, harmony.ErrInvalidProgression)
+		assert.Nil(t, invalid)
+	})
 }
 
 // K-9b: the presence of a root and a known inversion are independent.

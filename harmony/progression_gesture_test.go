@@ -54,14 +54,14 @@ func progressionMember(t *testing.T, out *harmony.Progression, path []harmony.Ch
 func TestAnalyzeProgressionLocalContour(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
-		name                string
+		name, rule          string
 		pitches             []string
 		approach, departure string
 	}{
-		{"passing", []string{"C4", "D4", "E4"}, "up-step", "up-step"},
-		{"neighbor", []string{"C4", "D4", "C4"}, "up-step", "down-step"},
-		{"appoggiatura", []string{"C4", "A4", "G4"}, "up-leap", "down-step"},
-		{"escape", []string{"G4", "A4", "E4"}, "up-step", "down-leap"},
+		{"passing", "non-chord-tone/inv-3", []string{"C4", "D4", "E4"}, "up-step", "up-step"},
+		{"neighbor", "non-chord-tone/inv-4", []string{"C4", "D4", "C4"}, "up-step", "down-step"},
+		{"appoggiatura", "non-chord-tone/inv-5", []string{"C4", "A4", "G4"}, "up-leap", "down-step"},
+		{"escape", "non-chord-tone/inv-6", []string{"G4", "A4", "E4"}, "up-step", "down-leap"},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -72,6 +72,7 @@ func TestAnalyzeProgressionLocalContour(t *testing.T) {
 			path := progressionPath(0)
 			f := progressionGesture(t, got, tc.name, "confirmed", path, 4, 8)
 			assert.Contains(t, f.Sounds, 1)
+			progressionRequireRule(t, f, tc.rule, "non-chord-tone/op-2", "progression/НГ-2")
 			progressionMember(t, got, path, 4, 8, 1, "nonmember", "confirmed", "")
 			for i, value := range []string{tc.approach, tc.departure} {
 				matched := false
@@ -87,16 +88,16 @@ func TestAnalyzeProgressionLocalContour(t *testing.T) {
 	}
 }
 
-func progressionSuspension(first, last string, oldChord, newChord harmony.HarmonicSupport, linked bool) (harmony.ProgressionRequest, score.PartID) {
+func progressionSuspension(first, last string, oldChord, newChord harmony.HarmonicSupport, preparation duration.Base, change int, linked bool) (harmony.ProgressionRequest, score.PartID) {
 	line := progressionLine{{
 		{base: duration.Quarter},
-		{pitch: first, base: duration.Quarter, tie: linked},
+		{pitch: first, base: preparation, tie: linked},
 		{pitch: first, base: duration.Sixteenth},
 		{pitch: last, base: duration.Sixteenth},
 	}}
 	s, ids := progressionScore(progressionFourFour(), line)
 	return harmony.ProgressionRequest{Score: s, Sections: []harmony.HarmonicSection{
-		progressionSection(0, 8, oldChord), progressionSection(8, 10, newChord),
+		progressionSection(0, change, oldChord), progressionSection(change, change+2, newChord),
 	}}, ids[0]
 }
 
@@ -121,35 +122,48 @@ func TestAnalyzeProgressionSuspensionMetric(t *testing.T) {
 	} {
 		t.Run(contour.name, func(t *testing.T) {
 			t.Parallel()
-			for _, metric := range []struct{ name, supplied, relation, source, status, reason string }{
-				{"confirmed", "", "stronger", "explicit", "confirmed", ""},
-				{"unknown", "", "unknown", "unknown", "insufficient", "no-metric-comparison"},
-				{"too weak", "weaker", "weaker", "explicit", "outside-rule", "metric-condition-failed"},
-				{"equal", "equal", "equal", "explicit", "outside-rule", "metric-condition-failed"},
+			for _, metric := range []struct {
+				name                                                   string
+				change                                                 int
+				preparation                                            duration.Base
+				givenPrep, givenResolution                             string
+				wantPrep, prepSource, wantResolution, resolutionSource string
+				status, reason                                         string
+			}{
+				{"confirmed", 8, duration.Quarter, "", "stronger", "stronger", "grid", "stronger", "explicit", "confirmed", ""},
+				{"unknown resolution", 8, duration.Quarter, "", "", "stronger", "grid", "unknown", "unknown", "insufficient", "no-metric-comparison"},
+				{"weak against resolution", 8, duration.Quarter, "", "weaker", "stronger", "grid", "weaker", "explicit", "outside-rule", "metric-condition-failed"},
+				{"equal to resolution", 8, duration.Quarter, "", "equal", "stronger", "grid", "equal", "explicit", "outside-rule", "metric-condition-failed"},
+				{"equal grid weights leave preparation unknown", 12, duration.Half, "", "stronger", "unknown", "unknown", "stronger", "explicit", "insufficient", "no-metric-comparison"},
+				{"weak against preparation overrides unknown resolution", 12, duration.Half, "weaker", "", "weaker", "explicit", "unknown", "unknown", "outside-rule", "metric-condition-failed"},
 			} {
 				t.Run(metric.name, func(t *testing.T) {
 					t.Parallel()
+					change := metric.change
 					in, part := progressionSuspension(contour.first, contour.last, progressionSupport(contour.oldRoot, progressionMajor),
-						progressionSupport(contour.newRoot, progressionMajor), true)
-					switch metric.name {
-					case "confirmed":
+						progressionSupport(contour.newRoot, progressionMajor), metric.preparation, change, true)
+					if metric.givenPrep != "" {
+						in.Metric = append(in.Metric, harmony.MetricPair{Part: part, A: progressionTick(change), B: progressionTick(4), Relation: metric.givenPrep})
+					}
+					switch metric.givenResolution {
+					case "stronger":
 						// Reverse order exercises inversion of a supplied relation.
-						in.Metric = []harmony.MetricPair{{Part: part, A: progressionTick(9), B: progressionTick(8), Relation: "weaker"}}
-					case "too weak", "equal":
-						in.Metric = []harmony.MetricPair{{Part: part, A: progressionTick(8), B: progressionTick(9), Relation: metric.supplied}}
+						in.Metric = append(in.Metric, harmony.MetricPair{Part: part, A: progressionTick(change + 1), B: progressionTick(change), Relation: "weaker"})
+					case "weaker", "equal":
+						in.Metric = append(in.Metric, harmony.MetricPair{Part: part, A: progressionTick(change), B: progressionTick(change + 1), Relation: metric.givenResolution})
 					}
 					got := progressionAnalyze(t, in)
 					require.Len(t, got.Sounds, 2)
 					require.Len(t, got.Sounds[0].Sources, 2)
 					assert.Equal(t, measure.MustNewAddress(1, progressionTick(4)), got.Sounds[0].Sources[0].Address)
-					assert.Equal(t, measure.MustNewAddress(1, progressionTick(8)), got.Sounds[0].Sources[1].Address)
-					progressionMember(t, got, progressionPath(0), 4, 8, 0, "member", "confirmed", "")
-					progressionMember(t, got, progressionPath(1), 8, 9, 0, "nonmember", "confirmed", "")
-					f := progressionGesture(t, got, contour.name, metric.status, progressionPath(0, 1), 8, 9)
+					assert.Equal(t, measure.MustNewAddress(1, progressionTick(change)), got.Sounds[0].Sources[1].Address)
+					progressionMember(t, got, progressionPath(0), 4, change, 0, "member", "confirmed", "")
+					progressionMember(t, got, progressionPath(1), change, change+1, 0, "nonmember", "confirmed", "")
+					f := progressionGesture(t, got, contour.name, metric.status, progressionPath(0, 1), change, change+1)
 					assert.Equal(t, metric.reason, f.Reason)
 					require.Len(t, f.Metric, 2)
-					progressionMetric(t, f, part, 8, 4, "stronger", "grid", 0)
-					progressionMetric(t, f, part, 8, 9, metric.relation, metric.source, 1)
+					progressionMetric(t, f, part, change, 4, metric.wantPrep, metric.prepSource, 0)
+					progressionMetric(t, f, part, change, change+1, metric.wantResolution, metric.resolutionSource, 1)
 				})
 			}
 		})
@@ -157,14 +171,18 @@ func TestAnalyzeProgressionSuspensionMetric(t *testing.T) {
 
 	t.Run("reattack at the boundary", func(t *testing.T) {
 		t.Parallel()
-		in, part := progressionSuspension("C4", "B3", progressionSupport("C", progressionMajor), progressionSupport("G", progressionMajor), false)
+		in, part := progressionSuspension("C4", "B3", progressionSupport("C", progressionMajor), progressionSupport("G", progressionMajor), duration.Quarter, 8, false)
 		in.Metric = []harmony.MetricPair{{Part: part, A: progressionTick(8), B: progressionTick(9), Relation: "stronger"}}
 		got := progressionAnalyze(t, in)
 		require.Len(t, got.Sounds, 3)
 		require.Len(t, got.Sounds[0].Sources, 1)
 		require.Len(t, got.Sounds[1].Sources, 1)
-		assert.False(t, progressionHas(got, "OMT", "gesture", "suspension", nil))
-		progressionFinding(t, got, "", "contour", "reattack", "confirmed", nil)
+		assert.Equal(t, measure.MustNewAddress(1, progressionTick(4)), got.Sounds[0].Sources[0].Address)
+		assert.Equal(t, measure.MustNewAddress(1, progressionTick(8)), got.Sounds[1].Sources[0].Address)
+		assert.True(t, got.Sounds[0].End.Equal(got.Sounds[1].Start))
+		assert.True(t, got.Sounds[0].Pitch.Equal(got.Sounds[1].Pitch))
+		reattack := progressionFinding(t, got, "", "contour", "reattack", "confirmed", nil)
+		assert.Equal(t, []int{0, 1}, reattack.Sounds)
 	})
 }
 
