@@ -4,10 +4,12 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/go-muse/musex/cents"
 	"github.com/go-muse/musex/duration"
 	"github.com/go-muse/musex/format/musicxml"
 	"github.com/go-muse/musex/harmony"
 	"github.com/go-muse/musex/mode"
+	"github.com/go-muse/musex/note"
 	"github.com/go-muse/musex/spelling"
 	"github.com/go-muse/musex/system"
 	"github.com/go-muse/musex/track"
@@ -149,6 +151,12 @@ func TestCoincidentKeyChangesAreIndependentOfPitchMode(t *testing.T) {
 	requireActiveKey(t, s, 1, origin, s.Keys[1])
 	requireNoActiveKey(t, w, 2, origin)
 	requireNoActiveKey(t, s, 2, origin)
-	assert.Equal(t, [][]ev{{at("0/1", "C4", "w:1")}}, allEvents(t, w))
-	assert.Equal(t, [][]ev{{at("0/1", "B♭3", "w:1")}}, allEvents(t, s))
+	writtenSounds := w.Track.MustSoundingAt(origin)
+	soundingSounds := s.Track.MustSoundingAt(origin)
+	require.Len(t, writtenSounds, 1)
+	require.Len(t, soundingSounds, 1)
+	wantWritten := note.MustFromASPN(spelling.C(), 4, cents.Zero(), nil)
+	wantSounding := note.MustFromASPN(spelling.BFlat(), 3, cents.Zero(), nil)
+	assert.True(t, writtenSounds[0].Note.Equal(wantWritten), "written pitch: %v", writtenSounds[0].Note)
+	assert.True(t, soundingSounds[0].Note.Equal(wantSounding), "sounding pitch: %v", soundingSounds[0].Note)
 }

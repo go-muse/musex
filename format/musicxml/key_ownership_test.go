@@ -100,12 +100,19 @@ func TestPartAndResultEqualityIncludeOrderedKeySources(t *testing.T) {
 
 	const sameFifthsNewSource = `<key id="source"><fifths>1</fifths></key>`
 	base := traditionalKey(0, 1) + traditionalKey(0, 1)
-	left, right := importKeyFixture(t, base), importKeyFixture(t, base)
-	withSourceID := importKeyFixture(t, sameFifthsNewSource+traditionalKey(0, 1))
+	fixture := keyFixture(base)
+	sharedInstrument := musicxml.WithInstruments(newCountingRule().rule())
+	left := importChordDocument(t, fixture, sharedInstrument)
+	right := importChordDocument(t, fixture, sharedInstrument)
+	withSourceID := importChordDocument(t, keyFixture(sameFifthsNewSource+traditionalKey(0, 1)), sharedInstrument)
 	require.Len(t, left.Parts[0].Keys, 2)
 	require.Len(t, right.Parts[0].Keys, 2)
 	require.Len(t, withSourceID.Parts[0].Keys, 2)
 
+	require.True(t, left.Parts[0].Track.Equal(right.Parts[0].Track))
+	require.True(t, left.Parts[0].Track.Equal(withSourceID.Parts[0].Track))
+	require.True(t, left.Report.Equal(withSourceID.Report))
+	assert.True(t, left.Parts[0].Keys[0].Equal(right.Parts[0].Keys[0]))
 	assert.True(t, left.Equal(right))
 	assert.True(t, left.Parts[0].Equal(right.Parts[0]))
 	assert.False(t, left.Parts[0].Keys[0].Equal(left.Parts[0].Keys[1]), "source order is part of the address")
