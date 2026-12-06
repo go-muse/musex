@@ -301,20 +301,20 @@ func TestTempoControlExamples(t *testing.T) {
 		{
 			name:    "КП-11в13 case 1: a sound with tempo 0",
 			xd:      kp11v13(1),
-			entries: []musicxml.Entry{loss(measureSound, m1("0"), musicxml.ReasonZeroTempo)},
+			entries: []musicxml.Entry{loss(measureSound, m1("0"), musicxml.ReasonZeroTempo, attr("tempo"))},
 		},
 		{
 			name:    "КП-11в13 case 2: a sound with tempo 0 beside a metronome",
 			xd:      kp11v13(2),
 			tmap:    tempoMap(tq(90)),
-			entries: []musicxml.Entry{loss(directionSound, m1("0"), musicxml.ReasonZeroTempo)},
+			entries: []musicxml.Entry{loss(directionSound, m1("0"), musicxml.ReasonZeroTempo, attr("tempo"))},
 		},
 		{
 			name:    "КП-11в14 two parts: the first by traversal acts",
 			xd:      kp11v14(),
 			tmap:    tempoMap(tq(120), chg("1", tq(80))),
 			times:   []noteTime{lasts(0, "1", 2, 1, 5, 1), lasts(1, "1", 2, 1, 5, 1)},
-			entries: []musicxml.Entry{loss(measureSound, p2(m2p("0")), other)},
+			entries: []musicxml.Entry{loss(measureSound, p2(m2p("0")), other, attr("tempo"))},
 			extra: func(t *testing.T, res *musicxml.Result) {
 				require.Len(t, res.Parts, 2)
 				assert.Equal(t, "P1", res.Parts[0].File.ID)
@@ -327,7 +327,7 @@ func TestTempoControlExamples(t *testing.T) {
 			timewise: true,
 			tmap:     tempoMap(tq(120), chg("1", tq(80))),
 			times:    []noteTime{lasts(0, "1", 2, 1, 5, 1), lasts(1, "1", 2, 1, 5, 1)},
-			entries:  []musicxml.Entry{loss(measureSound, p2(m2p("0")), other)},
+			entries:  []musicxml.Entry{loss(measureSound, p2(m2p("0")), other, attr("tempo"))},
 		},
 		{
 			name:  "КП-11в16 the tempo only in the second part",
@@ -344,7 +344,7 @@ func TestTempoControlExamples(t *testing.T) {
 		{
 			name:    "КП-11в18 the tempo only after the start, without Н-г",
 			xd:      kp11v18(),
-			entries: []musicxml.Entry{loss(measureSound, m2p("0"), musicxml.ReasonNoInitialTempo)},
+			entries: []musicxml.Entry{loss(measureSound, m2p("0"), musicxml.ReasonNoInitialTempo, attr("tempo"))},
 		},
 		{
 			name:  "КП-11в18 the tempo only after the start, with Н-г ♩ = 120",
@@ -360,9 +360,9 @@ func TestTempoControlExamples(t *testing.T) {
 			entries: []musicxml.Entry{loss(measureSound, m1("0"), 0, attr("dynamics"))},
 		},
 		{
-			name:    "КП-11в19 case 2: a sound without tempo is lost whole",
+			name:    "КП-11в19 case 2: sound retains its source and loses dynamics",
 			xd:      kp11v19(2),
-			entries: []musicxml.Entry{loss(measureSound, m1("0"), 0)},
+			entries: []musicxml.Entry{loss(measureSound, m1("0"), 0, attr("dynamics"))},
 		},
 		{
 			name:  "КП-11в20 a decimal tempo",
@@ -453,7 +453,7 @@ func TestTempoControlExamples(t *testing.T) {
 			times: []noteTime{endsAt(0, "0", 12, 5), endsAt(1, "0", 12, 5)},
 			entries: []musicxml.Entry{
 				conv(metronomeElement, moved, p2(m1("0"))),
-				loss(directionSound, p2(m1("0")), other),
+				loss(directionSound, p2(m1("0")), other, attr("tempo")),
 			},
 		},
 	})
@@ -673,13 +673,13 @@ func TestMetronomeAndNumbers(t *testing.T) {
 		tempoCase{
 			name:    "sound tempo -0 is a zero tempo",
 			xd:      onePart(bar1(tempoSound("-0"), c4w())),
-			entries: []musicxml.Entry{loss(measureSound, m1("0"), musicxml.ReasonZeroTempo)},
+			entries: []musicxml.Entry{loss(measureSound, m1("0"), musicxml.ReasonZeroTempo, attr("tempo"))},
 		},
 		tempoCase{
 			name:    "a sound in a direction without tempo is lost without a reason",
 			xd:      onePart(bar1(direction(metro("quarter", 0, "60"), soundEl(` dynamics="80"`)), c4w())),
 			tmap:    tempoMap(tq(60)),
-			entries: []musicxml.Entry{loss(directionSound, m1("0"), 0)},
+			entries: []musicxml.Entry{loss(directionSound, m1("0"), 0, attr("dynamics"))},
 		},
 		tempoCase{
 			name: "a transferred sound in a direction with other attributes gives one loss of parts",
@@ -729,7 +729,7 @@ func TestTempoKindsAndPositions(t *testing.T) {
 			name:    "kind 3: a sound with tempo 0 does not make the direction kind 2",
 			xd:      onePart(bar1(direction(metro("quarter", 0, "72"), tempoSound("0")), c4w())),
 			tmap:    tempoMap(tq(72)),
-			entries: []musicxml.Entry{loss(directionSound, m1("0"), musicxml.ReasonZeroTempo)},
+			entries: []musicxml.Entry{loss(directionSound, m1("0"), musicxml.ReasonZeroTempo, attr("tempo"))},
 		},
 		{
 			name: "kind 2: the offset inside the sound takes precedence over the offset of the direction with sound yes",
@@ -828,7 +828,7 @@ func TestOneChangePerPosition(t *testing.T) {
 			name:    "different speeds at one position of one part: the first by document order",
 			xd:      onePart(bar1(tempoSound("120"), tempoSound("60"), c4w())),
 			tmap:    tempoMap(tq(120)),
-			entries: []musicxml.Entry{loss(measureSound, m1("0"), other)},
+			entries: []musicxml.Entry{loss(measureSound, m1("0"), other, attr("tempo"))},
 		},
 		{
 			name: "one speed in different records: the first exact metronome with that speed",
@@ -967,7 +967,7 @@ func TestTempoReport(t *testing.T) {
 			tmap: tempoMap(tq(120)),
 			entries: []musicxml.Entry{
 				loss("direction-type/words", m1("0"), 0),
-				loss(measureSound, m1("0"), other),
+				loss(measureSound, m1("0"), other, attr("tempo")),
 				loss("direction-type/words", m1("0"), 0),
 				loss("note/lyric", v1("0"), 0),
 				loss("direction-type/words", p2(m1("0")), 0),
@@ -1005,10 +1005,10 @@ func TestTempoReport(t *testing.T) {
 				loss(metronomeElement, m2p("0"), 0),
 				loss(metronomeElement, m2p("0"), musicxml.ReasonZeroTempo),
 				loss(metronomeElement, m2p("0"), noInitial),
-				loss(directionSound, m2p("0"), noInitial),
-				loss(measureSound, m2p("0"), musicxml.ReasonZeroTempo),
-				loss(measureSound, m2p("0"), noInitial),
-				loss(measureSound, m2p("0"), 0),
+				loss(directionSound, m2p("0"), noInitial, attr("tempo")),
+				loss(measureSound, m2p("0"), musicxml.ReasonZeroTempo, attr("tempo")),
+				loss(measureSound, m2p("0"), noInitial, attr("tempo")),
+				loss(measureSound, m2p("0"), 0, attr("dynamics")),
 			},
 		},
 		{
@@ -1026,7 +1026,7 @@ func TestTempoReport(t *testing.T) {
 	t.Run("the new values are found by the selection methods", func(t *testing.T) {
 		t.Parallel()
 		r := mustImportText(t, kp11v29().partwise()).Report
-		assert.Equal(t, []musicxml.Entry{loss(directionSound, p2(m1("0")), musicxml.ReasonOtherTempoSamePosition)},
+		assert.Equal(t, []musicxml.Entry{loss(directionSound, p2(m1("0")), musicxml.ReasonOtherTempoSamePosition, attr("tempo"))},
 			withoutComments(r.ByReason(musicxml.ReasonOtherTempoSamePosition)))
 		assert.Equal(t, []musicxml.Entry{conv(metronomeElement, moved, p2(m1("0")))},
 			withoutComments(r.ByConversion(moved)))
