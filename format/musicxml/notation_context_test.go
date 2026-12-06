@@ -273,3 +273,52 @@ func TestNotationEverySoundAttributeCountsAsContent(t *testing.T) {
 		})
 	}
 }
+
+func TestNotationDirectionOffsetPropagationToSound(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name, attribute string
+		soundNumerator  int
+	}{
+		{"sound yes", ` sound="yes"`, 2},
+		{"sound no", ` sound="no"`, 1},
+		{"sound absent", "", 1},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			fixture := onePart(meas("17", attributes(divisions("2"), timeSig("4", "4"), "<staves>2</staves>"),
+				c4("2", "quarter"), `<direction><direction-type><words/></direction-type><offset`+tt.attribute+`>2</offset><voice>1</voice><staff>2</staff><sound/></direction>`, c4("6", "half")))
+			n := notationImport(t, fixture, false).Notation
+			s := notationStructure(t, n)
+			part := notationID(t, n, "P1")
+			staves, e := s.Staves(part)
+			require.NoError(t, e)
+			require.Len(t, staves, 2)
+			voices, e := s.Voices(part)
+			require.NoError(t, e)
+			require.Len(t, voices, 1)
+			expectedScope := score.StructureScope{Part: part, Voice: voices[0].ID, Staff: staves[1].ID}
+			_, directionChange := declarationChange(t, n, "direction")
+			_, soundChange := declarationChange(t, n, "sound")
+			assert.Equal(t, expectedScope, directionChange.Scope)
+			assert.Equal(t, expectedScope, soundChange.Scope)
+			assert.True(t, directionChange.Point.Offset.Equal(fraction.MustNew(1, 2)), "direction keeps its own displayed position")
+			assert.True(t, soundChange.Point.Offset.Equal(fraction.MustNew(tt.soundNumerator, 4)), "only sound=yes propagates the direction offset")
+			assert.Equal(t, directionChange.Point.Measure, soundChange.Point.Measure)
+			for _, change := range []score.ContextChange{directionChange, soundChange} {
+				occurrence := notationOccurrence(t, s, change.Node)
+				require.NotNil(t, occurrence.Point)
+				assert.Equal(t, expectedScope.Part, occurrence.Part)
+				assert.Equal(t, expectedScope.Voice, occurrence.Voice.Target)
+				assert.Equal(t, expectedScope.Staff, occurrence.Staff.Target)
+				assert.Equal(t, change.Point.Measure, occurrence.Point.Measure)
+				assert.True(t, change.Point.Offset.Equal(occurrence.Point.Offset))
+				history, e := s.History(change.Key, expectedScope)
+				require.NoError(t, e)
+				require.Len(t, history, 1)
+				assert.Equal(t, change.Node, history[0].Node)
+			}
+		})
+	}
+}

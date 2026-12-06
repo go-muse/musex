@@ -154,7 +154,7 @@ func TestNotationUnmatchedPartGroups(t *testing.T) {
 
 func TestNotationDocumentMutationAndSourceDistinctEquality(t *testing.T) {
 	t.Parallel()
-	fixture := onePart(bar1(c4w().withAttrs(` id="note"`)))
+	fixture := onePart(bar1(c4w().withAttrs(` id="note"`).withStaff("1")))
 	doc := decodeText(t, fixture.partwise())
 	pw, ok := mx.AsScorePartwise(doc)
 	require.True(t, ok)
@@ -164,9 +164,12 @@ func TestNotationDocumentMutationAndSourceDistinctEquality(t *testing.T) {
 	for i := range pw.Part[0].Measure[0].Content {
 		entry := &pw.Part[0].Measure[0].Content[i]
 		if entry.Note != nil {
-			entry.Note.ID = new("changed")
-			entry.Note.Voice = new("")
-			entry.Note.Staff = new(mx.PositiveInteger(1))
+			require.NotNil(t, entry.Note.ID)
+			require.NotNil(t, entry.Note.Voice)
+			require.NotNil(t, entry.Note.Staff)
+			*entry.Note.ID = "changed"
+			*entry.Note.Voice = ""
+			*entry.Note.Staff = 2
 		}
 	}
 	after, e := musicxml.Import(doc)
@@ -176,6 +179,12 @@ func TestNotationDocumentMutationAndSourceDistinctEquality(t *testing.T) {
 	old, e := before.Notation.FindXMLID("note")
 	require.NoError(t, e)
 	require.Len(t, old, 1)
+	source, found, e := before.Notation.Source(old[0])
+	require.NoError(t, e)
+	require.True(t, found)
+	assert.Equal(t, new("note"), source.XMLID)
+	assert.Equal(t, new("1"), source.Voice)
+	assert.Equal(t, new(uint64(1)), source.Staff)
 	changed, e := before.Notation.FindXMLID("changed")
 	require.NoError(t, e)
 	assert.Nil(t, changed)
