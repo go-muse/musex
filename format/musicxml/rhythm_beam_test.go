@@ -46,33 +46,47 @@ func TestRhythmBeamsLevelsFanHooksAndCrossStaff(t *testing.T) {
 		for _, m := range ms {
 			rhythmStatus(t, m.Defaults, score.ResolutionResolved, "")
 		}
+		sources := notationSources(t, n, "beam")
+		require.Len(t, sources, 8)
+		for i, name := range []string{"a", "a", "b", "b", "c", "hook", "next-a", "next-b"} {
+			assert.Equal(t, sources[i].Node, ms[i].Node)
+			assert.Equal(t, notationID(t, n, name), ms[i].Note)
+		}
+		part, voice := notationID(t, n, "P1"), rhythmScope(t, n, "a").Voice
+		a, b, c := notationID(t, n, "a"), notationID(t, n, "b"), notationID(t, n, "c")
+		nextA, nextB := notationID(t, n, "next-a"), notationID(t, n, "next-b")
+		want := []musicxml.BeamGroup{
+			{Key: sources[0].Node, Part: part, Voice: voice, Level: 1, Start: a, Stop: c, Markers: []score.StructureID{sources[0].Node, sources[2].Node, sources[4].Node}, Members: []score.StructureID{a, b, c}},
+			{Key: sources[1].Node, Part: part, Voice: voice, Level: 2, Start: a, Stop: b, Markers: []score.StructureID{sources[1].Node, sources[3].Node}, Members: []score.StructureID{a, b}},
+			{Key: sources[5].Node, Part: part, Voice: voice, Level: 1, Hook: "forward hook", Markers: []score.StructureID{sources[5].Node}, Members: rhythmMembers(t, n, "hook")},
+			{Key: sources[6].Node, Part: part, Voice: voice, Level: 1, Start: nextA, Stop: nextB, Markers: []score.StructureID{sources[6].Node, sources[7].Node}, Members: []score.StructureID{nextA, nextB}},
+		}
+		check := func(expected, got musicxml.BeamGroup) {
+			t.Helper()
+			rhythmStatus(t, got.Reading, score.ResolutionResolved, "")
+			// Resolved Related permits nil or an empty slice. All group fields
+			// below have exact, nonempty expected lists and source-derived IDs.
+			got.Reading = musicxml.RhythmStatus{}
+			assert.Equal(t, expected, got)
+		}
 		gs, err := n.Beams(score.StructureScope{})
 		require.NoError(t, err)
-		require.Len(t, gs, 4)
-		for _, g := range gs {
-			rhythmStatus(t, g.Reading, score.ResolutionResolved, "")
-			assert.NotZero(t, g.Key)
-			assert.NotEmpty(t, g.Markers)
-			assert.NotZero(t, g.Voice)
-			switch {
-			case g.Hook != "":
-				assert.Equal(t, "forward hook", g.Hook)
-				assert.Equal(t, rhythmMembers(t, n, "hook"), g.Members)
-				assert.Zero(t, g.Start)
-				assert.Zero(t, g.Stop)
-			case g.Level == 2:
-				assert.Equal(t, rhythmMembers(t, n, "a", "b"), g.Members)
-			case g.Start == notationID(t, n, "a"):
-				assert.Equal(t, rhythmMembers(t, n, "a", "b", "c"), g.Members)
-				assert.Equal(t, notationID(t, n, "c"), g.Stop)
-			default:
-				assert.Equal(t, rhythmMembers(t, n, "next-a", "next-b"), g.Members)
+		require.Len(t, gs, len(want))
+		seen := map[score.StructureID]int{}
+		for i, g := range gs {
+			check(want[i], g)
+			for _, id := range g.Markers {
+				seen[id]++
 			}
 		}
-		s := rhythmScope(t, n, "b")
-		filtered, err := n.Beams(s)
+		for _, source := range sources {
+			assert.Equal(t, 1, seen[source.Node], "each raw beam belongs to exactly one expected group")
+		}
+		filtered, err := n.Beams(rhythmScope(t, n, "b"))
 		require.NoError(t, err)
-		assert.GreaterOrEqual(t, len(filtered), 2)
+		require.Len(t, filtered, 2)
+		check(want[0], filtered[0])
+		check(want[1], filtered[1])
 	})
 }
 
