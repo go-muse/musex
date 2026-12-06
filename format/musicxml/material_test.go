@@ -199,8 +199,19 @@ func TestMaterialIndependentRolesRhythmAndVisibility(t *testing.T) {
 					} else {
 						assert.Contains(t, materialIDs(rows), m.Node)
 					}
-					if tc.cue || tc.kind != musicxml.MaterialPitch {
+					if tc.cue || tc.kind == musicxml.MaterialUnpitched {
 						assert.NotEqual(t, musicxml.MaterialProjected, m.Projection)
+					}
+					if tc.kind == musicxml.MaterialRest {
+						assert.Equal(t, musicxml.MaterialProjected, m.Projection)
+						projections, err := r.Notation.Projections(m.Node)
+						require.NoError(t, err)
+						require.Len(t, projections, 1)
+						p := projections[0]
+						entries := r.Parts[p.PartIndex].Track.MustEntries(p.Place.Voice, p.Place.Bar)
+						require.Greater(t, len(entries), p.Place.Index)
+						assert.Equal(t, event.KindRest, entries[p.Place.Index].Event.Kind())
+						assert.Equal(t, -1, p.NoteIndex)
 					}
 				})
 			}

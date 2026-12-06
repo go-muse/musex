@@ -17,8 +17,11 @@ import (
 
 func TestMaterialSnapshotsOwnNestedDataAndAreConcurrent(t *testing.T) {
 	t.Parallel()
-	fixture := onePart(materialBar(materialSlash("start", "1", ""), c4("4", "quarter").withAlter("0.5").withTuplet(3, 2, "").withAttrs(` id="subject" print-object="yes"`).withStaff("1"),
-		unpitchedNote("4", "quarter").withAttrs(` id="unpitched"`), rest("4", "quarter").withAttrs(` id="rest"`), materialSlash("stop", "1", "")))
+	fixture := onePart(materialBar(materialSlash("start", "1", ""),
+		c4("4", "quarter").withAlter("0.5").withDots(1).withTuplet(3, 2, "").withAttrs(` id="subject" print-object="yes"`).withStaff("1"),
+		unpitchedNote("4", "quarter").withAttrs(` id="unpitched"`),
+		`<note id="rest"><rest measure="no"><display-step>F</display-step><display-octave>5</display-octave></rest><duration>4</duration><voice>1</voice><type>quarter</type></note>`,
+		materialSlash("stop", "1", "")))
 	for _, tw := range []bool{false, true} {
 		t.Run(fmt.Sprint(tw), func(t *testing.T) {
 			t.Parallel()
@@ -30,57 +33,258 @@ func TestMaterialSnapshotsOwnNestedDataAndAreConcurrent(t *testing.T) {
 			input := notationAliasCarriers(t, doc)
 			r, err := musicxml.Import(doc)
 			require.NoError(t, err)
-			before := material(t, r.Notation, "subject")
+			n := r.Notation
+			part, subjectID := notationID(t, n, "P1"), notationID(t, n, "subject")
+			occurrence := notationOccurrence(t, notationStructure(t, n), subjectID)
+			require.NotNil(t, occurrence.Point)
+			// Only scalar identity/order values are captured. No expected pointer or
+			// slice is borrowed from a result whose ownership is being tested.
+			measureID, sourceOrder := occurrence.Point.Measure, occurrence.Point.Order
+			declarations, err := n.DivisionsChanges(part)
+			require.NoError(t, err)
+			require.Len(t, declarations, 1)
+			divisionsID := declarations[0].Node
+			markers, err := n.SlashMarkers(score.StructureScope{Part: part})
+			require.NoError(t, err)
+			require.Len(t, markers, 2)
+			require.NotNil(t, markers[0].Point)
+			require.NotNil(t, markers[1].Point)
+			require.NotNil(t, markers[0].Number)
+			require.NotNil(t, markers[1].Number)
+			startID, stopID := markers[0].Node, markers[1].Node
+			startOwner, stopOwner := markers[0].Owner, markers[1].Owner
+			startOrder, stopOrder := markers[0].Point.Order, markers[1].Point.Order
+			staffID := markers[0].Scope.Staff
+
+			checkSubject := func(m musicxml.NoteMaterial) {
+				t.Helper()
+				assert.Equal(t, subjectID, m.Node)
+				assert.Equal(t, subjectID, m.Head)
+				assert.Equal(t, musicxml.MaterialPitch, m.Kind)
+				assert.False(t, m.Cue)
+				assert.False(t, m.Grace)
+				assert.False(t, m.Chord)
+				assert.Equal(t, musicxml.MaterialProjected, m.Projection)
+				assert.Equal(t, musicxml.PlaybackPitched, m.Playback)
+				assert.Equal(t, musicxml.PitchSounding, m.PitchMode)
+				require.NotNil(t, m.Pitch)
+				assert.Equal(t, mx.Step("C"), m.Pitch.Step)
+				assert.Equal(t, mx.Octave(4), m.Pitch.Octave)
+				assert.Equal(t, new(mx.Semitones(0.5)), m.Pitch.Alter)
+				assertMaterialTime(t, m, "0/1", "1/4", "1/4")
+				assert.Equal(t, measureID, m.Time.Start.Measure)
+				assert.Equal(t, sourceOrder, m.Time.Start.Order)
+				assert.Equal(t, divisionsID, m.Time.DivisionsNode)
+				assert.Equal(t, new(float64(4)), m.Time.Divisions)
+				assert.Equal(t, new(float64(4)), m.Time.SourceDuration)
+				assert.Equal(t, new("quarter"), m.Rhythm.Type)
+				assert.Equal(t, 1, m.Rhythm.Dots)
+				assert.Equal(t, new(uint64(3)), m.Rhythm.ActualNotes)
+				assert.Equal(t, new(uint64(2)), m.Rhythm.NormalNotes)
+				require.True(t, m.Rhythm.Written.IsSet())
+				assert.Equal(t, "1/4", m.Rhythm.Written.MustDuration().MustFraction().String())
+				assert.Equal(t, new(mx.YesNo("yes")), m.PrintObject)
+				assert.Equal(t, "C4{50}", noteText(m.Note))
+				require.Len(t, m.Slash, 1)
+				assert.Equal(t, []score.StructureID{startID, stopID}, m.Slash[0].Markers)
+				assert.Equal(t, score.ResolutionResolved, m.Slash[0].Resolution)
+				assert.Equal(t, score.ResolutionUnavailable, m.Slash[0].Applicability)
+			}
+			damageSubject := func(m *musicxml.NoteMaterial) {
+				t.Helper()
+				require.NotNil(t, m.Pitch)
+				require.NotNil(t, m.Pitch.Alter)
+				require.NotNil(t, m.Time.Start)
+				require.NotNil(t, m.Time.End)
+				require.NotNil(t, m.Time.SourceDuration)
+				require.NotNil(t, m.Time.Divisions)
+				require.NotNil(t, m.Rhythm.Type)
+				require.NotNil(t, m.Rhythm.ActualNotes)
+				require.NotNil(t, m.Rhythm.NormalNotes)
+				require.NotNil(t, m.PrintObject)
+				m.Pitch.Step = mx.Step("G")
+				m.Pitch.Octave = 8
+				*m.Pitch.Alter = 2
+				*m.Time.SourceDuration = 9
+				*m.Time.Divisions = 99
+				m.Time.Start.Measure = 0
+				m.Time.Start.Offset = fraction.FromInt(9)
+				m.Time.Start.Order = 0
+				*m.Time.End = fraction.FromInt(9)
+				m.Time.Length = fraction.Zero()
+				m.Time.DivisionsNode = 0
+				*m.Rhythm.Type = "whole"
+				m.Rhythm.Dots = 9
+				*m.Rhythm.ActualNotes = 9
+				*m.Rhythm.NormalNotes = 9
+				require.NoError(t, m.Rhythm.Written.UnmarshalText([]byte("1")))
+				*m.PrintObject = mx.YesNo("no")
+				m.Note.MustSetASPN(8)
+				require.Len(t, m.Slash, 1)
+				require.Len(t, m.Slash[0].Markers, 2)
+				m.Slash[0].Markers[0] = 0
+				m.Slash[0].Markers[1] = 0
+				m.Slash[0].Resolution = score.ResolutionAmbiguous
+				m.Slash[0].Applicability = score.ResolutionResolved
+				m.Node = 0
+				m.Head = 0
+				m.Kind = musicxml.MaterialRest
+				m.Cue = true
+				m.Grace = true
+				m.Chord = true
+				m.Projection = musicxml.MaterialNotProjected
+				m.Playback = musicxml.PlaybackSilent
+				m.PitchMode = 0
+			}
+			checkOtherPayloads := func() {
+				t.Helper()
+				u := material(t, n, "unpitched")
+				require.NotNil(t, u.Unpitched)
+				assert.Equal(t, new(mx.Step("E")), u.Unpitched.DisplayStep)
+				assert.Equal(t, new(mx.Octave(4)), u.Unpitched.DisplayOctave)
+				z := material(t, n, "rest")
+				require.NotNil(t, z.Rest)
+				assert.Equal(t, new(mx.Step("F")), z.Rest.DisplayStep)
+				assert.Equal(t, new(mx.Octave(5)), z.Rest.DisplayOctave)
+				assert.Equal(t, new(mx.YesNo("no")), z.Rest.Measure)
+			}
+			// Change input-owned nested data, then compare against literal originals.
 			*input.notes[0].Pitch.Alter = 1
-			*input.notes[0].Duration = 1
 			input.notes[0].Pitch.Step = mx.Step("G")
-			m := material(t, r.Notation, "subject")
-			require.NotNil(t, m.Pitch.Alter)
-			assert.Equal(t, float64(0.5), float64(*m.Pitch.Alter))
-			assert.Equal(t, mx.Step("C"), m.Pitch.Step)
-			*m.Pitch.Alter = 2
-			*m.Time.SourceDuration = 9
-			*m.Time.Divisions = 99
-			m.Time.Start.Offset = fraction.FromInt(9)
-			*m.Time.End = fraction.FromInt(9)
-			*m.Rhythm.Type = "whole"
-			*m.Rhythm.ActualNotes = 9
-			*m.Rhythm.NormalNotes = 9
-			*m.PrintObject = mx.YesNo("no")
-			require.NotEmpty(t, m.Slash)
-			m.Slash[0].Markers[0] = 0
-			u := material(t, r.Notation, "unpitched")
-			require.NotNil(t, u.Unpitched.DisplayStep)
+			input.notes[0].Pitch.Octave = 9
+			*input.notes[0].Duration = 1
+			input.notes[0].Type.Value = mx.NoteTypeValue("whole")
+			input.notes[0].Dot = nil
+			input.notes[0].TimeModification.ActualNotes = 9
+			input.notes[0].TimeModification.NormalNotes = 9
+			*input.notes[0].PrintObject = mx.YesNo("no")
+			*input.attributes[0].Divisions = 99
+			*input.notes[1].Unpitched.DisplayStep = mx.Step("G")
+			*input.notes[1].Unpitched.DisplayOctave = 9
+			*input.notes[2].Rest.DisplayStep = mx.Step("G")
+			*input.notes[2].Rest.DisplayOctave = 9
+			*input.notes[2].Rest.Measure = mx.YesNo("yes")
+			checkSubject(material(t, n, "subject"))
+			checkOtherPayloads()
+			returned := material(t, n, "subject")
+			damageSubject(&returned)
+			checkSubject(material(t, n, "subject"))
+			u := material(t, n, "unpitched")
 			*u.Unpitched.DisplayStep = mx.Step("G")
 			*u.Unpitched.DisplayOctave = 9
-			z := material(t, r.Notation, "rest")
-			z.Rest.Measure = new(mx.YesNo("yes"))
-			fresh := material(t, r.Notation, "subject")
-			assert.Equal(t, before.Pitch, fresh.Pitch)
-			assert.Equal(t, before.Time, fresh.Time)
-			assert.Equal(t, before.Rhythm.Type, fresh.Rhythm.Type)
-			assert.Equal(t, before.Rhythm.ActualNotes, fresh.Rhythm.ActualNotes)
-			assert.Equal(t, before.Slash, fresh.Slash)
-			assert.Equal(t, before.PrintObject, fresh.PrintObject)
-			assert.Equal(t, mx.Step("E"), *material(t, r.Notation, "unpitched").Unpitched.DisplayStep)
-			assert.Nil(t, material(t, r.Notation, "rest").Rest.Measure)
-			part := notationID(t, r.Notation, "P1")
-			changes, err := r.Notation.DivisionsChanges(part)
+			z := material(t, n, "rest")
+			*z.Rest.DisplayStep = mx.Step("G")
+			*z.Rest.DisplayOctave = 9
+			*z.Rest.Measure = mx.YesNo("yes")
+			checkOtherPayloads()
+
+			// Mutate the actual returned slice element, including its scalar fields.
+			rows, err := n.Notes(score.StructureScope{Part: part})
 			require.NoError(t, err)
-			changes[0].Value = 99
-			markers, err := r.Notation.SlashMarkers(score.StructureScope{})
+			require.Len(t, rows, 3)
+			damageSubject(&rows[0])
+			*rows[1].Unpitched.DisplayStep = mx.Step("G")
+			*rows[1].Unpitched.DisplayOctave = 9
+			*rows[2].Rest.DisplayStep = mx.Step("G")
+			*rows[2].Rest.DisplayOctave = 9
+			*rows[2].Rest.Measure = mx.YesNo("yes")
+			checkSubject(material(t, n, "subject"))
+			checkOtherPayloads()
+			again, err := n.Notes(score.StructureScope{Part: part})
 			require.NoError(t, err)
-			require.NotNil(t, markers[0].Number)
-			*markers[0].Number = "99"
-			markers[0].Point.Offset = fraction.FromInt(9)
+			require.Len(t, again, 3)
+			checkSubject(again[0])
+			active, err := n.MaterialAt(score.StructureScope{Part: part}, score.StructurePoint{Measure: measureID, Offset: fraction.Zero()})
+			require.NoError(t, err)
+			require.Len(t, active, 1)
+			checkSubject(active[0])
+			for _, tc := range []struct {
+				offset fraction.Fraction
+				id     string
+			}{
+				{fraction.MustNew(1, 4), "unpitched"},
+				{fraction.MustNew(1, 2), "rest"},
+			} {
+				activePayload := materialSlice(t, r, measureID, tc.offset)
+				require.Len(t, activePayload, 1)
+				if tc.id == "unpitched" {
+					*activePayload[0].Unpitched.DisplayStep = mx.Step("G")
+					*activePayload[0].Unpitched.DisplayOctave = 9
+				} else {
+					*activePayload[0].Rest.DisplayStep = mx.Step("G")
+					*activePayload[0].Rest.DisplayOctave = 9
+					*activePayload[0].Rest.Measure = mx.YesNo("yes")
+				}
+				*activePayload[0].Time.SourceDuration = 99
+				checkOtherPayloads()
+				assert.Equal(t, new(float64(4)), material(t, n, tc.id).Time.SourceDuration)
+				fresh := materialSlice(t, r, measureID, tc.offset)
+				require.Len(t, fresh, 1)
+				assert.Equal(t, new(float64(4)), fresh[0].Time.SourceDuration)
+				if tc.id == "unpitched" {
+					assert.Equal(t, new(mx.Step("E")), fresh[0].Unpitched.DisplayStep)
+					assert.Equal(t, new(mx.Octave(4)), fresh[0].Unpitched.DisplayOctave)
+				} else {
+					assert.Equal(t, new(mx.Step("F")), fresh[0].Rest.DisplayStep)
+					assert.Equal(t, new(mx.Octave(5)), fresh[0].Rest.DisplayOctave)
+					assert.Equal(t, new(mx.YesNo("no")), fresh[0].Rest.Measure)
+				}
+			}
+			damageSubject(&active[0])
+			checkSubject(material(t, n, "subject"))
+			active, err = n.MaterialAt(score.StructureScope{Part: part}, score.StructurePoint{Measure: measureID, Offset: fraction.Zero()})
+			require.NoError(t, err)
+			require.Len(t, active, 1)
+			checkSubject(active[0])
+
+			declarations[0].Node = 0
+			declarations[0].Value = 99
+			declarations[0].Exact = fraction.Zero()
+			freshDeclarations, err := n.DivisionsChanges(part)
+			require.NoError(t, err)
+			require.Len(t, freshDeclarations, 1)
+			assert.Equal(t, divisionsID, freshDeclarations[0].Node)
+			assert.Equal(t, float64(4), freshDeclarations[0].Value)
+			assert.Equal(t, "4/1", freshDeclarations[0].Exact.String())
+			for i := range markers {
+				markers[i].Node = 0
+				markers[i].Owner = 0
+				markers[i].Type = "changed"
+				markers[i].Scope = score.StructureScope{}
+				*markers[i].Number = "99"
+				markers[i].Point.Measure = 0
+				markers[i].Point.Offset = fraction.FromInt(9)
+				markers[i].Point.Order = 0
+			}
+			freshMarkers, err := n.SlashMarkers(score.StructureScope{Part: part})
+			require.NoError(t, err)
+			require.Len(t, freshMarkers, 2)
+			for i, want := range []struct {
+				node, owner score.StructureID
+				typ, offset string
+				order       uint64
+			}{
+				{startID, startOwner, "start", "0/1", startOrder}, {stopID, stopOwner, "stop", "3/4", stopOrder},
+			} {
+				m := freshMarkers[i]
+				assert.Equal(t, want.node, m.Node)
+				assert.Equal(t, want.owner, m.Owner)
+				assert.Equal(t, want.typ, m.Type)
+				assert.Equal(t, score.StructureScope{Part: part, Staff: staffID}, m.Scope)
+				assert.Equal(t, new("1"), m.Number)
+				require.NotNil(t, m.Point)
+				assert.Equal(t, measureID, m.Point.Measure)
+				assert.Equal(t, want.offset, m.Point.Offset.String())
+				assert.Equal(t, want.order, m.Point.Order)
+			}
 			var wg sync.WaitGroup
-			var rows [8][]musicxml.NoteMaterial
+			var concurrent [8][]musicxml.NoteMaterial
 			var errs [8]error
-			for i := range rows {
+			for i := range concurrent {
 				wg.Go(func() {
-					rows[i], errs[i] = r.Notation.Notes(score.StructureScope{})
-					if len(rows[i]) > 0 {
-						*rows[i][0].Time.SourceDuration = float64(i)
+					concurrent[i], errs[i] = n.Notes(score.StructureScope{})
+					if len(concurrent[i]) > 0 && concurrent[i][0].Time.SourceDuration != nil {
+						*concurrent[i][0].Time.SourceDuration = float64(i)
 					}
 				})
 			}
@@ -88,7 +292,8 @@ func TestMaterialSnapshotsOwnNestedDataAndAreConcurrent(t *testing.T) {
 			for _, err := range errs {
 				require.NoError(t, err)
 			}
-			assert.Equal(t, before.Time, material(t, r.Notation, "subject").Time)
+			checkSubject(material(t, n, "subject"))
+			checkOtherPayloads()
 		})
 	}
 }
