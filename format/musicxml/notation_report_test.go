@@ -7,6 +7,7 @@ import (
 	"github.com/go-muse/musex/format/musicxml"
 	"github.com/go-muse/musex/score"
 
+	mx "github.com/go-muse/musicxml"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -287,5 +288,114 @@ func TestNotationReportRetainedTextAndLayout(t *testing.T) {
 			assert.Equal(t, " A ", groups[0].Features[0].Text)
 			assertEntries(t, nil, notationImport(t, docLayoutOnly(), tw).Report)
 		})
+	}
+}
+
+func TestNotationReportWordsAddressedByAnchor(t *testing.T) {
+	t.Parallel()
+	for _, anchored := range []bool{false, true} {
+		for _, tw := range []bool{false, true} {
+			for _, report := range []bool{false, true} {
+				t.Run(fmt.Sprintf("anchor=%t/timewise=%t/report=%t", anchored, tw, report), func(t *testing.T) {
+					t.Parallel()
+					prefix := ""
+					if anchored {
+						prefix = `<bookmark id="mark" element="words" position="1"/>`
+					}
+					fixture := onePart(bar1(prefix, `<direction><direction-type><words>Hello</words></direction-type></direction>`, measureRest("4")))
+					r := notationImport(t, fixture, tw, musicxml.WithReport(report))
+					if anchored {
+						n := r.Notation
+						s := notationStructure(t, n)
+						anchor := notationRelation(t, s, notationID(t, n, "mark"), score.RelationAnchor)
+						assert.Equal(t, score.ResolutionResolved, anchor.Resolution)
+						require.Len(t, anchor.Targets, 1)
+						words := notationSources(t, n, "words")
+						require.Len(t, words, 1)
+						assert.Equal(t, words[0].Node, anchor.Targets[0])
+						assert.Nil(t, words[0].XMLID, "the anchor preserves its own words source without an XML ID")
+						source, found, err := n.Source(anchor.Targets[0])
+						require.NoError(t, err)
+						require.True(t, found)
+						assert.Equal(t, words[0], source)
+					}
+					require.NotNil(t, r.Report)
+					if !report {
+						assertEntries(t, nil, r.Report)
+						return
+					}
+					var components []musicxml.Component
+					if anchored {
+						components = []musicxml.Component{{Text: true}}
+					}
+					assertEntries(t, []musicxml.Entry{loss("direction-type/words", m1("0"), 0, components...)}, r.Report)
+				})
+			}
+		}
+	}
+}
+
+func TestNotationReportAnchorSelectsOccurrenceWithSharedWords(t *testing.T) {
+	t.Parallel()
+	for _, tw := range []bool{false, true} {
+		for _, report := range []bool{false, true} {
+			t.Run(fmt.Sprintf("timewise=%t/report=%t", tw, report), func(t *testing.T) {
+				t.Parallel()
+				fixture := onePart(bar1(`<bookmark id="mark" element="words" position="2"/>`,
+					`<direction><direction-type><words>Hello</words><words>Hello</words></direction-type></direction>`, measureRest("4")))
+				text := fixture.partwise()
+				if tw {
+					text = fixture.timewise()
+				}
+				doc := decodeText(t, text)
+				var directions []*mx.Direction
+				if tw {
+					input, ok := mx.AsScoreTimewise(doc)
+					require.True(t, ok)
+					for _, item := range input.Measure[0].Part[0].Content {
+						if item.Direction != nil {
+							directions = append(directions, item.Direction)
+						}
+					}
+				} else {
+					input, ok := mx.AsScorePartwise(doc)
+					require.True(t, ok)
+					for _, item := range input.Part[0].Measure[0].Content {
+						if item.Direction != nil {
+							directions = append(directions, item.Direction)
+						}
+					}
+				}
+				require.Len(t, directions, 1)
+				require.Len(t, directions[0].DirectionType, 1)
+				content := directions[0].DirectionType[0].Content
+				require.Len(t, content, 2)
+				require.NotNil(t, content[0].Words)
+				content[1].Words = content[0].Words
+				require.Same(t, content[0].Words, content[1].Words, "separate source occurrences may share their input pointer")
+				r, err := musicxml.Import(doc, musicxml.WithReport(report))
+				require.NoError(t, err)
+				require.NotNil(t, r)
+				n := r.Notation
+				s := notationStructure(t, n)
+				anchor := notationRelation(t, s, notationID(t, n, "mark"), score.RelationAnchor)
+				assert.Equal(t, score.ResolutionResolved, anchor.Resolution)
+				require.Len(t, anchor.Targets, 1)
+				words := notationSources(t, n, "words")
+				require.Len(t, words, 1, "only the second occurrence is addressed by the anchor")
+				assert.Equal(t, anchor.Targets[0], words[0].Node)
+				require.NotEmpty(t, words[0].Path)
+				assert.Equal(t, musicxml.SourceStep{Element: "words", Ordinal: 2}, words[0].Path[len(words[0].Path)-1])
+				require.NotNil(t, r.Report)
+				if !report {
+					assertEntries(t, nil, r.Report)
+					return
+				}
+				assertEntries(t, []musicxml.Entry{
+					loss("direction-type/words", m1("0"), 0),
+					loss("direction-type/words", m1("0"), 0, musicxml.Component{Text: true}),
+				}, r.Report)
+			})
+		}
 	}
 }
