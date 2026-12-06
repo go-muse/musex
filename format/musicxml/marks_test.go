@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/go-muse/musex/common/fraction"
 	"github.com/go-muse/musex/format/musicxml"
 	"github.com/go-muse/musex/measure"
 	"github.com/go-muse/musex/meter"
@@ -917,8 +918,16 @@ func graceNoteRuleCases() []markCase {
 				n.duration = "1"
 				return n
 			}(), wholeNote("C", 5))),
-			events:  [][]ev{{g("0/1", "B4", "w:8"), at("0/1", "C5", "w:1")}},
-			entries: []musicxml.Entry{loss("note/duration", v1("0"), 0)},
+			events: [][]ev{{g("0/1", "B4", "w:8"), at("0/1", "C5", "w:1")}},
+			extra: func(t *testing.T, res *musicxml.Result) {
+				rows, err := res.Notation.Notes(score.StructureScope{})
+				require.NoError(t, err)
+				require.Len(t, rows, 2)
+				assert.True(t, rows[0].Grace)
+				assert.Equal(t, new(float64(1)), rows[0].Time.SourceDuration)
+				assert.True(t, fraction.Zero().Equal(rows[0].Time.Length))
+				assert.Nil(t, rows[0].Time.End)
+			},
 		},
 		{
 			name:    "make-time of a grace note",

@@ -162,3 +162,105 @@ func TestMaterialProblemsRetainRelatedSourceAddresses(t *testing.T) {
 		notationProblem(t, r.Notation, m.Node, "material-projection-unavailable")
 	})
 }
+
+func TestMaterialNewProjectionWithUnavailablePitchRemainsReadable(t *testing.T) {
+	t.Parallel()
+	for _, placement := range []string{"unpitched head", "slash"} {
+		for _, tc := range []struct {
+			name string
+			n    xnote
+			opts []musicxml.Option
+		}{
+			{"invalid pitch", pitched("invalid", 4, "2", "eighth"), nil},
+			{"not admitted", c4("2", "eighth").withAlter("0.5"), []musicxml.Option{musicxml.WithMicrotones(musicxml.MicrotonesAlteration)}},
+		} {
+			t.Run(placement+"/"+tc.name, func(t *testing.T) {
+				t.Parallel()
+				n := tc.n.withStaff("1").withAttrs(` id="subject"`)
+				var fixture xdoc
+				if placement == "unpitched head" {
+					fixture = onePart(materialBar(unpitchedNote("4", "quarter").withStaff("1").withAttrs(` id="head"`), n.withChord()))
+				} else {
+					fixture = onePart(materialBar(materialSlash("start", "1", ""), n))
+				}
+				for _, tw := range []bool{false, true} {
+					for _, report := range []bool{false, true} {
+						t.Run(fmt.Sprintf("timewise=%t/report=%t", tw, report), func(t *testing.T) {
+							t.Parallel()
+							opts := append([]musicxml.Option{musicxml.WithReport(report)}, tc.opts...)
+							r := notationImport(t, fixture, tw, opts...)
+							m := material(t, r.Notation, "subject")
+							require.NotNil(t, m.Pitch)
+							assert.Equal(t, mx.Step(tc.n.step), m.Pitch.Step)
+							if tc.name == "not admitted" {
+								assert.Equal(t, new(mx.Semitones(0.5)), m.Pitch.Alter)
+							}
+							assertMaterialTime(t, m, "0/1", "1/8", "1/8")
+							assert.False(t, m.Note.IsValid())
+							assert.Zero(t, m.PitchMode)
+							assert.Equal(t, musicxml.PlaybackUnavailable, m.Playback)
+							assert.Equal(t, musicxml.MaterialProjectionUnavailable, m.Projection)
+							notationProblem(t, r.Notation, m.Node, "material-pitch-unavailable")
+							notationProblem(t, r.Notation, m.Node, "material-projection-unavailable")
+							projections, err := r.Notation.Projections(m.Node)
+							require.NoError(t, err)
+							assert.Empty(t, projections)
+							assert.Contains(t, materialIDs(materialSlice(t, r, m.Time.Start.Measure, fraction.Zero())), m.Node)
+							if placement == "unpitched head" {
+								assert.Equal(t, notationID(t, r.Notation, "head"), m.Head)
+								assert.True(t, m.Chord)
+							} else {
+								require.Len(t, m.Slash, 1)
+								assert.Equal(t, score.ResolutionResolved, m.Slash[0].Resolution)
+								assert.Equal(t, score.ResolutionUnavailable, m.Slash[0].Applicability)
+							}
+						})
+					}
+				}
+				// These ordinary notes were already on the mandatory path. New
+				// source-only recovery must not turn those refusals into success.
+				for _, tw := range []bool{false, true} {
+					text := onePart(materialBar(n)).partwise()
+					if tw {
+						text = onePart(materialBar(n)).timewise()
+					}
+					res, err := musicxml.Import(decodeText(t, text), tc.opts...)
+					assert.Nil(t, res)
+					require.Error(t, err)
+					if tc.name == "not admitted" {
+						assert.ErrorIs(t, err, musicxml.ErrNoteNotAdmitted)
+					}
+				}
+			})
+		}
+	}
+}
+
+func TestMaterialNewProjectionKeepsMandatoryDurationRefusals(t *testing.T) {
+	t.Parallel()
+	for _, placement := range []string{"unpitched head", "slash"} {
+		for _, sourceDuration := range []string{"", "0"} {
+			t.Run(placement+"/duration="+sourceDuration, func(t *testing.T) {
+				t.Parallel()
+				n := c4(sourceDuration, "eighth").withStaff("1")
+				var fixture xdoc
+				if placement == "unpitched head" {
+					fixture = onePart(materialBar(unpitchedNote("4", "quarter").withStaff("1"), n.withChord()))
+				} else {
+					fixture = onePart(materialBar(materialSlash("start", "1", ""), n))
+				}
+				for _, tw := range []bool{false, true} {
+					for _, report := range []bool{false, true} {
+						text := fixture.partwise()
+						if tw {
+							text = fixture.timewise()
+						}
+						res, err := musicxml.Import(decodeText(t, text), musicxml.WithReport(report))
+						assert.Nil(t, res)
+						assert.ErrorIs(t, err, musicxml.ErrInconsistent)
+					}
+				}
+			})
+		}
+	}
+}
