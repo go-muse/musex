@@ -22,6 +22,7 @@ type notationOriginKey struct {
 	slot  int
 }
 type notationState struct {
+	tupletIndex       map[score.StructureID]int
 	rhythmOccurrences map[score.StructureID]score.StructureOccurrence
 	rhythmVoiceNames  map[score.StructureID]string
 	times             []TimeDeclaration
@@ -333,6 +334,10 @@ func (n *Notation) Problems() ([]StructureProblem, error) {
 }
 
 func (st *notationState) index() {
+	st.tupletIndex = make(map[score.StructureID]int, len(st.tuplets))
+	for i, g := range st.tuplets {
+		st.tupletIndex[g.Key] = i
+	}
 	st.rhythmOccurrences = make(map[score.StructureID]score.StructureOccurrence)
 	os, _ := st.structure.Occurrences(score.StructureScope{})
 	for _, o := range os {

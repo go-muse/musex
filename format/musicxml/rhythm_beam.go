@@ -110,6 +110,7 @@ func beamHook(value string) bool { return value == "forward hook" || value == "b
 func (b *notationBuilder) beamChains(k beamContext, ms []BeamMarker) {
 	var open []BeamMarker
 	var problem RhythmStatus
+	begun := false
 	flush := func(complete bool) {
 		if len(open) == 0 {
 			return
@@ -125,6 +126,7 @@ func (b *notationBuilder) beamChains(k beamContext, ms []BeamMarker) {
 		b.beamCandidate(k, open, "", status)
 		open = nil
 		problem = RhythmStatus{}
+		begun = false
 	}
 	for i := 0; i < len(ms); {
 		end := i + 1
@@ -134,6 +136,9 @@ func (b *notationBuilder) beamChains(k beamContext, ms []BeamMarker) {
 		batch := ms[i:end]
 		duplicate := len(batch) > 1
 		if duplicate {
+			if slices.ContainsFunc(batch, func(m BeamMarker) bool { return m.Value == "begin" }) {
+				begun = true
+			}
 			open = append(open, batch...)
 			problem = rhythmStatus(score.ResolutionAmbiguous, "beam-chain-ambiguous")
 			if slices.ContainsFunc(batch, func(m BeamMarker) bool { return m.Value == "end" }) {
@@ -152,6 +157,12 @@ func (b *notationBuilder) beamChains(k beamContext, ms []BeamMarker) {
 			continue
 		}
 		if problem.Resolution != 0 {
+			if m.Value == "begin" {
+				if begun {
+					problem = rhythmStatus(score.ResolutionAmbiguous, "beam-chain-ambiguous")
+				}
+				begun = true
+			}
 			open = append(open, m)
 			if m.Value == "end" {
 				flush(false)
@@ -161,6 +172,7 @@ func (b *notationBuilder) beamChains(k beamContext, ms []BeamMarker) {
 		}
 		switch m.Value {
 		case "begin":
+			begun = true
 			if len(open) > 0 {
 				problem = rhythmStatus(score.ResolutionAmbiguous, "beam-chain-ambiguous")
 			}
