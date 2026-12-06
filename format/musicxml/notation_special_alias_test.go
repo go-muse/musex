@@ -5,6 +5,8 @@ import (
 	"testing"
 
 	"github.com/go-muse/musex/format/musicxml"
+	"github.com/go-muse/musex/measure"
+	"github.com/go-muse/musex/meter"
 	"github.com/go-muse/musex/score"
 
 	mx "github.com/go-muse/musicxml"
@@ -315,6 +317,79 @@ func TestNotationLateOnlySpecialAliasRequiresOwnOccurrence(t *testing.T) {
 					}
 					if report {
 						assertEntries(t, []musicxml.Entry{tc.entry}, r.Report)
+					} else {
+						assertEntries(t, nil, r.Report)
+					}
+				})
+			}
+		}
+	}
+}
+
+func TestNotationTimeChildLossUsesLateSourceOccurrence(t *testing.T) {
+	t.Parallel()
+	for _, alias := range []bool{false, true} {
+		for _, tw := range []bool{false, true} {
+			for _, report := range []bool{false, true} {
+				t.Run(fmt.Sprintf("alias=%t/timewise=%t/report=%t", alias, tw, report), func(t *testing.T) {
+					t.Parallel()
+					secondary := `<time number="2"><beats>4</beats><beat-type>4</beat-type></time>`
+					fixture := onePart(measureN("1",
+						attributes(divisions("1"), timeSig("4", "4"), "<staves>2</staves>"),
+						attributes(secondary), attributes(timeSig("3", "4")),
+						`<bookmark id="late" element="beats" position="1"/>`,
+						attributes(secondary), mrest("3").withVoice("v").String()))
+					text, root := fixture.partwise(), "score-partwise"
+					if tw {
+						text, root = fixture.timewise(), "score-timewise"
+					}
+					doc := decodeText(t, text)
+					input := notationAliasCarriers(t, doc)
+					require.Len(t, input.attributes, 4)
+					early, late := input.attributes[1], input.attributes[3]
+					require.Len(t, early.Time, 1)
+					require.Len(t, late.Time, 1)
+					require.NotSame(t, &early.Time[0], &late.Time[0])
+					if alias {
+						late.Time = early.Time
+						require.Same(t, &early.Time[0], &late.Time[0], "two attributes occurrences share the Time slice element")
+					} else {
+						require.NotSame(t, &early.Time[0], &late.Time[0], "distinct-object control")
+					}
+					r, err := musicxml.Import(doc, musicxml.WithReport(report))
+					require.NoError(t, err)
+					require.NotNil(t, r)
+					require.NotNil(t, r.Report)
+					n := r.Notation
+					s := notationStructure(t, n)
+					beats := notationSources(t, n, "beats")
+					require.Len(t, beats, 1, "only the late child is individually addressed")
+					path := []musicxml.SourceStep{{Element: root, Ordinal: 1}}
+					if tw {
+						path = append(path, musicxml.SourceStep{Element: "measure", Ordinal: 1}, musicxml.SourceStep{Element: "part", Ordinal: 1})
+					} else {
+						path = append(path, musicxml.SourceStep{Element: "part", Ordinal: 1}, musicxml.SourceStep{Element: "measure", Ordinal: 1})
+					}
+					path = append(path, musicxml.SourceStep{Element: "attributes", Ordinal: 4}, musicxml.SourceStep{Element: "time", Ordinal: 1}, musicxml.SourceStep{Element: "beats", Ordinal: 1})
+					assert.Equal(t, path, beats[0].Path)
+					assert.Nil(t, beats[0].XMLID)
+					anchor := notationRelation(t, s, notationID(t, n, "late"), score.RelationAnchor)
+					assert.Equal(t, score.ResolutionResolved, anchor.Resolution)
+					assert.Equal(t, []score.StructureID{beats[0].Node}, anchor.Targets)
+					occurrence := notationOccurrence(t, s, beats[0].Node)
+					assert.Equal(t, notationID(t, n, "P1"), occurrence.Part)
+					times := notationSources(t, n, "time")
+					require.Len(t, times, 4)
+					assert.NotEqual(t, times[1].Node, times[3].Node)
+					part := onlyPart(t, r)
+					assert.Equal(t, measure.MustNew(meter.ThreeFour()).MustWithBarCount(1).String(), gridText(part))
+					assert.Equal(t, [][]ev{{at("0/1", "rest", "m:1")}}, allEvents(t, part))
+					assert.Equal(t, []musicxml.VoiceSource{fromFile("v")}, sources(t, part))
+					if report {
+						assertEntries(t, []musicxml.Entry{
+							loss("attributes/time", onStaff(m1("0"), 2), 0, child("beat-type")),
+							loss("time/beats", onStaff(m1("0"), 2), 0, musicxml.Component{Text: true}),
+						}, r.Report)
 					} else {
 						assertEntries(t, nil, r.Report)
 					}
