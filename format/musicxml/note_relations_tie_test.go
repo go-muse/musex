@@ -337,3 +337,84 @@ func TestNoteRelationTieUnknownOwnTimeKeepsPotentialComponent(t *testing.T) {
 		assert.Zero(t, gs[0].Stop)
 	})
 }
+
+// The unnumbered tied profile has its own continuation stream, not default 1.
+func TestNoteRelationImplicitTiedContinueBelongsToItsSinglePair(t *testing.T) {
+	t.Parallel()
+	f := onePart(materialBar(nrNote("a", "tied", "start", ""), nrNote("c", "tied", "continue", ""), nrNote("z", "tied", "stop", "")))
+	rhythmForms(t, f, func(t *testing.T, r *musicxml.Result) {
+		n := r.Notation
+		gs := nrRelations(t, n)
+		require.Len(t, gs, 1)
+		g := gs[0]
+		nrSpan(t, n, g, "a", "z")
+		ms := nrMarkers(t, n)
+		require.Len(t, ms, 3)
+		for _, m := range ms {
+			assert.Nil(t, m.Number)
+			assert.Nil(t, m.EffectiveNumber)
+		}
+		assert.Equal(t, []score.StructureID{ms[1].Node}, g.Continues)
+		assert.Equal(t, nrIDs(ms), g.Markers)
+		assert.Equal(t, ms[0].Node, g.Key)
+		assert.Equal(t, nrMembers(t, n, "a", "c", "z"), g.DeclaredMembers)
+		own, err := n.NoteRelationsForNote(notationID(t, n, "c"))
+		require.NoError(t, err)
+		assert.Equal(t, gs, own)
+	})
+}
+
+// A valid local pair can be read even when no absolute musical comparison is
+// available. Any other unnamed end in the part disables that global exception.
+func TestNoteRelationImplicitLocalIsolationDoesNotRequireKnownTime(t *testing.T) {
+	t.Parallel()
+	for _, extraEnd := range []bool{false, true} {
+		t.Run(fmt.Sprint(extraEnd), func(t *testing.T) {
+			t.Parallel()
+			f := nrUnknownOnsetFixture("tied", "start")
+			f.parts[0].measures[1].content[2] = unpitchedNote("1", "").withAttrs(" id=\"u\"").withNotations("<tied type=\"stop\"/><tied type=\"start\"/><arpeggiate/>").String()
+			z := unpitchedNote("1.0000000000000003e65", "").withAttrs(" id=\"z\"")
+			if extraEnd {
+				z = pitched("D", 4, "1.0000000000000003e65", "").asCue().withVoice("2").withAttrs(" id=\"z\"").withNotations("<tied type=\"stop\"/>")
+			}
+			f.parts[0].measures[1].content[5] = z.String()
+			rhythmForms(t, f, func(t *testing.T, r *musicxml.Result) {
+				n := r.Notation
+				arps := nrArps(t, n)
+				require.Len(t, arps, 1)
+				nrStatus(t, arps[0].Grouping, score.ResolutionUnavailable, "arpeggiation-position-unavailable", arps[0].Markers)
+				own, err := n.NoteRelationsForNote(notationID(t, n, "u"))
+				require.NoError(t, err)
+				ms, err := n.NoteRelationMarkersForNote(notationID(t, n, "u"))
+				require.NoError(t, err)
+				require.Len(t, ms, 2)
+				if !extraEnd {
+					require.Len(t, own, 1)
+					g := own[0]
+					assert.Equal(t, musicxml.NoteRelationLocal, g.Form)
+					assert.Equal(t, ms[0].Node, g.Key)
+					assert.Equal(t, ms[1].Node, g.Start)
+					assert.Equal(t, ms[0].Node, g.Stop)
+					assert.Equal(t, nrIDs(ms), g.Markers)
+					assert.Equal(t, nrMembers(t, n, "u"), g.DeclaredMembers)
+					nrStatus(t, g.Endpoints, score.ResolutionResolved, "", nil)
+					nrStatus(t, g.Connection, score.ResolutionResolved, "", nil)
+					nrStatus(t, g.Membership, score.ResolutionResolved, "", nil)
+				} else {
+					require.Len(t, own, 2)
+					for _, g := range own {
+						assert.Equal(t, musicxml.NoteRelationUnresolved, g.Form)
+						assert.Zero(t, g.Start)
+						assert.Zero(t, g.Stop)
+						require.Len(t, g.Markers, 1)
+						nrStatus(t, g.Endpoints, score.ResolutionUnavailable, "note-relation-context-unavailable", g.Markers)
+					}
+					others, err := n.NoteRelationsForNote(notationID(t, n, "z"))
+					require.NoError(t, err)
+					require.Len(t, others, 1)
+					assert.Equal(t, musicxml.NoteRelationUnresolved, others[0].Form)
+				}
+			})
+		})
+	}
+}

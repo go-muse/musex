@@ -180,6 +180,17 @@ func TestNoteRelationSnapshotsDetachInputEveryQueryAndConcurrentRead(t *testing.
 		t.Run(fmt.Sprint(tw), func(t *testing.T) {
 			t.Parallel()
 			f := nrFixture()
+			f.parts[0].measures[0].content = append(f.parts[0].measures[0].content, stringify(
+				nrNote("deepStart", "slur", "start", " number=\"7\""),
+				nrNote("deepContinue", "slur", "continue", " number=\"7\""),
+				nrNote("deepStop", "slur", "stop", " number=\"7\""),
+				nrArpNote("edgeA", "non-arpeggiate", " type=\"bottom\" number=\"8\""),
+				nrArpNote("edgeB", "non-arpeggiate", " type=\"top\" number=\"8\"").withChord(),
+				nrArpNote("edgeC", "non-arpeggiate", " type=\"top\" number=\"8\"").withChord(),
+				nrGraceNote("blockedGrace", ""),
+				rest("4", "quarter").withAttrs(" id=\"badMain\""),
+			)...)
+
 			text := f.partwise()
 			if tw {
 				text = f.timewise()
@@ -188,8 +199,28 @@ func TestNoteRelationSnapshotsDetachInputEveryQueryAndConcurrentRead(t *testing.
 			r, err := musicxml.Import(doc)
 			require.NoError(t, err)
 			n := r.Notation
+			// These preconditions make each newly covered alias observable.
+			continuing, queryErr := n.NoteRelationsForNote(notationID(t, n, "deepContinue"))
+			require.NoError(t, queryErr)
+			require.Len(t, continuing, 1)
+			require.NotEmpty(t, continuing[0].Continues)
+			nonarps, queryErr := n.ArpeggiationsForNote(notationID(t, n, "edgeA"))
+			require.NoError(t, queryErr)
+			require.Len(t, nonarps, 1)
+			assert.Equal(t, musicxml.ArpeggiationNonArpeggiate, nonarps[0].Kind)
+			require.NotEmpty(t, nonarps[0].Endpoints.Related)
+			assert.Equal(t, score.ResolutionAmbiguous, nonarps[0].Endpoints.Resolution)
+			edgeMarkers, queryErr := n.ArpeggiationMarkersForNote(notationID(t, n, "edgeA"))
+			require.NoError(t, queryErr)
+			require.Len(t, edgeMarkers, 1)
+			require.NotNil(t, edgeMarkers[0].Type)
+			assert.Equal(t, "bottom", *edgeMarkers[0].Type)
+			blocked := nrGrace(t, n, "blockedGrace")
+			require.NotEmpty(t, blocked.Candidates)
+			require.NotEmpty(t, blocked.Attachment.Related)
+			nrStatus(t, blocked.Attachment, score.ResolutionUnavailable, "grace-main-context-unavailable", nrMembers(t, n, "badMain"))
 			qs := nrLists(n, score.StructureScope{})
-			for _, name := range []string{"a", "z", "g", "orphan"} {
+			for _, name := range []string{"a", "z", "g", "orphan", "deepStart", "deepContinue", "deepStop", "edgeA", "edgeB", "edgeC", "blockedGrace", "badMain"} {
 				qs = append(qs, nrForNotes(n, notationID(t, n, name))...)
 			}
 			pointIDs := nrIDs(nrMarkers(t, n))
@@ -207,7 +238,11 @@ func TestNoteRelationSnapshotsDetachInputEveryQueryAndConcurrentRead(t *testing.
 			for _, g := range nrArps(t, n) {
 				pointIDs = append(pointIDs, g.Key)
 			}
-			pointIDs = append(pointIDs, nrGrace(t, n, "g").Note)
+			graces, queryErr := n.Graces(score.StructureScope{})
+			require.NoError(t, queryErr)
+			for _, g := range graces {
+				pointIDs = append(pointIDs, g.Note)
+			}
 			for _, p := range nrPoints(n) {
 				for _, id := range pointIDs {
 					qs = append(qs, nrQuery{p.name, func() (any, error) { v, _, err := p.call(id); return v, err }})
