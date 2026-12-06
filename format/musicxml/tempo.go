@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"math"
 	"math/big"
+	"reflect"
 	"slices"
 	"strings"
 
@@ -26,6 +27,7 @@ import (
 // tempoMark is the sound or an exact metronome of a tempo indication: its
 // entries are decided after the walk (П-27в8).
 type tempoMark struct {
+	source  reflect.Value
 	blk     *block            // the reserved block of the element in its parent
 	elem    Element           // measure/sound, direction/sound or direction-type/metronome
 	at      where             // the place of its entries (П-31)
@@ -221,11 +223,11 @@ func (mw *measureWalk) measureSound(s *gomusicxml.Sound, at where) error {
 		return err
 	}
 	if s.Tempo == nil {
-		mw.ms.blk.add(loss(e, at, 0))
+		mw.ms.blk.add(sourceLoss(e, at, 0, reflect.ValueOf(s)))
 		return nil
 	}
 	if !positive {
-		mw.ms.blk.add(loss(e, at, ReasonZeroTempo))
+		mw.ms.blk.add(sourceLoss(e, at, ReasonZeroTempo, reflect.ValueOf(s)))
 		return nil
 	}
 	if s.Offset != nil {
@@ -241,7 +243,7 @@ func (mw *measureWalk) measureSound(s *gomusicxml.Sound, at where) error {
 		return mw.placed(err, at)
 	}
 	mark := &tempoMark{
-		blk: mw.ms.blk.sub(), elem: e, at: at, speed: speed,
+		source: reflect.ValueOf(s), blk: mw.ms.blk.sub(), elem: e, at: at, speed: speed,
 		partial: transferredParts(e, at, nodeOf(s), "tempo", "offset"),
 	}
 	return mw.indicationAt(&indication{kind: 1, speed: speed, sound: mark}, s.Offset, at)
@@ -347,19 +349,20 @@ func (im *importer) metronome(parent *block, m *gomusicxml.Metronome, w where) {
 	switch class {
 	case metronomeExact:
 		if len(im.dirMarks) == 0 {
-			parent.add(loss(e, w, 0))
+			parent.add(sourceLoss(e, w, 0, reflect.ValueOf(m)))
 			return
 		}
 		mark := im.dirMarks[0]
 		im.dirMarks = im.dirMarks[1:]
 		mark.blk, mark.at = parent.sub(), w
+		mark.source = reflect.ValueOf(m)
 		mark.partial = transferredParts(e, w, nodeOf(m), "beat-unit", "beat-unit-dot", "per-minute")
 	case metronomeZero:
-		parent.add(loss(e, w, ReasonZeroTempo))
+		parent.add(sourceLoss(e, w, ReasonZeroTempo, reflect.ValueOf(m)))
 	case metronomeModulation:
-		parent.add(loss(e, w, ReasonNotYetImported))
+		parent.add(sourceLoss(e, w, ReasonNotYetImported, reflect.ValueOf(m)))
 	default:
-		parent.add(loss(e, w, 0))
+		parent.add(sourceLoss(e, w, 0, reflect.ValueOf(m)))
 	}
 }
 
@@ -370,13 +373,14 @@ func (im *importer) directionSound(parent *block, s *gomusicxml.Sound, w where) 
 	e := Element{"direction", "sound"}
 	switch {
 	case s.Tempo == nil:
-		parent.add(loss(e, w, 0))
+		parent.add(sourceLoss(e, w, 0, reflect.ValueOf(s)))
 	case float64(*s.Tempo) <= 0 || im.dirSound == nil:
-		parent.add(loss(e, w, ReasonZeroTempo))
+		parent.add(sourceLoss(e, w, ReasonZeroTempo, reflect.ValueOf(s)))
 	default:
 		mark := im.dirSound
 		im.dirSound = nil
 		mark.blk, mark.at = parent.sub(), w
+		mark.source = reflect.ValueOf(s)
 		mark.partial = transferredParts(e, w, nodeOf(s), "tempo", "offset")
 	}
 }
@@ -583,6 +587,6 @@ func (m *tempoMark) keep() {
 // lose fills the block of the element m with its loss for the reason.
 func (m *tempoMark) lose(reason Reason) {
 	if m.blk != nil {
-		m.blk.add(loss(m.elem, m.at, reason))
+		m.blk.add(sourceLoss(m.elem, m.at, reason, m.source))
 	}
 }

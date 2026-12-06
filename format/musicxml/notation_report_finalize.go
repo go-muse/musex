@@ -1,6 +1,9 @@
 package musicxml
 
-import "reflect"
+import (
+	"reflect"
+	"slices"
+)
 
 // A source identity includes its context. Shared input objects can occur at
 // several document paths; the ordered list and consumption state below keep
@@ -71,14 +74,7 @@ func (b *notationBuilder) reportSource(input *structuralLossInput) *sourceElemen
 	}
 	e := items[i]
 	b.reportCursor[key] = i + 1
-	var consume func(*sourceElement)
-	consume = func(n *sourceElement) {
-		b.reportUsed[n] = true
-		for _, c := range n.children {
-			consume(c)
-		}
-	}
-	consume(e)
+	b.reportUsed[e] = true
 	return e
 }
 func (b *notationBuilder) reportEntries(r *rec) []Entry {
@@ -98,41 +94,69 @@ func (b *notationBuilder) reportEntries(r *rec) []Entry {
 			b.reportRetained[n] = saved
 		}
 	}
-	return b.remainingEntries(r.entry, e)
+	if r.structural.partial {
+		if len(r.entry.Components) == 0 {
+			return nil
+		}
+		return b.remainingEntries(r.entry, e, r.entry.Components)
+	}
+	return b.remainingEntries(r.entry, e, nil)
 }
-func (b *notationBuilder) remainingEntries(base Entry, e *sourceElement) []Entry {
+func (b *notationBuilder) consumeReportTree(e *sourceElement) {
+	b.reportUsed[e] = true
+	for _, c := range e.children {
+		b.consumeReportTree(c)
+	}
+}
+
+// A chord relation preserves this exact note's authored membership. A parent
+// note alone does not preserve the separate chord marker's presence.
+func (b *notationBuilder) keptReportSource(e *sourceElement) bool {
+	if e.name == "chord" && e.parent != nil && e.parent.name == "note" {
+		return e.id != 0 || b.chordHeads[e.parent.id] != 0
+	}
+	return notationKept(reportParent(e), e.name)
+}
+func (b *notationBuilder) remainingEntries(base Entry, e *sourceElement, selected []Component) []Entry {
+	b.reportUsed[e] = true
+	wanted := func(c Component) bool { return selected == nil || slices.Contains(selected, c) }
 	parent := reportParent(e)
 	if e.parent != nil && parent == "" {
 		parent = e.parent.name
 	}
-	if notationKept(parent, e.name) || layoutElements[Element{parent, e.name}] {
+	if b.keptReportSource(e) || layoutElements[Element{parent, e.name}] {
 		return nil
 	}
 	base.Element = Element{parent, e.name}
-	if !b.reportRetained[e] {
+	if !b.reportRetained[e] && selected == nil {
+		b.consumeReportTree(e)
 		base.Components = nil
 		return []Entry{base}
 	}
 	n := node{value: e.value}
 	var parts []Component
 	for _, a := range n.attrs() {
-		if !layoutAttrs[a] && !notationAddressAttr(parent, e.name, a) {
+		if wanted(Component{Name: a, Attribute: true}) && !layoutAttrs[a] && !notationAddressAttr(parent, e.name, a) {
 			parts = append(parts, Component{Name: a, Attribute: true})
 		}
 	}
-	if ownText(e.value) {
+	if wanted(Component{Text: true}) && ownText(e.value) {
 		parts = append(parts, Component{Text: true})
 	}
 	seen := make(map[string]bool)
 	var retained []*sourceElement
 	for _, c := range e.children {
-		if layoutElements[Element{e.name, c.name}] || notationKept(e.name, c.name) {
+		if !wanted(Component{Name: c.name}) {
+			continue
+		}
+		if layoutElements[Element{e.name, c.name}] || b.keptReportSource(c) {
 			continue
 		}
 		if b.reportRetained[c] {
 			retained = append(retained, c)
 			continue
 		}
+		b.consumeReportTree(c)
 		if !seen[c.name] {
 			seen[c.name] = true
 			parts = append(parts, Component{Name: c.name})
@@ -148,7 +172,7 @@ func (b *notationBuilder) remainingEntries(base Entry, e *sourceElement) []Entry
 		childBase.Reason = 0
 		childBase.Count = 1
 		childBase.Components = nil
-		out = append(out, b.remainingEntries(childBase, c)...)
+		out = append(out, b.remainingEntries(childBase, c, nil)...)
 	}
 	return out
 }

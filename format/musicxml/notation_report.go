@@ -17,6 +17,10 @@ func notationKept(parent, name string) bool {
 		return parent == "part-link"
 	case "concert-score":
 		return parent == "defaults"
+	case "key":
+		return parent == "attributes"
+	case "voice", "staff":
+		return parent == "note" || parent == "forward" || parent == "direction" || parent == "harmony"
 	}
 	return false
 }
@@ -64,6 +68,7 @@ type structuralLossInput struct {
 	element Element
 	value   reflect.Value
 	where   where
+	partial bool
 }
 
 func (im *importer) structuralLoss(parent *block, e Element, v reflect.Value, w where, reasons ...Reason) {
@@ -74,7 +79,24 @@ func (im *importer) structuralLoss(parent *block, e Element, v reflect.Value, w 
 	if len(reasons) > 0 {
 		reason = reasons[0]
 	}
+	parent.add(sourceLoss(e, w, reason, v))
+}
+
+// sourceLoss keeps the identity of a rejected source unit until all typed
+// projections and anchor targets are known, including for deferred records.
+func sourceLoss(e Element, w where, reason Reason, v reflect.Value) *rec {
 	r := loss(e, w, reason)
 	r.structural = &structuralLossInput{element: e, value: v, where: w}
-	parent.add(r)
+	return r
+}
+
+// A transferred unit reserves its source occurrence even with no remaining
+// loss. This distinguishes later occurrences that reuse the same input object.
+func sourcePartialLoss(e Element, w where, components []Component, v reflect.Value) *rec {
+	r := partialLoss(e, w, components)
+	if r == nil {
+		r = newRec(EntryLoss, e, w)
+	}
+	r.structural = &structuralLossInput{element: e, value: v, where: w, partial: true}
+	return r
 }
