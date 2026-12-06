@@ -238,6 +238,43 @@ func TestNotationLateOnlySpecialAliasRequiresOwnOccurrence(t *testing.T) {
 			entry:  loss("notations/tied", v1("1/2"), musicxml.ReasonNoNextNote, attr("type")),
 			events: [][]ev{{atm("0/1", "C4", "w:2", "ties=0"), at("1/2", "C4", "w:2")}},
 		},
+		{
+			name: "fermata shared barline slice", carrier: "fermata",
+			fixture: onePart(bar1(`<barline location="right"><fermata>normal</fermata></barline>`, `<bookmark id="late" element="fermata" position="1"/>`, `<barline location="left"><fermata>normal</fermata></barline>`, mrest("4"))),
+			share: func(t *testing.T, input notationAliasInput) {
+				require.Len(t, input.barlines, 2)
+				require.Len(t, input.barlines[0].Fermata, 1)
+				require.Len(t, input.barlines[1].Fermata, 1)
+				input.barlines[1].Fermata = input.barlines[0].Fermata
+				require.Same(t, &input.barlines[0].Fermata[0], &input.barlines[1].Fermata[0])
+			},
+			path:   []musicxml.SourceStep{{Element: "barline", Ordinal: 2}, {Element: "fermata", Ordinal: 1}},
+			entry:  loss("barline/fermata", m1("0"), musicxml.ReasonNowhereToMove, musicxml.Component{Text: true}),
+			events: [][]ev{{at("0/1", "rest", "m:1")}},
+			extra: func(t *testing.T, r *musicxml.Result) {
+				assert.Equal(t, []int{1}, fermataBars(t, onlyPart(t, r)), "the first right-barline fermata remains transferred")
+			},
+		},
+		{
+			name: "multiple rest repeated in one measure", carrier: "multiple-rest",
+			fixture: onePart(bar1(multipleRest("1"), `<bookmark id="late" element="multiple-rest" position="1"/>`, multipleRest("1"), mrest("4"))),
+			share: func(t *testing.T, input notationAliasInput) {
+				var styles []*mx.MeasureStyle
+				for _, attributes := range input.attributes {
+					for i := range attributes.MeasureStyle {
+						if attributes.MeasureStyle[i].MultipleRest != nil {
+							styles = append(styles, &attributes.MeasureStyle[i])
+						}
+					}
+				}
+				require.Len(t, styles, 2)
+				styles[1].MultipleRest = styles[0].MultipleRest
+				require.Same(t, styles[0].MultipleRest, styles[1].MultipleRest)
+			},
+			path:   []musicxml.SourceStep{{Element: "attributes", Ordinal: 3}, {Element: "measure-style", Ordinal: 1}, {Element: "multiple-rest", Ordinal: 1}},
+			entry:  loss("measure-style/multiple-rest", m1("0"), musicxml.ReasonNowhereToMove, musicxml.Component{Text: true}),
+			events: [][]ev{{at("0/1", "rest", "m:1")}},
+		},
 	}
 	for _, tc := range cases {
 		for _, tw := range []bool{false, true} {
