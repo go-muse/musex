@@ -586,22 +586,19 @@ func markControlCases() []markCase {
 			},
 		},
 		{
-			name:    "КП-26б29 a note in the span",
-			xd:      kp26b29(),
-			events:  [][]ev{{at("0/1", "rest", "m:1"), at("1/1", "C4", "w:1"), at("2/1", "rest", "m:1")}},
-			entries: []musicxml.Entry{loss("measure-style/multiple-rest", m1("0"), musicxml.ReasonNowhereToMove)},
+			name:   "КП-26б29 a note in the span",
+			xd:     kp26b29(),
+			events: [][]ev{{at("0/1", "rest", "m:1"), at("1/1", "C4", "w:1"), at("2/1", "rest", "m:1")}},
 		},
 		{
-			name:    "КП-26б30 a change of meter in the span",
-			xd:      kp26b30(),
-			events:  [][]ev{{at("0/1", "rest", "m:1"), at("1/1", "rest", "m:1")}},
-			entries: []musicxml.Entry{loss("measure-style/multiple-rest", m1("0"), musicxml.ReasonNowhereToMove)},
+			name:   "КП-26б30 a change of meter in the span",
+			xd:     kp26b30(),
+			events: [][]ev{{at("0/1", "rest", "m:1"), at("1/1", "rest", "m:1")}},
 		},
 		{
-			name:    "КП-26б31 not enough measures",
-			xd:      kp26b31(),
-			events:  [][]ev{{at("0/1", "rest", "m:1"), at("1/1", "rest", "m:1")}},
-			entries: []musicxml.Entry{loss("measure-style/multiple-rest", m1("0"), musicxml.ReasonNowhereToMove)},
+			name:   "КП-26б31 not enough measures",
+			xd:     kp26b31(),
+			events: [][]ev{{at("0/1", "rest", "m:1"), at("1/1", "rest", "m:1")}},
 		},
 		{
 			name:   "КП-26б32 fermata of the last rest",
@@ -609,10 +606,9 @@ func markControlCases() []markCase {
 			events: [][]ev{{atm("0/1", "rest", "m:2", "fermata")}},
 		},
 		{
-			name:    "КП-26б32 fermata of the first rest",
-			xd:      kp26b32b(),
-			events:  [][]ev{{atm("0/1", "rest", "m:1", "fermata"), at("1/1", "rest", "m:1")}},
-			entries: []musicxml.Entry{loss("measure-style/multiple-rest", m1("0"), musicxml.ReasonNowhereToMove)},
+			name:   "КП-26б32 fermata of the first rest",
+			xd:     kp26b32b(),
+			events: [][]ev{{atm("0/1", "rest", "m:1", "fermata"), at("1/1", "rest", "m:1")}},
 		},
 		{
 			name:   "КП-26б33 notes in another voice",
@@ -620,10 +616,9 @@ func markControlCases() []markCase {
 			events: [][]ev{{at("0/1", "rest", "m:2")}, {at("0/1", "C4", "w:1"), at("1/1", "D4", "w:1")}},
 		},
 		{
-			name:    "КП-26б34 empty measures",
-			xd:      kp26b34(),
-			events:  [][]ev{{at("2/1", "C4", "w:1")}},
-			entries: []musicxml.Entry{loss("measure-style/multiple-rest", m1("0"), musicxml.ReasonNowhereToMove)},
+			name:   "КП-26б34 empty measures",
+			xd:     kp26b34(),
+			events: [][]ev{{at("2/1", "C4", "w:1")}},
 		},
 		{
 			name:   "КП-26б40 number 1 and rests without staff",
@@ -631,16 +626,14 @@ func markControlCases() []markCase {
 			events: [][]ev{{at("0/1", "rest", "m:2")}},
 		},
 		{
-			name:    "КП-26б40 number 2 and rests without staff",
-			xd:      kp26b40("2"),
-			events:  [][]ev{{at("0/1", "rest", "m:1"), at("1/1", "rest", "m:1")}},
-			entries: []musicxml.Entry{loss("measure-style/multiple-rest", onStaff(m1("0"), 2), musicxml.ReasonNowhereToMove)},
+			name:   "КП-26б40 number 2 and rests without staff",
+			xd:     kp26b40("2"),
+			events: [][]ev{{at("0/1", "rest", "m:1"), at("1/1", "rest", "m:1")}},
 		},
 		{
-			name:    "КП-26б41 overlapping spans",
-			xd:      kp26b41(),
-			events:  [][]ev{{at("0/1", "rest", "m:2"), at("2/1", "rest", "m:1")}},
-			entries: []musicxml.Entry{loss("measure-style/multiple-rest", m2("0"), musicxml.ReasonNowhereToMove)},
+			name:   "КП-26б41 overlapping spans",
+			xd:     kp26b41(),
+			events: [][]ev{{at("0/1", "rest", "m:2"), at("2/1", "rest", "m:1")}},
 		},
 
 		// Refusals about the pitch of a grace note.
@@ -1069,8 +1062,7 @@ func multimeasureRestRuleCases() []markCase {
 			xd: onePart(
 				bar1(multipleRest("2"), mrest("4")),
 				measureN("2", attributes(`<time symbol="common"><beats>4</beats><beat-type>4</beat-type></time>`), mrest("4").String())),
-			events:  [][]ev{{at("0/1", "rest", "m:1"), at("1/1", "rest", "m:1")}},
-			entries: []musicxml.Entry{loss("measure-style/multiple-rest", m1("0"), musicxml.ReasonNowhereToMove)},
+			events: [][]ev{{at("0/1", "rest", "m:1"), at("1/1", "rest", "m:1")}},
 		},
 		{
 			name: "number and the staff of the rests",
