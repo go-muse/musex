@@ -63,13 +63,19 @@ func TestUnavailableKeyReplacesKnownSignatureUntilRecovery(t *testing.T) {
 					got := importChordDocument(t, fixture, run.options...)
 					require.Len(t, got.Parts, 1)
 					checkKeyAvailability(t, got.Parts[0], tc.firstStaffUnavailable)
+					assert.Equal(t, tc.staff, got.Parts[0].Keys[1].Place().Staff)
 					require.NotNil(t, got.Report)
+					// §4.1: unavailability of Signature is not loss of the
+					// fully retained typed KeyChange.Source.
+					assertEmptyKeyReport(t, got.Report)
+					// Keep the original last-option-wins check observable
+					// through a genuinely untransferred lyric, independently
+					// of the fully retained key.
+					signal := importChordDocument(t, onePart(bar1(c4w().withLyric("la"))), run.options...)
 					if run.report {
-						losses := got.Report.ByElement(attributesKey)
-						require.Len(t, losses, 1)
-						assertKeyLoss(t, losses[0], got.Parts[0].Keys[1], tc.staff)
+						assertEntries(t, []musicxml.Entry{loss("note/lyric", v1("0"), 0)}, signal.Report)
 					} else {
-						assertEmptyKeyReport(t, got.Report)
+						assertEntries(t, nil, signal.Report)
 					}
 				})
 			}
@@ -109,19 +115,6 @@ func checkKeyAvailability(t *testing.T, part musicxml.Part, firstStaffUnavailabl
 	}
 	requireActiveKey(t, part, 1, half, firstStaff)
 	requireActiveKey(t, part, 1, threeQuarters, firstStaff)
-}
-
-func assertKeyLoss(t *testing.T, entry musicxml.Entry, want musicxml.KeyChange, staff int) {
-	t.Helper()
-
-	assert.Equal(t, musicxml.EntryLoss, entry.Kind)
-	assert.Equal(t, attributesKey, entry.Element)
-	assert.Empty(t, entry.Components)
-	assert.Zero(t, entry.Reason)
-	assert.Equal(t, 1, entry.Count)
-	assert.Equal(t, want.ID().Ordinal, entry.KeyOrdinal)
-	assert.Equal(t, staff, entry.Place.Staff)
-	assert.True(t, entry.Place.Equal(want.Place()))
 }
 
 func assertEmptyKeyReport(t *testing.T, report *musicxml.Report) {
@@ -191,9 +184,8 @@ func checkUnavailableKey(t *testing.T, got *musicxml.Result, want mx.Key) {
 	assert.False(t, known)
 	assert.Zero(t, signature)
 	assert.Equal(t, musicxml.KeyID{Part: 1, Measure: 1, Ordinal: 1}, k.ID())
-	losses := got.Report.ByElement(attributesKey)
-	require.Len(t, losses, 1)
-	assertKeyLoss(t, losses[0], k, 0)
+	assert.Equal(t, barPlace(1, "9", 1, "0"), k.Place())
+	assertEmptyKeyReport(t, got.Report)
 	for _, entry := range got.Report.Entries() {
 		if entry.Element != attributesKey {
 			assert.Zero(t, entry.KeyOrdinal)
@@ -252,19 +244,22 @@ func TestInvalidKeyComponentsInParsedDocuments(t *testing.T) {
 	})
 }
 
-func TestKeyReportDistinguishesCoincidentLosses(t *testing.T) {
+func TestUnavailableCoincidentKeysKeepDistinctSourceWithoutLoss(t *testing.T) {
 	t.Parallel()
 
 	bad := "<key><mode>none</mode></key>"
 	got := importKeyFixture(t, bad+traditionalKey(0, 0)+bad)
 	keys := got.Parts[0].Keys
 	require.Len(t, keys, 3)
-	losses := got.Report.ByElement(attributesKey)
-	require.Len(t, losses, 2)
-	assertKeyLoss(t, losses[0], keys[0], 0)
-	assertKeyLoss(t, losses[1], keys[2], 0)
-	assert.False(t, losses[0].Equal(losses[1]))
-	assert.Equal(t, 2, got.Report.Total(attributesKey))
+	assertEmptyKeyReport(t, got.Report)
+	assert.NotEqual(t, keys[0].ID(), keys[2].ID())
+	assert.False(t, keys[0].Equal(keys[2]))
+	for _, key := range []musicxml.KeyChange{keys[0], keys[2]} {
+		signature, known := key.Signature()
+		assert.False(t, known)
+		assert.Zero(t, signature)
+		assert.Equal(t, new(mx.Mode("none")), key.Source().Mode)
+	}
 	requireActiveKey(t, got.Parts[0], 1, duration.Origin(), keys[2])
 }
 

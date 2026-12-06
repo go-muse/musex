@@ -89,7 +89,7 @@ func TestMeters(t *testing.T) {
 			doc:     docTimeMidLastBar(),
 			grid:    grid4(1),
 			events:  [][]ev{{at("0/1", "C4", "w:2"), at("1/2", "C4", "w:2")}},
-			entries: []musicxml.Entry{loss("attributes/time", m1("1/2"), musicxml.ReasonNowhereToMove)},
+			entries: []musicxml.Entry{loss("attributes/time", m1("1/2"), musicxml.ReasonNowhereToMove, child("beats"), child("beat-type"))},
 		},
 		{
 			name: "common and cut symbols; common not at 4/4 is lost",
@@ -123,14 +123,14 @@ func TestMeters(t *testing.T) {
 			doc:     docTimeNumber(),
 			grid:    grid4(2),
 			events:  [][]ev{{at("0/1", "C4", "w:1"), at("1/1", "C4", "w:1")}},
-			entries: []musicxml.Entry{loss("attributes/time", onStaff(m2("0"), 2), 0)},
+			entries: []musicxml.Entry{loss("attributes/time", onStaff(m2("0"), 2), 0, child("beats"), child("beat-type"))},
 		},
 		{
 			name:    "senza-misura is lost and keeps the meter",
 			doc:     docSenzaMisura(),
 			grid:    grid4(2),
 			events:  [][]ev{{at("0/1", "C4", "w:1"), at("1/1", "C4", "w:1")}},
-			entries: []musicxml.Entry{loss("attributes/time", m2("0"), 0)},
+			entries: []musicxml.Entry{loss("attributes/time", m2("0"), 0, child("senza-misura"))},
 		},
 		{
 			name:   "fallback meter acts until the first time",
@@ -508,8 +508,8 @@ func TestNotesThatAreNotEvents(t *testing.T) {
 			events: [][]ev{{at("0/1", "rest", "v:1/2"), at("1/2", "E4", "w:2")}},
 			entries: []musicxml.Entry{
 				loss("measure-style/slash", m1("0"), 0),
-				loss("measure/note", v1("0"), musicxml.ReasonConventionalPitch),
-				loss("measure/note", v1("1/4"), musicxml.ReasonConventionalPitch),
+				loss("measure/note", v1("0"), musicxml.ReasonConventionalPitch, child("pitch"), child("duration"), child("type")),
+				loss("measure/note", v1("1/4"), musicxml.ReasonConventionalPitch, child("pitch"), child("duration"), child("type")),
 				loss("measure-style/slash", m1("1/2"), 0),
 				conv("measure/note", musicxml.ConversionGapRest, v1("0")),
 			},
@@ -530,14 +530,14 @@ func TestNotesThatAreNotEvents(t *testing.T) {
 			events:  [][]ev{nil},
 			entries: []musicxml.Entry{
 				loss("note/cue", v1("0"), 0),
-				loss("measure/note", v1("0"), musicxml.ReasonNoChordFirstNote),
+				loss("measure/note", v1("0"), musicxml.ReasonNoChordFirstNote, child("chord"), child("pitch"), child("duration"), child("type")),
 			},
 		},
 		{
 			name:    "chord after a rest has no first note",
 			doc:     docChordAfterRest(),
 			events:  [][]ev{{at("0/1", "rest", "w:1")}},
-			entries: []musicxml.Entry{loss("measure/note", v1("0"), musicxml.ReasonNoChordFirstNote)},
+			entries: []musicxml.Entry{loss("measure/note", v1("0"), musicxml.ReasonNoChordFirstNote, child("chord"), child("pitch"), child("duration"), child("type"))},
 		},
 		{
 			name:    "cue note with chord is not in the chord",
