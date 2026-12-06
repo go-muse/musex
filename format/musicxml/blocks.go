@@ -17,7 +17,8 @@ import (
 // rec is an entry being built, with the part of its place that is known only
 // after the lengths of the measures.
 type rec struct {
-	entry Entry
+	structural *structuralLossInput
+	entry      Entry
 	// measure is the 1-based ordinal of the measure of the entry in its part,
 	// 0 for an entry that is not at the measure level.
 	measure int

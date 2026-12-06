@@ -57,65 +57,24 @@ func ownText(v reflect.Value) bool {
 	return false
 }
 
-// structuralLoss keeps one exact loss record for remaining values. Retained
-// children are inspected at their own address instead of being called lost by
-// an ancestor. No made-up XML field names are used for character data.
+// A structural loss is finalized after anchors have selected their exact
+// source occurrences. Retaining an ancestor or an equal input pointer does
+// not establish that this particular occurrence was retained.
+type structuralLossInput struct {
+	element Element
+	value   reflect.Value
+	where   where
+}
+
 func (im *importer) structuralLoss(parent *block, e Element, v reflect.Value, w where, reasons ...Reason) {
+	if notationKept(e.Parent, e.Name) {
+		return
+	}
 	reason := Reason(0)
 	if len(reasons) > 0 {
 		reason = reasons[0]
 	}
-	raw := &sourceElement{name: e.Name, value: v, parent: &sourceElement{name: e.Parent}}
-	if notationKept(e.Parent, e.Name) {
-		return
-	}
-	n := node{value: v}
-	children := n.children()
-	saved := raw.carrier()
-	if !saved {
-		for _, c := range children {
-			r := &sourceElement{name: c.name, value: c.value, parent: raw}
-			if r.carrier() || notationKept(e.Name, c.name) {
-				saved = true
-				break
-			}
-		}
-	}
-	if !saved {
-		parent.add(loss(e, w, reason))
-		return
-	}
-	var parts []Component
-	for _, a := range n.attrs() {
-		if !layoutAttrs[a] && !notationAddressAttr(e.Parent, e.Name, a) {
-			parts = append(parts, Component{Name: a, Attribute: true})
-		}
-	}
-	if ownText(v) {
-		parts = append(parts, Component{Text: true})
-	}
-	seen := make(map[string]bool)
-	var retained []child
-	for _, c := range children {
-		ce := Element{e.Name, c.name}
-		if layoutElements[ce] || notationKept(e.Name, c.name) {
-			continue
-		}
-		r := &sourceElement{name: c.name, value: c.value, parent: raw}
-		if r.carrier() {
-			retained = append(retained, c)
-			continue
-		}
-		if !seen[c.name] {
-			seen[c.name] = true
-			parts = append(parts, Component{Name: c.name})
-		}
-	}
-	if r := partialLoss(e, w, parts); r != nil {
-		r.entry.Reason = reason
-		parent.add(r)
-	}
-	for _, c := range retained {
-		im.structuralLoss(parent, Element{e.Name, c.name}, c.value, w)
-	}
+	r := loss(e, w, reason)
+	r.structural = &structuralLossInput{element: e, value: v, where: w}
+	parent.add(r)
 }
