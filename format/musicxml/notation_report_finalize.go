@@ -1,0 +1,154 @@
+package musicxml
+
+import "reflect"
+
+// A source identity includes its context. Shared input objects can occur at
+// several document paths; the ordered list and consumption state below keep
+// those occurrences distinct without comparing their musical values.
+type reportSourceKey struct {
+	typ           reflect.Type
+	address       uintptr
+	element       Element
+	part, measure int
+}
+
+func reportValueKey(element Element, v reflect.Value, part, measure int) reportSourceKey {
+	v = scalar(v)
+	key := reportSourceKey{element: element, part: part, measure: measure}
+	if v.IsValid() {
+		key.typ = v.Type()
+		if v.CanAddr() {
+			key.address = v.Addr().Pointer()
+		}
+	}
+	return key
+}
+func reportParent(e *sourceElement) string {
+	if e.parent == nil {
+		return ""
+	}
+	switch e.parent.name {
+	case "score-partwise", "score-timewise":
+		return ParentScore
+	case "part":
+		if p := e.parent.parent; p != nil && p.name == "measure" {
+			return ParentMeasure
+		}
+	}
+	return e.parent.name
+}
+func (b *notationBuilder) prepareReport() {
+	b.reportElements = make(map[reportSourceKey][]*sourceElement)
+	b.reportCursor = make(map[reportSourceKey]int)
+	b.reportUsed = make(map[*sourceElement]bool)
+	b.reportRetained = make(map[*sourceElement]bool)
+	for _, e := range b.elements {
+		part := 0
+		if e.part != nil {
+			part = e.part.input.ordinal
+		}
+		key := reportValueKey(Element{reportParent(e), e.name}, e.value, part, e.measure)
+		b.reportElements[key] = append(b.reportElements[key], e)
+	}
+	for i := len(b.elements) - 1; i >= 0; i-- {
+		e := b.elements[i]
+		saved := e.id != 0
+		for _, c := range e.children {
+			saved = saved || b.reportRetained[c]
+		}
+		b.reportRetained[e] = saved
+	}
+}
+func (b *notationBuilder) reportSource(input *structuralLossInput) *sourceElement {
+	key := reportValueKey(input.element, input.value, input.where.partOrdinal, input.where.measure)
+	items := b.reportElements[key]
+	i := b.reportCursor[key]
+	for i < len(items) && b.reportUsed[items[i]] {
+		i++
+	}
+	if i == len(items) {
+		return nil
+	}
+	e := items[i]
+	b.reportCursor[key] = i + 1
+	var consume func(*sourceElement)
+	consume = func(n *sourceElement) {
+		b.reportUsed[n] = true
+		for _, c := range n.children {
+			consume(c)
+		}
+	}
+	consume(e)
+	return e
+}
+func (b *notationBuilder) reportEntries(r *rec) []Entry {
+	e := b.reportSource(r.structural)
+	if e == nil {
+		// Some preexisting diagnostics are built from value copies. Their static
+		// carrier contract still distinguishes retained identity from payload.
+		var all []*sourceElement
+		parent := &sourceElement{name: r.entry.Element.Parent}
+		e = sourceTree(r.entry.Element.Name, r.structural.value, parent, nil, &all)
+		for i := len(all) - 1; i >= 0; i-- {
+			n := all[i]
+			saved := n.carrier()
+			for _, c := range n.children {
+				saved = saved || b.reportRetained[c]
+			}
+			b.reportRetained[n] = saved
+		}
+	}
+	return b.remainingEntries(r.entry, e)
+}
+func (b *notationBuilder) remainingEntries(base Entry, e *sourceElement) []Entry {
+	parent := reportParent(e)
+	if e.parent != nil && parent == "" {
+		parent = e.parent.name
+	}
+	if notationKept(parent, e.name) || layoutElements[Element{parent, e.name}] {
+		return nil
+	}
+	base.Element = Element{parent, e.name}
+	if !b.reportRetained[e] {
+		base.Components = nil
+		return []Entry{base}
+	}
+	n := node{value: e.value}
+	var parts []Component
+	for _, a := range n.attrs() {
+		if !layoutAttrs[a] && !notationAddressAttr(parent, e.name, a) {
+			parts = append(parts, Component{Name: a, Attribute: true})
+		}
+	}
+	if ownText(e.value) {
+		parts = append(parts, Component{Text: true})
+	}
+	seen := make(map[string]bool)
+	var retained []*sourceElement
+	for _, c := range e.children {
+		if layoutElements[Element{e.name, c.name}] || notationKept(e.name, c.name) {
+			continue
+		}
+		if b.reportRetained[c] {
+			retained = append(retained, c)
+			continue
+		}
+		if !seen[c.name] {
+			seen[c.name] = true
+			parts = append(parts, Component{Name: c.name})
+		}
+	}
+	var out []Entry
+	if len(parts) > 0 {
+		base.Components = parts
+		out = append(out, base)
+	}
+	for _, c := range retained {
+		childBase := base
+		childBase.Reason = 0
+		childBase.Count = 1
+		childBase.Components = nil
+		out = append(out, b.remainingEntries(childBase, c)...)
+	}
+	return out
+}

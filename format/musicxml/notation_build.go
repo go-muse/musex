@@ -16,6 +16,7 @@ import (
 // sourceElement records the parsed model's tree, including choice order. It
 // exists only while importing; no reflection value escapes into Notation.
 type sourceElement struct {
+	measure      int
 	name         string
 	value        reflect.Value
 	parent       *sourceElement
@@ -50,16 +51,20 @@ type notationPart struct {
 	order       uint64
 }
 type notationBuilder struct {
-	chordHeads   map[score.StructureID]score.StructureID
-	contextIndex map[score.StructureID]int
-	state        *notationState
-	data         score.StructureData
-	root         *sourceElement
-	elements     []*sourceElement
-	parts        map[string]*notationPart
-	byNode       map[score.StructureID]*sourceElement
-	occurrences  map[score.StructureID]int
-	next         score.StructureID
+	reportElements map[reportSourceKey][]*sourceElement
+	reportCursor   map[reportSourceKey]int
+	reportUsed     map[*sourceElement]bool
+	reportRetained map[*sourceElement]bool
+	chordHeads     map[score.StructureID]score.StructureID
+	contextIndex   map[score.StructureID]int
+	state          *notationState
+	data           score.StructureData
+	root           *sourceElement
+	elements       []*sourceElement
+	parts          map[string]*notationPart
+	byNode         map[score.StructureID]*sourceElement
+	occurrences    map[score.StructureID]int
+	next           score.StructureID
 }
 
 func sourceTree(name string, v reflect.Value, parent *sourceElement, path []SourceStep, all *[]*sourceElement) *sourceElement {

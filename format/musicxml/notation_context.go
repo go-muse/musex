@@ -10,6 +10,7 @@ import (
 )
 
 func (b *notationBuilder) measure(e *sourceElement, p *notationPart, ordinal int, inferred bool) {
+	assignSourceMeasure(e, ordinal)
 	e.part = p
 	b.source(e, score.StructureMeasure, p.id)
 	p.measures[ordinal] = e
@@ -349,15 +350,25 @@ func (b *notationBuilder) staffGroup(e *sourceElement) {
 		valid = lo > 0 && lo <= hi
 	}
 	if valid {
-		for i := lo; i <= hi; i++ {
+		for i := lo; ; i++ {
 			targets = append(targets, b.staff(e.part, i))
 			if e.part.count != nil && i > *e.part.count {
 				b.problem(e, "staff-outside-declaration", e.part.declaration)
+			}
+			if i == hi {
+				break
 			}
 		}
 		b.relation(e.id, score.RelationMembership, score.ResolutionResolved, targets)
 	} else {
 		b.relation(e.id, score.RelationMembership, score.ResolutionUnavailable, nil)
 		b.problem(e, "reference-unavailable")
+	}
+}
+
+func assignSourceMeasure(e *sourceElement, ordinal int) {
+	e.measure = ordinal
+	for _, c := range e.children {
+		assignSourceMeasure(c, ordinal)
 	}
 }

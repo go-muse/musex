@@ -256,15 +256,15 @@ func importDocument(doc gomusicxml.Document, cfg config) (*Result, error) {
 		}
 		res.Parts[i].Keys = keys
 	}
-	rep, err := im.report()
-	if err != nil {
-		return nil, err
-	}
-	res.Report = rep
 	var nb notationBuilder
 	res.Notation, err = nb.finish(doc, im, res)
 	if err != nil {
 		return nil, err
 	}
+	rep, err := im.report(&nb)
+	if err != nil {
+		return nil, err
+	}
+	res.Report = rep
 	return res, nil
 }

@@ -514,7 +514,7 @@ func (p *partState) cell(k voiceKey, voice track.VoiceID, m *measureState) ([]*e
 
 // report returns the report: the header, then the parts in the order of the
 // part-list (2.3, П-31).
-func (im *importer) report() (*Report, error) {
+func (im *importer) report(notation *notationBuilder) (*Report, error) {
 	recs := im.header.flatten(nil)
 	for _, p := range im.parts {
 		recs = p.blk.flatten(recs)
@@ -530,8 +530,13 @@ func (im *importer) report() (*Report, error) {
 	}
 	rep := &Report{}
 	if im.cfg.report {
+		notation.prepareReport()
 		for _, r := range recs {
-			rep.entries = append(rep.entries, r.entry)
+			if r.structural != nil {
+				rep.entries = append(rep.entries, notation.reportEntries(r)...)
+			} else {
+				rep.entries = append(rep.entries, r.entry)
+			}
 		}
 	}
 	return rep, nil
