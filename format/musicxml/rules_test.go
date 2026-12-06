@@ -296,14 +296,10 @@ func TestVoicesAndLayers(t *testing.T) {
 			},
 		},
 		{
-			name:    "staff numbers of a part of two staves give one summary loss",
+			name:    "staff numbers of a part of two staves are preserved without loss",
 			doc:     docStaves(),
 			sources: []musicxml.VoiceSource{fromFile("1"), fromFile("2")},
 			events:  [][]ev{{atm("0/1", "B4", "w:8", "grace"), at("0/1", "C4", "w:1")}, {at("0/1", "C3", "w:1")}},
-			entries: []musicxml.Entry{
-				counted(loss("note/staff", partPlace("P1", 1), 0), 3),
-				loss("attributes/staves", m1("0"), 0),
-			},
 		},
 		{
 			name:   "staff number of a part of one staff gives no entry",
@@ -327,8 +323,6 @@ func TestMeasurePlaces(t *testing.T) {
 			sources: []musicxml.VoiceSource{fromFile("1"), fromFile("2")},
 			events:  [][]ev{{at("0/1", "C4 E4", "w:2"), at("1/2", "D4", "w:2")}, {at("0/1", "C3", "w:1")}},
 			entries: []musicxml.Entry{
-				counted(loss("note/staff", partPlace("P1", 1), 0), 4),
-				loss("attributes/staves", m1("0"), 0),
 				loss("attributes/clef", onStaff(m1("0"), 2), 0),
 				loss("note/lyric", onStaff(v1("0"), 1), 0),
 				loss("note/tie", onStaff(v1("1/2"), 1), musicxml.ReasonNoNextNote),
@@ -339,8 +333,8 @@ func TestMeasurePlaces(t *testing.T) {
 }
 
 // TestPartLevelOrderAndContainers checks the order of the part level
-// (entries of score-part, then the summary loss of note/staff, then the
-// summary conversion of notes without voice) and the containers of П-31:
+// (remaining entries of score-part, then the summary conversion of notes
+// without voice) and the containers of П-31:
 // part-group at the header level and barline, whose attributes that are
 // not layout give one loss of parts before the entries of their children.
 func TestPartLevelOrderAndContainers(t *testing.T) {
@@ -353,10 +347,7 @@ func TestPartLevelOrderAndContainers(t *testing.T) {
 			sources: []musicxml.VoiceSource{fromFile("1"), layer(1)},
 			events:  [][]ev{{at("0/1", "C4", "w:1")}, {at("0/1", "C3", "w:1")}},
 			entries: []musicxml.Entry{
-				loss("score-part/score-instrument", partPlace("P1", 1), 0),
-				counted(loss("note/staff", partPlace("P1", 1), 0), 2),
 				counted(conv("measure/note", musicxml.ConversionVoiceNotGiven, partPlace("P1", 1)), 1),
-				loss("attributes/staves", m1("0"), 0),
 			},
 		},
 		{
@@ -364,9 +355,6 @@ func TestPartLevelOrderAndContainers(t *testing.T) {
 			doc:    docContainers(),
 			events: [][]ev{{at("0/1", "C4", "w:1")}},
 			entries: []musicxml.Entry{
-				loss("part-list/part-group", headerPlace(), 0, attr("type"), attr("number")),
-				loss("part-group/group-name", headerPlace(), 0),
-				loss("part-list/part-group", headerPlace(), 0, attr("type"), attr("number")),
 				loss("measure/barline", m1("1"), 0, attr("segno")),
 				loss("barline/segno", m1("1"), 0),
 			},

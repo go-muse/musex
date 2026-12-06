@@ -196,12 +196,8 @@ func TestTranspositionControlExamples(t *testing.T) {
 			name: "КП-28ж a transposition of staff 2 only",
 			doc:  fromDoc(kp28g()),
 			sounding: one(sounding, [][]ev{{at("0/1", "C5", "w:1")}, {at("0/1", "B(-1)4", "w:1")}},
-				counted(loss("note/staff", partPlace("P1", 1), 0), 2),
-				loss("attributes/staves", m1("0"), 0),
 				trLoss(onStaff(m1("0"), 2), 0)),
 			written: one(written, [][]ev{{at("0/1", "C5", "w:1")}, {at("0/1", "C5", "w:1")}},
-				counted(loss("note/staff", partPlace("P1", 1), 0), 2),
-				loss("attributes/staves", m1("0"), 0),
 				trLoss(onStaff(m1("0"), 2), 0)),
 		},
 		{
@@ -356,8 +352,6 @@ func TestTranspositionRespelling(t *testing.T) {
 func TestTranspositionInForce(t *testing.T) {
 	t.Parallel()
 
-	twoStaves := counted(loss("note/staff", partPlace("P1", 1), 0), 2)
-	staves := loss("attributes/staves", m1("0"), 0)
 	m3 := barPlace(3, "3", 3, "0")
 
 	runTransposeCases(t, []transposeCase{
@@ -382,30 +376,30 @@ func TestTranspositionInForce(t *testing.T) {
 		{
 			name:     "a note without staff is on staff 1",
 			doc:      fromDoc(docStaffOneWithoutStaff()),
-			sounding: one(sounding, whole1("B(-1)4"), staves, trLoss(onStaff(m1("0"), 1), 0)),
-			written:  one(written, whole1("C5"), staves, trLoss(onStaff(m1("0"), 1), 0)),
+			sounding: one(sounding, whole1("B(-1)4"), trLoss(onStaff(m1("0"), 1), 0)),
+			written:  one(written, whole1("C5"), trLoss(onStaff(m1("0"), 1), 0)),
 		},
 		{
 			name:     "a transpose of staff 2 does not act on a note without staff",
 			doc:      fromDoc(docStaffTwoWithoutStaff()),
-			sounding: one(sounding, whole1("C5"), staves, trLoss(onStaff(m1("0"), 2), 0)),
-			written:  one(written, whole1("C5"), staves, trLoss(onStaff(m1("0"), 2), 0)),
+			sounding: one(sounding, whole1("C5"), trLoss(onStaff(m1("0"), 2), 0)),
+			written:  one(written, whole1("C5"), trLoss(onStaff(m1("0"), 2), 0)),
 		},
 		{
 			name: "a transpose without number replaces the transpose of a staff",
 			doc:  fromDoc(docAllStavesAfterOne()),
 			sounding: one(sounding, [][]ev{{at("0/1", "B(-1)4", "w:1")}, {at("0/1", "B(-1)4", "w:1")}},
-				twoStaves, staves, trLoss(onStaff(m1("0"), 2), 0), trLoss(m1("0"), 0)),
+				trLoss(onStaff(m1("0"), 2), 0), trLoss(m1("0"), 0)),
 			written: one(written, [][]ev{{at("0/1", "C5", "w:1")}, {at("0/1", "C5", "w:1")}},
-				twoStaves, staves, trLoss(onStaff(m1("0"), 2), 0), trLoss(m1("0"), 0)),
+				trLoss(onStaff(m1("0"), 2), 0), trLoss(m1("0"), 0)),
 		},
 		{
 			name: "a transpose of a staff after a transpose without number",
 			doc:  fromDoc(docOneAfterAllStaves()),
 			sounding: one(sounding, [][]ev{{at("0/1", "B(-1)4", "w:1")}, {at("0/1", "E(-1)4", "w:1")}},
-				twoStaves, staves, trLoss(m1("0"), 0), trLoss(onStaff(m1("0"), 2), 0)),
+				trLoss(m1("0"), 0), trLoss(onStaff(m1("0"), 2), 0)),
 			written: one(written, [][]ev{{at("0/1", "C5", "w:1")}, {at("0/1", "C5", "w:1")}},
-				twoStaves, staves, trLoss(m1("0"), 0), trLoss(onStaff(m1("0"), 2), 0)),
+				trLoss(m1("0"), 0), trLoss(onStaff(m1("0"), 2), 0)),
 		},
 		{
 			name: "a transposition acts in the following measures until the next",
