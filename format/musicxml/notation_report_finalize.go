@@ -140,7 +140,7 @@ func (b *notationBuilder) remainingEntries(base Entry, e *sourceElement, selecte
 			parts = append(parts, Component{Name: a, Attribute: true})
 		}
 	}
-	if wanted(Component{Text: true}) && ownText(e.value) && (parent != "note" || e.name != "type") {
+	if wanted(Component{Text: true}) && ownText(e.value) && (parent != "note" || e.name != "type") && !noteRelationsReportText(parent, e.name) {
 		parts = append(parts, Component{Text: true})
 	}
 	seen := make(map[string]bool)

@@ -44,6 +44,9 @@ func notationKept(parent, name string) bool {
 	return false
 }
 func notationAddressAttr(parent, name, attribute string) bool {
+	if noteRelationsReportAttr(parent, name, attribute) {
+		return true
+	}
 	if name == "barline" && attribute == "location" {
 		return true
 	}
@@ -127,4 +130,32 @@ func sourcePartialLoss(e Element, w where, components []Component, v reflect.Val
 	}
 	r.structural = &structuralLossInput{element: e, value: v, where: w, partial: true}
 	return r
+}
+
+// Retaining a marker does not retain its arbitrary descendants or attributes.
+// This profile consumes only the source components exposed by its DTOs.
+func noteRelationsReportAttr(parent, name, attribute string) bool {
+	switch {
+	case parent == "note" && name == "tie":
+		return attribute == "type" || attribute == "time-only"
+	case parent == "notations" && (name == "tied" || name == "slur" || name == "glissando" || name == "slide"):
+		switch attribute {
+		case "type", "number", "line-type":
+			return true
+		case "accelerate", "beats", "first-beat", "last-beat":
+			return name == "slide"
+		}
+	case (parent == "notations" || parent == "barline") && name == "fermata":
+		return attribute == "type"
+	case parent == "notations" && name == "arpeggiate":
+		return attribute == "number" || attribute == "direction" || attribute == "unbroken"
+	case parent == "notations" && name == "non-arpeggiate":
+		return attribute == "number" || attribute == "type"
+	case parent == "note" && name == "grace":
+		return attribute == "slash" || attribute == "steal-time-previous" || attribute == "steal-time-following" || attribute == "make-time"
+	}
+	return false
+}
+func noteRelationsReportText(parent, name string) bool {
+	return parent == "notations" && (name == "glissando" || name == "slide" || name == "fermata") || parent == "barline" && name == "fermata"
 }

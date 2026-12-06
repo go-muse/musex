@@ -30,13 +30,11 @@
 //   - a multiple rest over N measures becomes one rest of N measures in each
 //     voice that has a rest of the whole bar in each of them.
 //
-// A mark that the musex packages cannot take where the document writes it is
-// reported as a loss with a reason that tells why: ReasonNoFreeEqualNote,
-// ReasonNoNextNote, ReasonTieWithoutStart, ReasonNoWrittenDuration or
-// ReasonNowhereToMove. A fermata of another shape than normal is transferred
-// with the conversion ConversionFermataShape. The marks never refuse an
-// import, except that the pitch of a transferred grace note is checked like
-// the pitch of any note.
+// Source marks remain available in Notation even without these executable
+// projections. A special fermata shape projected to the legacy normal sign
+// records ConversionFermataShape while retaining the authored shape. The marks
+// never refuse an import, except that the pitch of a transferred grace note
+// is checked like the pitch of any note.
 //
 // Everything else in the document, except layout, is reported. Content that
 // the musex packages keep but this version of the import does not transfer
@@ -94,6 +92,45 @@
 // queries use ErrNotation for invalid addresses and RhythmStatus for missing,
 // unavailable, or ambiguous readings. Returned DTOs own their mutable containers;
 // concurrent reads and copying the immutable Notation snapshot are safe.
+//
+// # Source note relations and grace declarations
+//
+// NoteRelationMarkers preserves each tie, tied, slur, glissando, and slide,
+// including raw presence, text, line style, and independent slide defaults.
+// NoteRelations returns conservative pairs, local tied, let-ring, and unresolved
+// records. Endpoints, Connection, and Membership are independent: a known pair
+// does not promise all notes inside a phrase, and tie conditions remain explicit.
+// Numbered streams may cross voices, staves, and measures; ambiguous duplicate
+// pitches are never paired by an arbitrary chord-slot order. Legacy playback
+// stays independent of these source relations.
+//
+// Fermatas retains individual note and barline shapes and orientations.
+// ArpeggiationMarkers and Arpeggiations distinguish rolls from non-arpeggiate
+// brackets, grouping only simultaneous explicit markers; unmarked internal
+// notes are not inferred. Graces retains each declaration's optional slash,
+// percentages, and make-time with its divisions context. Grace retrieves it
+// by source-note ID, with a separately established following main note or an
+// addressable attachment reason. A time donor does not designate that main note.
+//
+// These queries accept the same StructureScope as Structure.Occurrences and
+// return complete records when any marker matches. ForNote queries select only
+// signs authored on that exact note, including individual chord members. Nil
+// or unset Notation and invalid addresses return ErrNotation; a valid empty
+// selection is not an error. Point queries return false for an existing node
+// of another kind or a nonkey marker. All nested DTO data is detached; concurrent
+// snapshot reads are safe, including when reporting is disabled.
+//
+// For example, with a source note ID selected from Notation.Notes:
+//
+//	relations, err := result.Notation.NoteRelationsForNote(noteID)
+//	if err != nil { /* handle an invalid query */ }
+//	for _, relation := range relations {
+//	    if relation.Connection.Resolution != score.ResolutionResolved {
+//	        // Inspect relation.Connection.Reason and the retained Markers.
+//	        continue
+//	    }
+//	    // A non-nil TimeOnly describes a conditional tie, not its execution.
+//	}
 //
 // # Authored harmony
 //

@@ -22,6 +22,15 @@ type notationOriginKey struct {
 	slot  int
 }
 type notationState struct {
+	relationMarkers                                        []NoteRelationMarker
+	noteRelations                                          []NoteRelation
+	fermatas                                               []FermataNotation
+	arpeggiationMarkers                                    []ArpeggiationMarker
+	arpeggiations                                          []ArpeggiationGroup
+	graces                                                 []GraceNotation
+	relationMarkerIndex, noteRelationIndex, fermataIndex   map[score.StructureID]int
+	arpeggiationMarkerIndex, arpeggiationIndex, graceIndex map[score.StructureID]int
+
 	tupletIndex       map[score.StructureID]int
 	rhythmOccurrences map[score.StructureID]score.StructureOccurrence
 	rhythmVoiceNames  map[score.StructureID]string
@@ -244,7 +253,7 @@ func (n *Notation) Equal(other *Notation) bool {
 				starts = append(starts, x.state.measureStarts[nd.ID])
 			}
 		}
-		values := []any{x.state.sources, x.state.parts, x.state.voices, x.state.projections, x.state.labels, x.state.prints, x.state.declarations, x.state.directions, x.state.offsets, x.state.staffGroups, x.state.partGroups, x.state.groupNames, x.state.measures, x.state.links, x.state.bookmarks, x.state.references, x.state.resources, x.state.groupings, x.state.problems, x.state.notes, x.state.moves, x.state.divisionsChanges, x.state.slashMarkers, x.state.times, x.state.tupletMarkers, x.state.tuplets, x.state.beamMarkers, x.state.beams, x.state.barlines, x.state.multipleRests, starts}
+		values := []any{x.state.sources, x.state.parts, x.state.voices, x.state.projections, x.state.labels, x.state.prints, x.state.declarations, x.state.directions, x.state.offsets, x.state.staffGroups, x.state.partGroups, x.state.groupNames, x.state.measures, x.state.links, x.state.bookmarks, x.state.references, x.state.resources, x.state.groupings, x.state.problems, x.state.notes, x.state.moves, x.state.divisionsChanges, x.state.slashMarkers, x.state.times, x.state.tupletMarkers, x.state.tuplets, x.state.beamMarkers, x.state.beams, x.state.barlines, x.state.multipleRests, x.state.relationMarkers, x.state.noteRelations, x.state.fermatas, x.state.arpeggiationMarkers, x.state.arpeggiations, x.state.graces, starts}
 		for i, v := range values {
 			rv := copyNotationValue(reflect.ValueOf(v))
 			remap(rv)
@@ -334,6 +343,7 @@ func (n *Notation) Problems() ([]StructureProblem, error) {
 }
 
 func (st *notationState) index() {
+	st.indexNoteRelations()
 	st.tupletIndex = make(map[score.StructureID]int, len(st.tuplets))
 	for i, g := range st.tuplets {
 		st.tupletIndex[g.Key] = i
