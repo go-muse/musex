@@ -77,6 +77,24 @@
 // A short outgoing tie preserves its notation and makes sound reads refuse
 // with track.ErrTieGap, rather than extending the short occurrence.
 //
+// # Source rhythm notation
+//
+// Times retains source time signatures, alternatives, and senza-misura. TimeAt
+// selects declarations by musical position and source order for one staff;
+// it never substitutes the executable grid's fallback meter. TupletMarkers and
+// BeamMarkers retain each authored occurrence. Tuplets and Beams establish
+// only conservative explicit groups, preserving unresolved evidence and reasons.
+// Tuplet endpoints, full membership, and formal numerical readings are independent;
+// TupletNesting establishes strict containment only for complete compatible groups.
+//
+// NoteMaterial retains normal-type/dots independently of its earlier Written
+// reading, along with stem, head, and ordered head text. Barlines and MultipleRests
+// preserve authored boundaries and real source-measure coverage. SlashExcludes
+// checks explicit voice names; it does not decide slash applicability. New rhythm
+// queries use ErrNotation for invalid addresses and RhythmStatus for missing,
+// unavailable, or ambiguous readings. Returned DTOs own their mutable containers;
+// concurrent reads and copying the immutable Notation snapshot are safe.
+//
 // # Authored harmony
 //
 // Part.Harmonies preserves the MusicXML harmony marks in source order. Each

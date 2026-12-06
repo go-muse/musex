@@ -22,40 +22,49 @@ type notationOriginKey struct {
 	slot  int
 }
 type notationState struct {
-	notes            []NoteMaterial
-	moves            []CursorMove
-	divisionsChanges []DivisionsChange
-	slashMarkers     []SlashMarker
-	noteIndex        map[score.StructureID]int
-	measureStarts    map[score.StructureID]fraction.Fraction
-	sourceIndex      map[score.StructureID]int
-	xmlIndex         map[string][]score.StructureID
-	projectionIndex  map[score.StructureID][]EventProjection
-	originIndex      map[notationOriginKey][]score.StructureID
-	labelIndex       map[score.StructureID][]StructureLabel
-	measureIndex     map[score.StructureID][]MeasureNotation
-	structure        *score.Structure
-	sources          []StructureSource
-	parts            []PartProjection
-	voices           []VoiceProjection
-	projections      []EventProjection
-	labels           []StructureLabel
-	prints           []PrintContext
-	declarations     []StructureDeclaration
-	directions       []DirectionContext
-	offsets          []StructureOffset
-	staffGroups      []StaffGroup
-	partGroups       []PartGroupMarker
-	groupNames       []PartGroupName
-	measures         []MeasureNotation
-	links            []StructureLink
-	bookmarks        []StructureBookmark
-	references       []StructureReference
-	resources        []StructureResource
-	groupings        []StructureGrouping
-	problems         []StructureProblem
-	places           map[notationPlace]int
-	partCount        int
+	rhythmOccurrences map[score.StructureID]score.StructureOccurrence
+	rhythmVoiceNames  map[score.StructureID]string
+	times             []TimeDeclaration
+	tupletMarkers     []TupletMarker
+	tuplets           []TupletGroup
+	beamMarkers       []BeamMarker
+	beams             []BeamGroup
+	barlines          []BarlineNotation
+	multipleRests     []MultipleRestNotation
+	notes             []NoteMaterial
+	moves             []CursorMove
+	divisionsChanges  []DivisionsChange
+	slashMarkers      []SlashMarker
+	noteIndex         map[score.StructureID]int
+	measureStarts     map[score.StructureID]fraction.Fraction
+	sourceIndex       map[score.StructureID]int
+	xmlIndex          map[string][]score.StructureID
+	projectionIndex   map[score.StructureID][]EventProjection
+	originIndex       map[notationOriginKey][]score.StructureID
+	labelIndex        map[score.StructureID][]StructureLabel
+	measureIndex      map[score.StructureID][]MeasureNotation
+	structure         *score.Structure
+	sources           []StructureSource
+	parts             []PartProjection
+	voices            []VoiceProjection
+	projections       []EventProjection
+	labels            []StructureLabel
+	prints            []PrintContext
+	declarations      []StructureDeclaration
+	directions        []DirectionContext
+	offsets           []StructureOffset
+	staffGroups       []StaffGroup
+	partGroups        []PartGroupMarker
+	groupNames        []PartGroupName
+	measures          []MeasureNotation
+	links             []StructureLink
+	bookmarks         []StructureBookmark
+	references        []StructureReference
+	resources         []StructureResource
+	groupings         []StructureGrouping
+	problems          []StructureProblem
+	places            map[notationPlace]int
+	partCount         int
 }
 
 func (n *Notation) IsSet() bool { return n != nil && n.state != nil }
@@ -234,7 +243,7 @@ func (n *Notation) Equal(other *Notation) bool {
 				starts = append(starts, x.state.measureStarts[nd.ID])
 			}
 		}
-		values := []any{x.state.sources, x.state.parts, x.state.voices, x.state.projections, x.state.labels, x.state.prints, x.state.declarations, x.state.directions, x.state.offsets, x.state.staffGroups, x.state.partGroups, x.state.groupNames, x.state.measures, x.state.links, x.state.bookmarks, x.state.references, x.state.resources, x.state.groupings, x.state.problems, x.state.notes, x.state.moves, x.state.divisionsChanges, x.state.slashMarkers, starts}
+		values := []any{x.state.sources, x.state.parts, x.state.voices, x.state.projections, x.state.labels, x.state.prints, x.state.declarations, x.state.directions, x.state.offsets, x.state.staffGroups, x.state.partGroups, x.state.groupNames, x.state.measures, x.state.links, x.state.bookmarks, x.state.references, x.state.resources, x.state.groupings, x.state.problems, x.state.notes, x.state.moves, x.state.divisionsChanges, x.state.slashMarkers, x.state.times, x.state.tupletMarkers, x.state.tuplets, x.state.beamMarkers, x.state.beams, x.state.barlines, x.state.multipleRests, starts}
 		for i, v := range values {
 			rv := copyNotationValue(reflect.ValueOf(v))
 			remap(rv)
@@ -324,6 +333,11 @@ func (n *Notation) Problems() ([]StructureProblem, error) {
 }
 
 func (st *notationState) index() {
+	st.rhythmOccurrences = make(map[score.StructureID]score.StructureOccurrence)
+	os, _ := st.structure.Occurrences(score.StructureScope{})
+	for _, o := range os {
+		st.rhythmOccurrences[o.Node] = o
+	}
 	st.sourceIndex = make(map[score.StructureID]int)
 	st.xmlIndex = make(map[string][]score.StructureID)
 	st.projectionIndex = make(map[score.StructureID][]EventProjection)

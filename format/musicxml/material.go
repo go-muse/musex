@@ -49,6 +49,11 @@ const (
 
 // MaterialRhythm retains the authored rhythmic spelling independently of time.
 type MaterialRhythm struct {
+	NormalType               *string
+	NormalDots               int
+	NormalUnit               duration.Written
+	NormalReading            RhythmStatus
+	WrittenReading           RhythmStatus
 	Type                     *string
 	Dots                     int
 	ActualNotes, NormalNotes *uint64
@@ -66,6 +71,7 @@ type MaterialTime struct {
 
 // NoteMaterial is an independent snapshot of one source note occurrence.
 type NoteMaterial struct {
+	Notation          NoteNotation
 	Node              score.StructureID
 	Kind              MaterialKind
 	Pitch             *gomusicxml.Pitch
@@ -108,6 +114,7 @@ type DivisionsChange struct {
 
 // SlashMarker retains the source declaration without assigning note visibility.
 type SlashMarker struct {
+	Profile     SlashProfile
 	Node, Owner score.StructureID
 	Type        string
 	Scope       score.StructureScope

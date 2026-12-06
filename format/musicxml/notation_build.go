@@ -51,23 +51,26 @@ type notationPart struct {
 	order       uint64
 }
 type notationBuilder struct {
-	reportElements map[reportSourceKey][]*sourceElement
-	reportCursor   map[reportSourceKey]int
-	reportUsed     map[*sourceElement]bool
-	reportRetained map[*sourceElement]bool
-	chordHeads     map[score.StructureID]score.StructureID
-	chordRelations map[score.StructureID]int
-	definitions    map[string][]score.StructureID
-	instruments    map[*notationPart][]score.StructureID
-	contextIndex   map[score.StructureID]int
-	state          *notationState
-	data           score.StructureData
-	root           *sourceElement
-	elements       []*sourceElement
-	parts          map[string]*notationPart
-	byNode         map[score.StructureID]*sourceElement
-	occurrences    map[score.StructureID]int
-	next           score.StructureID
+	rhythmNotes       map[rhythmNoteContext][]NoteMaterial
+	rhythmMeasures    map[*notationPart][]MeasureNotation
+	rhythmStaffCounts map[score.StructureID]uint64
+	reportElements    map[reportSourceKey][]*sourceElement
+	reportCursor      map[reportSourceKey]int
+	reportUsed        map[*sourceElement]bool
+	reportRetained    map[*sourceElement]bool
+	chordHeads        map[score.StructureID]score.StructureID
+	chordRelations    map[score.StructureID]int
+	definitions       map[string][]score.StructureID
+	instruments       map[*notationPart][]score.StructureID
+	contextIndex      map[score.StructureID]int
+	state             *notationState
+	data              score.StructureData
+	root              *sourceElement
+	elements          []*sourceElement
+	parts             map[string]*notationPart
+	byNode            map[score.StructureID]*sourceElement
+	occurrences       map[score.StructureID]int
+	next              score.StructureID
 }
 
 func sourceTree(name string, v reflect.Value, parent *sourceElement, path []SourceStep, all *[]*sourceElement) *sourceElement {
@@ -247,7 +250,7 @@ func (e *sourceElement) carrier() bool {
 		return true
 	}
 	switch e.name {
-	case "part-link", "part-list", "score-part", "part-group", "part", "measure", "score-instrument", "player", "print", "grouping", "link", "bookmark", "attributes", "backup", "divisions", "slash", "forward", "harmony", "direction", "direction-type", "sound", "barline", "measure-style", "dashes", "bracket", "wavy-line", "staff-divide", "image", "part-symbol", "staff-details", "line-detail", "staff-size", "staves", "instruments", "key", "time", "clef", "transpose", "offset":
+	case "beam", "tuplet", "multiple-rest", "part-link", "part-list", "score-part", "part-group", "part", "measure", "score-instrument", "player", "print", "grouping", "link", "bookmark", "attributes", "backup", "divisions", "slash", "forward", "harmony", "direction", "direction-type", "sound", "barline", "measure-style", "dashes", "bracket", "wavy-line", "staff-divide", "image", "part-symbol", "staff-details", "line-detail", "staff-size", "staves", "instruments", "key", "time", "clef", "transpose", "offset":
 		return true
 	case "group":
 		return e.parent != nil && e.parent.name == "score-part"
@@ -370,6 +373,7 @@ func (b *notationBuilder) finish(doc gomusicxml.Document, im *importer, res *Res
 	}
 	b.projections(im, res)
 	b.materials(im, res)
+	b.rhythm()
 	b.indexDefinitions()
 	b.references()
 	b.anchors()
