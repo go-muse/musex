@@ -65,7 +65,7 @@ func TestNotationUnprojectedNotesAndCollapsedRestOrigins(t *testing.T) {
 func TestNotationSourcePathsAndCarrierIdentity(t *testing.T) {
 	t.Parallel()
 	fixture := onePart(bar1(attributes(`<staff-details><line-detail line="1"/><staff-size>80</staff-size></staff-details><for-part id="transposed"><part-transpose><chromatic>0</chromatic></part-transpose></for-part><directive/>`),
-		`<direction><direction-type><dashes type="start"/><bracket type="start" line-end="none"/><wavy-line type="start"/><staff-divide type="down"/><image source="images/local.svg" type="image/svg+xml"/></direction-type><voice>1</voice><staff>1</staff></direction>`, c4w().withAttrs(` id="n"`)))
+		`<direction><direction-type><dashes type="start"/><bracket type="start" line-end="none"/><staff-divide type="down"/><image source="images/local.svg" type="image/svg+xml"/></direction-type><voice>1</voice><staff>1</staff></direction>`, c4w().withAttrs(` id="n"`).withNotations(`<ornaments><wavy-line type="start"/></ornaments>`)))
 	fixture.header = `<defaults><concert-score/></defaults>`
 	for _, tw := range []bool{false, true} {
 		t.Run(fmt.Sprint(tw), func(t *testing.T) {
