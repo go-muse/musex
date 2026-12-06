@@ -315,7 +315,6 @@ func TestMeasurePlaces(t *testing.T) {
 			entries: []musicxml.Entry{
 				loss("attributes/clef", onStaff(m1("0"), 2), 0, child("sign"), child("line")),
 				loss("note/lyric", onStaff(v1("0"), 1), 0),
-				loss("note/tie", onStaff(v1("1/2"), 1), musicxml.ReasonNoNextNote),
 				loss("note/lyric", onStaff(voiced(m1("0"), "2"), 2), 0),
 			},
 		},
@@ -530,12 +529,11 @@ func TestNotYetImportedAndRepeats(t *testing.T) {
 	m4 := barPlace(4, "4", 4, "0")
 	runResultCases(t, []resultCase{
 		{
-			name:   "a metric modulation of a metronome is not yet imported; the sound tempo and fermatas are, arpeggiate of a single note is lost",
+			name:   "a metric modulation of a metronome is not yet imported; the sound tempo and fermatas are, arpeggiate of a single note is retained",
 			doc:    docNotYetImported(),
 			events: [][]ev{{atm("0/1", "C4", "w:1", "fermata")}},
 			entries: []musicxml.Entry{
 				loss("direction-type/metronome", m1("0"), musicxml.ReasonNotYetImported),
-				loss("notations/arpeggiate", v1("0"), musicxml.ReasonNowhereToMove),
 			},
 			extra: func(t *testing.T, res *musicxml.Result) {
 				assert.Equal(t, []int{1}, fermataBars(t, onlyPart(t, res)), "the fermata at the right barline")

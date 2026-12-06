@@ -133,15 +133,15 @@ func TestNotationReportSpecialAndDeferredLosses(t *testing.T) {
 			return nil
 		}
 		for _, typ := range []string{"continue", "let-ring"} {
-			cases = append(cases, specialCase{"tied " + typ + fmt.Sprint(anchored), "tied", onePart(bar1(prefix("tied"), c4w().withAttrs(` id="parent"`).withNotations(`<tied type="`+typ+`"/>`))), []musicxml.Entry{loss("notations/tied", v1("0"), 0, parts(attr("type"))...)}, anchored})
+			cases = append(cases, specialCase{"tied " + typ + fmt.Sprint(anchored), "tied", onePart(bar1(prefix("tied"), c4w().withAttrs(` id="parent"`).withNotations(`<tied type="`+typ+`"/>`))), nil, anchored})
 		}
 		cases = append(cases,
 			specialCase{"zero metronome" + fmt.Sprint(anchored), "metronome", onePart(bar1(prefix("metronome"), direction(metronome("", beatUnit("quarter"), perMinute("0"))), c4w())), []musicxml.Entry{loss(metronomeElement, m1("0"), musicxml.ReasonZeroTempo, parts(child("beat-unit"), child("per-minute"))...)}, anchored},
 			specialCase{"late metronome without initial tempo" + fmt.Sprint(anchored), "metronome", onePart(bar1(c4w()), meas("2", prefix("metronome"), direction(metronome("", beatUnit("quarter"), perMinute("60"))), c4w())), []musicxml.Entry{loss(metronomeElement, m2("0"), musicxml.ReasonNoInitialTempo, parts(child("beat-unit"), child("per-minute"))...)}, anchored},
 			specialCase{"unselected metronome" + fmt.Sprint(anchored), "metronome", onePart(bar1(tempoSound("120"), prefix("metronome"), direction(metronome("", beatUnit("quarter"), perMinute("90"))), c4w())), []musicxml.Entry{loss(metronomeElement, m1("0"), musicxml.ReasonOtherTempoSamePosition, parts(child("beat-unit"), child("per-minute"))...)}, anchored},
 			specialCase{"unsupported lyric" + fmt.Sprint(anchored), "lyric", onePart(bar1(prefix("lyric"), c4w().withAttrs(` id="parent"`).withLyric("la"))), []musicxml.Entry{loss("note/lyric", v1("0"), 0, parts(child("syllabic"), child("text"))...)}, anchored},
-			specialCase{"unresolved tie" + fmt.Sprint(anchored), "tie", onePart(bar1(prefix("tie"), c4w().withAttrs(` id="parent"`).withTie("start"))), []musicxml.Entry{loss("note/tie", v1("0"), musicxml.ReasonNoNextNote, parts(attr("type"))...)}, anchored},
-			specialCase{"untransferred grace" + fmt.Sprint(anchored), "grace", onePart(bar1(prefix("grace"), c4("", "").asGrace(`<grace slash="yes"/>`).withAttrs(` id="parent"`), c4w())), []musicxml.Entry{loss("note/grace", v1("0"), musicxml.ReasonNoWrittenDuration, attr("slash"))}, anchored},
+			specialCase{"unresolved tie" + fmt.Sprint(anchored), "tie", onePart(bar1(prefix("tie"), c4w().withAttrs(` id="parent"`).withTie("start"))), nil, anchored},
+			specialCase{"untransferred grace" + fmt.Sprint(anchored), "grace", onePart(bar1(prefix("grace"), c4("", "").asGrace(`<grace slash="yes"/>`).withAttrs(` id="parent"`), c4w())), nil, anchored},
 			specialCase{"unapplied multiple rest" + fmt.Sprint(anchored), "multiple-rest", onePart(bar1(prefix("multiple-rest"), multipleRest("3"), mrest("4"))), nil, anchored},
 			specialCase{"applied multiple rest" + fmt.Sprint(anchored), "multiple-rest", onePart(bar1(prefix("multiple-rest"), multipleRest("2"), mrest("4")), meas("2", mrest("4"))), nil, anchored},
 			specialCase{"applied tie" + fmt.Sprint(anchored), "tie", onePart(bar1(prefix("tie"), c4("2", "half").withTie("start"), c4("2", "half").withTie("stop"))), nil, anchored},

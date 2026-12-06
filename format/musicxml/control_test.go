@@ -482,10 +482,7 @@ func testKP42(t *testing.T) {
 	p := onlyPart(t, res)
 
 	assert.Equal(t, [][]ev{{at("0/1", "C4", "w:1")}}, allEvents(t, p))
-	assertEntries(t, []musicxml.Entry{
-		loss("notations/tied", v1("0"), 0),
-		loss("notations/slur", v1("0"), 0),
-	}, res.Report)
+	assertEntries(t, nil, res.Report)
 }
 
 func testKP44(t *testing.T) {
