@@ -250,15 +250,16 @@ func TestNotationReportDisabledKeepsStructureProblems(t *testing.T) {
 			require.NotEmpty(t, enabled.Report.Entries())
 			require.NotNil(t, disabled.Report)
 			assertEntries(t, nil, disabled.Report)
-			want, e := enabled.Notation.Problems()
-			require.NoError(t, e)
-			require.NotEmpty(t, want)
-			actual, e := disabled.Notation.Problems()
-			require.NoError(t, e)
-			assert.Equal(t, want, actual)
-			links := notationSources(t, disabled.Notation, "link")
-			require.Len(t, links, 1)
-			notationProblem(t, disabled.Notation, links[0].Node, "reference-missing")
+			assert.True(t, enabled.Notation.Equal(disabled.Notation), "WithReport does not change structure or its problems")
+			assert.True(t, disabled.Notation.Equal(enabled.Notation))
+			for _, n := range []*musicxml.Notation{enabled.Notation, disabled.Notation} {
+				problems, e := n.Problems()
+				require.NoError(t, e)
+				require.NotEmpty(t, problems)
+				links := notationSources(t, n, "link")
+				require.Len(t, links, 1)
+				notationProblem(t, n, links[0].Node, "reference-missing")
+			}
 		})
 	}
 }
