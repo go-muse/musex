@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"testing"
 
+	"github.com/go-muse/musex/common/fraction"
 	"github.com/go-muse/musex/format/musicxml"
 	"github.com/go-muse/musex/score"
 
@@ -450,5 +451,70 @@ func TestNoteRelationImplicitTiedUnknownTypeBlocksWholeStream(t *testing.T) {
 		nrStatus(t, g.Connection, score.ResolutionUnavailable, "note-relation-endpoints-unavailable", g.Markers)
 		nrStatus(t, g.Membership, score.ResolutionUnavailable, "note-relation-membership-unavailable", g.DeclaredMembers)
 		notationProblem(t, n, g.Key, "note-relation-type-unavailable")
+	})
+}
+
+// Tie adjacency uses the start note's own end and the stop note's onset.
+// An unrelated, unrepresentable first onset must not hide that known boundary.
+func TestNoteRelationTieNeedsOnlyItsConnectingBoundaryTimes(t *testing.T) {
+	t.Parallel()
+	// A=1/(4e76) is the pickup length and B=1/(3e76) is the first
+	// cue's length. Its onset A+1-B is out of range; the shared boundary
+	// A+1 and the complete part end 1+2A both remain representable.
+	f := onePart(meas("1", attributes(divisions("1e76"), timeSig("4", "4")), c4("1", "").withAttrs(" id=\"pickup\"")).implicit(),
+		meas("2", attributes(divisions("7.5e75")), forward("3e76", "1"), backup("1"), c4("1", "").asCue().withAttrs(" id=\"a\"").withTie("start"), attributes(divisions("1e76")), c4("1", "").asCue().withAttrs(" id=\"z\"").withTie("stop")))
+	rhythmForms(t, f, func(t *testing.T, r *musicxml.Result) {
+		n := r.Notation
+		pickup, a, z := material(t, n, "pickup"), material(t, n, "a"), material(t, n, "z")
+		require.NotNil(t, pickup.Time.End)
+		require.NotNil(t, a.Time.Start)
+		require.NotNil(t, a.Time.End)
+		require.NotNil(t, z.Time.Start)
+		_, err := pickup.Time.End.Add(a.Time.Start.Offset)
+		require.ErrorIs(t, err, fraction.ErrOutOfRange)
+		end, err := pickup.Time.End.Add(*a.Time.End)
+		require.NoError(t, err)
+		onset, err := pickup.Time.End.Add(z.Time.Start.Offset)
+		require.NoError(t, err)
+		assert.True(t, end.Equal(onset))
+		assert.Equal(t, "1/1", a.Time.End.String())
+		assert.Equal(t, "1/1", z.Time.Start.Offset.String())
+		assert.True(t, z.Time.Length.Equal(*pickup.Time.End))
+		for _, note := range []musicxml.NoteMaterial{a, z} {
+			assert.True(t, note.Cue)
+			assert.False(t, note.Grace)
+			require.NotNil(t, note.Pitch)
+			assert.Equal(t, mx.Step("C"), note.Pitch.Step)
+			assert.Equal(t, mx.Octave(4), note.Pitch.Octave)
+			source, found, err := n.Source(note.Node)
+			require.NoError(t, err)
+			require.True(t, found)
+			assert.Equal(t, new("1"), source.Voice)
+		}
+		ms := nrMarkers(t, n)
+		require.Len(t, ms, 2)
+		assert.Equal(t, []score.StructureID{a.Node, z.Node}, []score.StructureID{ms[0].Note, ms[1].Note})
+		assert.Equal(t, "start", ms[0].Type)
+		assert.Equal(t, "stop", ms[1].Type)
+		for _, m := range ms {
+			assert.Equal(t, musicxml.NoteRelationTie, m.Kind)
+			source, found, err := n.Source(m.Node)
+			require.NoError(t, err)
+			require.True(t, found)
+			require.NotEmpty(t, source.Path)
+			assert.Equal(t, "tie", source.Path[len(source.Path)-1].Element)
+		}
+		gs := nrRelations(t, n)
+		require.Len(t, gs, 1)
+		g := gs[0]
+		require.Equal(t, score.ResolutionResolved, g.Endpoints.Resolution, "both required tie boundary times are known; status: %+v", g.Endpoints)
+		nrSpan(t, n, g, "a", "z")
+		assert.Equal(t, nrIDs(ms), g.Markers)
+		assert.Equal(t, nrMembers(t, n, "a", "z"), g.DeclaredMembers)
+		problems, err := n.Problems()
+		require.NoError(t, err)
+		for _, problem := range problems {
+			assert.NotEqual(t, "note-relation-position-unavailable", problem.Code)
+		}
 	})
 }
