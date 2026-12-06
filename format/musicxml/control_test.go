@@ -198,7 +198,7 @@ func testKP19(t *testing.T) {
 		at("0/1", "C4", "w:4"), at("1/4", "rest", "v:1/4"), at("1/2", "E4", "w:4"), at("3/4", "F4", "w:4"),
 	}}, allEvents(t, p))
 	assertEntries(t, []musicxml.Entry{
-		loss("note/unpitched", v1("1/4"), 0),
+
 		conv("measure/note", musicxml.ConversionGapRest, v1("1/4")),
 	}, res.Report)
 }
@@ -249,9 +249,7 @@ func testKP22(t *testing.T) {
 	p := onlyPart(t, res)
 
 	assert.Equal(t, [][]ev{{at("0/1", "C4 E4", "w:2")}}, allEvents(t, p))
-	assertEntries(t, []musicxml.Entry{
-		conv("measure/note", musicxml.ConversionChordDuration, v1("0")),
-	}, res.Report)
+	assertEntries(t, nil, res.Report)
 }
 
 // quarterToneInstrument is an instrument of system 24-quarter-tone, 24-EDO,

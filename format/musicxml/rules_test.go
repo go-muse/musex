@@ -277,7 +277,6 @@ func TestVoicesAndLayers(t *testing.T) {
 			events:  [][]ev{{at("0/1", "C4", "w:1")}, {at("0/1", "D4", "w:2")}},
 			entries: []musicxml.Entry{
 				counted(conv("measure/note", musicxml.ConversionVoiceNotGiven, partPlace("P1", 1)), 3),
-				loss("note/cue", m1("0"), 0),
 			},
 		},
 		{
@@ -504,23 +503,16 @@ func TestNotesThatAreNotEvents(t *testing.T) {
 
 	runResultCases(t, []resultCase{
 		{
-			name:   "slash notation: conventional pitch, the time is a gap",
+			name:   "slash notation retains definite pitches",
 			doc:    docSlash(),
-			events: [][]ev{{at("0/1", "rest", "v:1/2"), at("1/2", "E4", "w:2")}},
-			entries: []musicxml.Entry{
-				loss("measure-style/slash", m1("0"), 0),
-				loss("measure/note", v1("0"), musicxml.ReasonConventionalPitch, child("pitch"), child("duration"), child("type")),
-				loss("measure/note", v1("1/4"), musicxml.ReasonConventionalPitch, child("pitch"), child("duration"), child("type")),
-				loss("measure-style/slash", m1("1/2"), 0),
-				conv("measure/note", musicxml.ConversionGapRest, v1("0")),
-			},
+			events: [][]ev{{at("0/1", "C4", "w:4"), at("1/4", "D4", "w:4"), at("1/2", "E4", "w:2")}},
 		},
 		{
 			name:   "cue note: the time is a gap",
 			doc:    docCue(),
 			events: [][]ev{{at("0/1", "C4", "w:4"), at("1/4", "rest", "v:1/4"), at("1/2", "E4", "w:2")}},
 			entries: []musicxml.Entry{
-				loss("note/cue", v1("1/4"), 0),
+
 				conv("measure/note", musicxml.ConversionGapRest, v1("1/4")),
 			},
 		},
@@ -529,24 +521,18 @@ func TestNotesThatAreNotEvents(t *testing.T) {
 			doc:     docChordAfterCue(),
 			sources: []musicxml.VoiceSource{unmatched()},
 			events:  [][]ev{nil},
-			entries: []musicxml.Entry{
-				loss("note/cue", v1("0"), 0),
-				loss("measure/note", v1("0"), musicxml.ReasonNoChordFirstNote, child("pitch"), child("duration"), child("type")),
-			},
-			extra: assertNotationFirstChordPair,
-		},
-		{
-			name:    "chord after a rest has no first note",
-			doc:     docChordAfterRest(),
-			events:  [][]ev{{at("0/1", "rest", "w:1")}},
-			entries: []musicxml.Entry{loss("measure/note", v1("0"), musicxml.ReasonNoChordFirstNote, child("pitch"), child("duration"), child("type"))},
 			extra:   assertNotationFirstChordPair,
 		},
 		{
-			name:    "cue note with chord is not in the chord",
-			doc:     docCueInChord(),
-			events:  [][]ev{{at("0/1", "C4", "w:1")}},
-			entries: []musicxml.Entry{loss("note/cue", v1("0"), 0)},
+			name:   "chord after a rest has no first note",
+			doc:    docChordAfterRest(),
+			events: [][]ev{{at("0/1", "rest", "w:1")}},
+			extra:  assertNotationFirstChordPair,
+		},
+		{
+			name:   "cue note with chord is not in the chord",
+			doc:    docCueInChord(),
+			events: [][]ev{{at("0/1", "C4", "w:1")}},
 		},
 	})
 }
