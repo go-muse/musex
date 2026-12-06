@@ -21,6 +21,7 @@ import (
 // tieRec is a tie start or stop element of a note of an event: its block,
 // which gets its entries when the tie is decided.
 type tieRec struct {
+	source   reflect.Value
 	blk      *block
 	elem     Element
 	at       where
@@ -34,9 +35,10 @@ type noteTies struct {
 
 // arpRec is an arpeggiate element of a note of an event.
 type arpRec struct {
-	blk   *block
-	at    where
-	parts []Component
+	source reflect.Value
+	blk    *block
+	at     where
+	parts  []Component
 }
 
 // fill gives the tie element r its entry: a loss with the reason reason, or,
@@ -44,12 +46,14 @@ type arpRec struct {
 // time-only attribute if it has one (П-25б2).
 func (r *tieRec) fill(transferred bool, reason Reason) {
 	if !transferred {
-		r.blk.add(loss(r.elem, r.at, reason))
+		r.blk.add(sourceLoss(r.elem, r.at, reason, r.source))
 		return
 	}
+	var components []Component
 	if r.timeOnly {
-		r.blk.add(partialLoss(r.elem, r.at, []Component{{Name: "time-only", Attribute: true}}))
+		components = []Component{{Name: "time-only", Attribute: true}}
 	}
+	r.blk.add(sourcePartialLoss(r.elem, r.at, components, r.source))
 }
 
 // graceNote is a note of the file with grace: the first note of a grace note
@@ -91,7 +95,7 @@ type grace struct {
 func (g *grace) fail(reason Reason) {
 	g.decided, g.failed, g.reason = true, true, reason
 	for _, gn := range g.notes {
-		gn.blk.add(loss(Element{"note", "grace"}, gn.at, reason))
+		gn.blk.add(sourceLoss(Element{"note", "grace"}, gn.at, reason, reflect.ValueOf(gn.n.Grace)))
 	}
 }
 
@@ -133,11 +137,11 @@ func (mw *measureWalk) graceNote(j int, n *gomusicxml.Note, at where, chord bool
 		head := mw.head
 		switch {
 		case ownFails:
-			gn.blk.add(loss(Element{"note", "grace"}, at, own))
+			gn.blk.add(sourceLoss(Element{"note", "grace"}, at, own, reflect.ValueOf(n.Grace)))
 		case head.grace == nil:
-			gn.blk.add(loss(Element{"note", "grace"}, at, ReasonNoChordFirstNote))
+			gn.blk.add(sourceLoss(Element{"note", "grace"}, at, ReasonNoChordFirstNote, reflect.ValueOf(n.Grace)))
 		case head.grace.decided && head.grace.failed:
-			gn.blk.add(loss(Element{"note", "grace"}, at, head.grace.reason))
+			gn.blk.add(sourceLoss(Element{"note", "grace"}, at, head.grace.reason, reflect.ValueOf(n.Grace)))
 		default:
 			head.grace.notes = append(head.grace.notes, gn)
 		}
@@ -292,12 +296,12 @@ func (e *evt) decideArpeggio() {
 	for _, a := range e.arps {
 		if chord {
 			e.arpeggio = true
-			if r := partialLoss(Element{"notations", "arpeggiate"}, a.at, a.parts); r != nil {
+			if r := sourcePartialLoss(Element{"notations", "arpeggiate"}, a.at, a.parts, a.source); r != nil {
 				a.blk.add(r)
 			}
 			continue
 		}
-		a.blk.add(loss(Element{"notations", "arpeggiate"}, a.at, ReasonNowhereToMove))
+		a.blk.add(sourceLoss(Element{"notations", "arpeggiate"}, a.at, ReasonNowhereToMove, a.source))
 	}
 	e.arps = nil
 }
@@ -314,7 +318,7 @@ func (mw *measureWalk) notations(blk *block, nt *gomusicxml.Notations, at where,
 			comps = append(comps, Component{Name: a, Attribute: true})
 		}
 	}
-	nb.partial = partialLoss(Element{"note", "notations"}, at, comps)
+	nb.partial = sourcePartialLoss(Element{"note", "notations"}, at, comps, v)
 	for _, c := range (node{value: v}).children() {
 		e := Element{"notations", c.name}
 		switch c.name {
@@ -325,6 +329,7 @@ func (mw *measureWalk) notations(blk *block, nt *gomusicxml.Notations, at where,
 			f, _ := as[gomusicxml.Fermata](c.value)
 			ev.fermata = true
 			fb := nb.sub()
+			fb.partial = sourcePartialLoss(e, at, nil, c.value)
 			if fermataShaped(f) {
 				fb.convert(conversion(e, at, ConversionFermataShape))
 			}
@@ -332,7 +337,7 @@ func (mw *measureWalk) notations(blk *block, nt *gomusicxml.Notations, at where,
 			a, _ := as[gomusicxml.Arpeggiate](c.value)
 			ab := nb.sub()
 			if ev.rest {
-				ab.add(loss(e, at, 0))
+				ab.add(sourceLoss(e, at, 0, c.value))
 				continue
 			}
 			var parts []Component
@@ -342,7 +347,7 @@ func (mw *measureWalk) notations(blk *block, nt *gomusicxml.Notations, at where,
 			if a.Unbroken != nil {
 				parts = append(parts, Component{Name: "unbroken", Attribute: true})
 			}
-			ev.arps = append(ev.arps, &arpRec{blk: ab, at: at, parts: parts})
+			ev.arps = append(ev.arps, &arpRec{source: c.value, blk: ab, at: at, parts: parts})
 		default:
 			mw.im.element(nb, e, c.value, at)
 		}
@@ -362,13 +367,13 @@ func (mw *measureWalk) tied(blk *block, t *gomusicxml.Tied, at where, ev *evt, s
 	e := Element{"notations", "tied"}
 	switch {
 	case ev.rest, t.Type == gomusicxml.TiedTypeLetRing, t.Type == gomusicxml.TiedTypeContinue:
-		blk.add(loss(e, at, 0))
+		blk.add(sourceLoss(e, at, 0, reflect.ValueOf(t)))
 	case t.Type == gomusicxml.TiedTypeStart:
-		ev.ties[slot].starts = append(ev.ties[slot].starts, &tieRec{blk: blk.sub(), elem: e, at: at})
+		ev.ties[slot].starts = append(ev.ties[slot].starts, &tieRec{source: reflect.ValueOf(t), blk: blk.sub(), elem: e, at: at})
 	case t.Type == gomusicxml.TiedTypeStop:
-		ev.ties[slot].stops = append(ev.ties[slot].stops, &tieRec{blk: blk.sub(), elem: e, at: at})
+		ev.ties[slot].stops = append(ev.ties[slot].stops, &tieRec{source: reflect.ValueOf(t), blk: blk.sub(), elem: e, at: at})
 	default:
-		blk.add(loss(e, at, 0))
+		blk.add(sourceLoss(e, at, 0, reflect.ValueOf(t)))
 	}
 }
 
@@ -376,17 +381,17 @@ func (mw *measureWalk) tied(blk *block, t *gomusicxml.Tied, at where, ev *evt, s
 func (mw *measureWalk) tie(blk *block, t *gomusicxml.Tie, at where, ev *evt, slot int) {
 	e := Element{"note", "tie"}
 	if ev.rest {
-		blk.add(loss(e, at, 0))
+		blk.add(sourceLoss(e, at, 0, reflect.ValueOf(t)))
 		return
 	}
-	r := &tieRec{blk: blk.sub(), elem: e, at: at, timeOnly: t.TimeOnly != nil}
+	r := &tieRec{source: reflect.ValueOf(t), blk: blk.sub(), elem: e, at: at, timeOnly: t.TimeOnly != nil}
 	switch t.Type {
 	case gomusicxml.StartStopStart:
 		ev.ties[slot].starts = append(ev.ties[slot].starts, r)
 	case gomusicxml.StartStopStop:
 		ev.ties[slot].stops = append(ev.ties[slot].stops, r)
 	default:
-		r.blk.add(loss(e, at, 0))
+		r.blk.add(sourceLoss(e, at, 0, reflect.ValueOf(t)))
 	}
 }
 
@@ -403,7 +408,7 @@ func (mw *measureWalk) barline(b *gomusicxml.Barline, at where) {
 		}
 		comps = append(comps, Component{Name: a, Attribute: true})
 	}
-	bb.partial = partialLoss(e, at, comps)
+	bb.partial = sourcePartialLoss(e, at, comps, v)
 	for _, c := range (node{value: v}).children() {
 		ce := Element{"barline", c.name}
 		if c.name != "fermata" {
@@ -419,11 +424,12 @@ func (mw *measureWalk) barline(b *gomusicxml.Barline, at where) {
 			after = mw.ms.ordinal - 1
 		}
 		if after < 1 {
-			bb.add(loss(ce, at, ReasonNowhereToMove))
+			bb.add(sourceLoss(ce, at, ReasonNowhereToMove, c.value))
 			continue
 		}
 		mw.p.barFermatas[after] = true
 		fb := bb.sub()
+		fb.partial = sourcePartialLoss(ce, at, nil, c.value)
 		if fermataShaped(f) {
 			fb.convert(conversion(ce, at, ConversionFermataShape))
 		}
@@ -432,11 +438,12 @@ func (mw *measureWalk) barline(b *gomusicxml.Barline, at where) {
 
 // multiRest is a multiple-rest element of a measure-style element (П-25б9).
 type multiRest struct {
-	ms    *measureState
-	n     uint64
-	staff int // the number of the measure-style; 0 for all staves
-	blk   *block
-	at    where
+	source reflect.Value
+	ms     *measureState
+	n      uint64
+	staff  int // the number of the measure-style; 0 for all staves
+	blk    *block
+	at     where
 }
 
 // decideMultiRests collects the rests of several measures of the part p in
@@ -480,8 +487,10 @@ func (p *partState) decideMultiRests(keys []voiceKey) {
 				}
 			}
 		}
-		if !collected {
-			mr.blk.add(loss(Element{"measure-style", "multiple-rest"}, mr.at, ReasonNowhereToMove))
+		if collected {
+			mr.blk.add(sourcePartialLoss(Element{"measure-style", "multiple-rest"}, mr.at, nil, mr.source))
+		} else {
+			mr.blk.add(sourceLoss(Element{"measure-style", "multiple-rest"}, mr.at, ReasonNowhereToMove, mr.source))
 		}
 	}
 }

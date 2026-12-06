@@ -407,7 +407,6 @@ func (im *importer) walkMeasure(p *partState, i int) error {
 	p.carry = nil
 	ms.walk = mw
 	ms.blk = &block{}
-	ms.blk.partial = partialLoss(Element{ParentScore, "measure"}, mw.base, measureComponents(in.element))
 
 	failed, failIndex := error(nil), -1
 	for j, c := range in.content {
@@ -492,27 +491,6 @@ func hasPartTime(cs []content) bool {
 		}
 	}
 	return false
-}
-
-// measureComponents returns the untransferred attributes of the measure
-// element m: text, and non-controlling="yes" (П-14).
-func measureComponents(m any) []Component {
-	var text *gomusicxml.MeasureText
-	var nonControlling *gomusicxml.YesNo
-	switch v := m.(type) {
-	case *gomusicxml.ScorePartwisePartMeasure:
-		text, nonControlling = v.Text, v.NonControlling
-	case *gomusicxml.ScoreTimewiseMeasure:
-		text, nonControlling = v.Text, v.NonControlling
-	}
-	var out []Component
-	if text != nil {
-		out = append(out, Component{Name: "text", Attribute: true})
-	}
-	if isYes(nonControlling) {
-		out = append(out, Component{Name: "non-controlling", Attribute: true})
-	}
-	return out
 }
 
 // placeOf returns the place of a refusal of the walk at w: its bar is not
@@ -641,7 +619,13 @@ func (mw *measureWalk) element(j int, c content) error {
 			name = "bookmark"
 		}
 		if name != "" {
-			mw.ms.blk.add(loss(Element{ParentMeasure, name}, at, 0))
+			var value reflect.Value
+			if c.FiguredBass != nil {
+				value = reflect.ValueOf(c.FiguredBass)
+			} else {
+				value = reflect.ValueOf(c.Listening)
+			}
+			mw.ms.blk.add(sourceLoss(Element{ParentMeasure, name}, at, 0, value))
 		}
 	}
 	return nil
@@ -665,7 +649,7 @@ func transferredParts(e Element, w where, n node, transferred ...string) *rec {
 			comps = append(comps, Component{Name: c.name})
 		}
 	}
-	return partialLoss(e, w, comps)
+	return sourcePartialLoss(e, w, comps, n.value)
 }
 
 // staffOf returns the staff number s, or 0 when it is absent.
@@ -714,7 +698,7 @@ func (mw *measureWalk) attributes(j int, a *gomusicxml.Attributes, at where) err
 		case "staff-details":
 			for _, sc := range (node{value: c.value}).children() {
 				if sc.name == "staff-tuning" || sc.name == "capo" {
-					b.add(loss(Element{"staff-details", sc.name}, w, 0))
+					b.add(sourceLoss(Element{"staff-details", sc.name}, w, 0, sc.value))
 				}
 			}
 		case "measure-style":
@@ -735,12 +719,12 @@ func (mw *measureWalk) measureStyle(b *block, ms *gomusicxml.MeasureStyle, w whe
 		switch c.name {
 		case "multiple-rest":
 			mw.p.multis = append(mw.p.multis, &multiRest{
-				ms: mw.ms, n: uint64(ms.MultipleRest.Value), staff: staffOf(ms.Number), blk: b.sub(), at: w,
+				ms: mw.ms, source: reflect.ValueOf(ms.MultipleRest), n: uint64(ms.MultipleRest.Value), staff: staffOf(ms.Number), blk: b.sub(), at: w,
 			})
 		case "measure-repeat", "beat-repeat":
-			b.add(loss(e, w, 0))
+			b.add(sourceLoss(e, w, 0, c.value))
 		case "slash":
-			b.add(loss(e, w, 0))
+			b.add(sourceLoss(e, w, 0, c.value))
 			on := ms.Slash.Type == gomusicxml.StartStopStart
 			if ms.Number == nil {
 				mw.p.slashAll = on
@@ -758,7 +742,7 @@ func (mw *measureWalk) measureStyle(b *block, ms *gomusicxml.MeasureStyle, w whe
 func (mw *measureWalk) time(b *block, t *gomusicxml.Time, w where) error {
 	e := Element{"attributes", "time"}
 	if t.SenzaMisura != nil {
-		b.add(loss(e, w, 0))
+		b.add(sourceLoss(e, w, 0, reflect.ValueOf(t)))
 		return nil
 	}
 	m, err := meterOf(t)
@@ -771,7 +755,7 @@ func (mw *measureWalk) time(b *block, t *gomusicxml.Time, w where) error {
 			declared = mw.p.pending
 		}
 		if !declared.IsSet() || !m.Equal(declared) {
-			b.add(loss(e, w, 0))
+			b.add(sourceLoss(e, w, 0, reflect.ValueOf(t)))
 		}
 		return nil
 	}
@@ -803,18 +787,18 @@ func (mw *measureWalk) time(b *block, t *gomusicxml.Time, w where) error {
 		mw.ms.meter = m
 		mw.ms.mark = true
 		mw.timeAt0 = true
-		if r := partialLoss(e, w, comps); r != nil {
+		if r := sourcePartialLoss(e, w, comps, reflect.ValueOf(t)); r != nil {
 			b.add(r)
 		}
 		return nil
 	}
 	if mw.ms.ordinal == len(mw.p.in.measures) {
-		b.add(loss(e, w, ReasonNowhereToMove))
+		b.add(sourceLoss(e, w, ReasonNowhereToMove, reflect.ValueOf(t)))
 		return nil
 	}
 	mw.p.pending = m
 	tb := b.sub()
-	tb.partial = partialLoss(e, w, comps)
+	tb.partial = sourcePartialLoss(e, w, comps, reflect.ValueOf(t))
 	tb.convert(conversion(e, w, ConversionMeterMoved))
 	return nil
 }
@@ -1049,11 +1033,11 @@ func (mw *measureWalk) note(j int, n *gomusicxml.Note) error {
 	case kindCue, kindUnpitched, kindSlash:
 		switch kind {
 		case kindCue:
-			mw.ms.blk.add(loss(Element{"note", "cue"}, at, 0))
+			mw.ms.blk.add(sourceLoss(Element{"note", "cue"}, at, 0, reflect.ValueOf(n.Cue)))
 		case kindUnpitched:
-			mw.ms.blk.add(loss(Element{"note", "unpitched"}, at, 0))
+			mw.ms.blk.add(sourceLoss(Element{"note", "unpitched"}, at, 0, reflect.ValueOf(n.Unpitched)))
 		default:
-			mw.ms.blk.add(loss(elem, at, ReasonConventionalPitch))
+			mw.ms.blk.add(sourceLoss(elem, at, ReasonConventionalPitch, reflect.ValueOf(n)))
 		}
 		key := mw.voiceOf(n, head, chord, at.pos, end)
 		p.sourceVoices = append(p.sourceVoices, sourceVoiceAssignment{source: noteAddress{mw.ms.ordinal, j}, voice: key})
@@ -1070,7 +1054,7 @@ func (mw *measureWalk) note(j int, n *gomusicxml.Note) error {
 
 	if chord && (kind == kindPitch || head.ev == nil || head.ev.rest) {
 		if head.ev == nil || head.ev.rest {
-			mw.ms.blk.add(loss(elem, at, ReasonNoChordFirstNote))
+			mw.ms.blk.add(sourceLoss(elem, at, ReasonNoChordFirstNote, reflect.ValueOf(n)))
 			return nil
 		}
 		ev := head.ev
@@ -1145,7 +1129,7 @@ func (mw *measureWalk) noteBlock(blk *block, n *gomusicxml.Note, at where) {
 			comps = append(comps, Component{Name: a, Attribute: true})
 		}
 	}
-	blk.partial = partialLoss(elem, at, comps)
+	blk.partial = sourcePartialLoss(elem, at, comps, reflect.ValueOf(n))
 	if n.Rest == nil && n.PrintObject != nil && *n.PrintObject == gomusicxml.YesNoNo {
 		blk.convert(conversion(elem, at, ConversionHiddenNote))
 	}
@@ -1178,12 +1162,12 @@ func (mw *measureWalk) noteChildren(blk *block, n *gomusicxml.Note, at where, ev
 				}
 				comps = append(comps, Component{Name: a, Attribute: true})
 			}
-			if r := partialLoss(e, at, comps); r != nil {
+			if r := sourcePartialLoss(e, at, comps, c.value); r != nil {
 				blk.add(r)
 			}
 		case "duration":
 			if ev.grace {
-				blk.add(loss(e, at, 0))
+				blk.add(sourceLoss(e, at, 0, c.value))
 			}
 		case "chord", "voice", "type", "dot", "staff", "cue", "unpitched":
 		case "time-modification":
@@ -1194,7 +1178,7 @@ func (mw *measureWalk) noteChildren(blk *block, n *gomusicxml.Note, at where, ev
 		case "accidental":
 			acc := n.Accidental
 			if acc.Cautionary != nil || acc.Editorial != nil || acc.Parentheses != nil || acc.Bracket != nil {
-				blk.add(loss(e, at, 0))
+				blk.add(sourceLoss(e, at, 0, c.value))
 			}
 		case "notations":
 			nt, _ := as[gomusicxml.Notations](c.value)
@@ -1625,7 +1609,7 @@ func (im *importer) element(parent *block, e Element, v reflect.Value, w where) 
 	switch e {
 	case Element{"notations", "tuplet"}:
 		if t, ok := as[gomusicxml.Tuplet](v); ok && t.Number != nil && *t.Number > 1 {
-			parent.add(loss(e, w, 0))
+			parent.add(sourceLoss(e, w, 0, v))
 		}
 		return
 	case Element{"direction-type", "metronome"}:
@@ -1663,7 +1647,7 @@ func (im *importer) container(parent *block, e Element, v reflect.Value, w where
 		}
 		comps = append(comps, Component{Name: a, Attribute: true})
 	}
-	b.partial = partialLoss(e, w, comps)
+	b.partial = sourcePartialLoss(e, w, comps, v)
 	for _, c := range n.children() {
 		im.element(b, Element{e.Name, c.name}, c.value, w)
 	}
