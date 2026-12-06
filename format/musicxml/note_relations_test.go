@@ -223,11 +223,35 @@ func TestNoteRelationNumberedReuseOverlapAndIsolation(t *testing.T) {
 	rhythmForms(t, f, func(t *testing.T, r *musicxml.Result) {
 		gs := nrRelations(t, r.Notation)
 		require.Len(t, gs, 4)
-		for i, pair := range [][2]string{{"a", "c"}, {"b", "d"}, {"e", "f"}} {
-			nrSpan(t, r.Notation, gs[i], pair[0], pair[1])
-			assert.Equal(t, nrMembers(t, r.Notation, pair[0], pair[1]), gs[i].DeclaredMembers)
+		type expectedPair struct {
+			a, z, part string
+			key        score.StructureID
 		}
-		assert.Equal(t, notationID(t, r.Notation, "P2"), gs[3].Part)
+		want := []expectedPair{{a: "a", z: "c", part: "P1"}, {a: "b", z: "d", part: "P1"}, {a: "e", z: "f", part: "P1"}, {a: "otherA", z: "otherZ", part: "P2"}}
+		for i := range want {
+			markers, err := r.Notation.NoteRelationMarkersForNote(notationID(t, r.Notation, want[i].a))
+			require.NoError(t, err)
+			require.Len(t, markers, 1)
+			want[i].key = markers[0].Node
+		}
+		// Timewise interleaves parts by measure. Expected pair membership is
+		// fixed by the fixture; only its delivery order follows source keys.
+		sources, err := r.Notation.Sources()
+		require.NoError(t, err)
+		i := 0
+		for _, source := range sources {
+			for _, pair := range want {
+				if source.Node == pair.key {
+					require.Less(t, i, len(gs))
+					nrSpan(t, r.Notation, gs[i], pair.a, pair.z)
+					assert.Equal(t, pair.key, gs[i].Key)
+					assert.Equal(t, notationID(t, r.Notation, pair.part), gs[i].Part)
+					assert.Equal(t, nrMembers(t, r.Notation, pair.a, pair.z), gs[i].DeclaredMembers)
+					i++
+				}
+			}
+		}
+		assert.Equal(t, len(want), i)
 		all := nrMarkers(t, r.Notation)
 		var seen []score.StructureID
 		for _, g := range gs {
@@ -384,7 +408,7 @@ func nrInheritedBinding(t *testing.T, got, parent score.StructureBinding, note s
 
 func TestNoteRelationUnknownBindingsRemainUnknownAndDoNotMatchConcreteScope(t *testing.T) {
 	t.Parallel()
-	f := onePart(materialBar(nrNote("unbound", "slur", "start", "").asCue().withoutVoice().withStaff("0"), c4("4", "quarter").withAttrs(" id=\"known\"")))
+	f := onePart(materialBar(nrNote("unbound", "slur", "start", "").asGrace("<grace/>").withoutType().withoutVoice().withStaff("0"), c4("4", "quarter").withAttrs(" id=\"known\"")))
 	rhythmForms(t, f, func(t *testing.T, r *musicxml.Result) {
 		n := r.Notation
 		ms := nrMarkers(t, n)

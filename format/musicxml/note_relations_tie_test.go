@@ -77,7 +77,7 @@ func TestNoteRelationImplicitTiedAndTieUseRawPitchVoiceAndCue(t *testing.T) {
 				{"different voice", c4("4", "quarter"), c4("4", "quarter").withVoice("2"), 2, false},
 				{"different cue", c4("4", "quarter"), c4("4", "quarter").asCue(), 2, false},
 				{"same cue", c4("4", "quarter").asCue(), c4("4", "quarter").asCue(), 1, false},
-				{"unconfirmed cue voice", c4("4", "quarter").asCue().withoutVoice(), c4("4", "quarter").asCue().withoutVoice(), 2, true},
+				{"derived cue voice", c4("4", "quarter").asCue().withoutVoice(), c4("4", "quarter").asCue().withoutVoice(), 1, false},
 				{"rest outside profile", rest("4", "quarter"), c4("4", "quarter"), 2, true},
 				{"unpitched outside profile", unpitchedNote("4", "quarter"), c4("4", "quarter"), 2, true},
 				{"grace outside profile", c4("", "eighth").asGrace("<grace/>"), c4("4", "quarter"), 2, true},
@@ -94,6 +94,16 @@ func TestNoteRelationImplicitTiedAndTieUseRawPitchVoiceAndCue(t *testing.T) {
 					}
 					rhythmForms(t, onePart(materialBar(a, z)), func(t *testing.T, r *musicxml.Result) {
 						gs := nrRelations(t, r.Notation)
+						if tc.name == "derived cue voice" {
+							first := notationOccurrence(t, notationStructure(t, r.Notation), notationID(t, r.Notation, "a"))
+							last := notationOccurrence(t, notationStructure(t, r.Notation), notationID(t, r.Notation, "z"))
+							require.NotZero(t, first.Voice.Target)
+							assert.Equal(t, first.Voice.Target, last.Voice.Target)
+							for _, o := range []score.StructureOccurrence{first, last} {
+								assert.Equal(t, score.OriginDerived, o.Voice.Origin)
+								assert.Equal(t, "musicxml.voice.p17", o.Voice.Rule)
+							}
+						}
 						require.Len(t, gs, tc.pairs)
 						if tc.pairs == 1 {
 							nrSpan(t, r.Notation, gs[0], "a", "z")
@@ -417,4 +427,28 @@ func TestNoteRelationImplicitLocalIsolationDoesNotRequireKnownTime(t *testing.T)
 			})
 		})
 	}
+}
+
+// An unknown unnamed type belongs to its raw-context stream and prevents
+// selecting an otherwise convenient start/stop pair out of that stream.
+func TestNoteRelationImplicitTiedUnknownTypeBlocksWholeStream(t *testing.T) {
+	t.Parallel()
+	f := onePart(materialBar(nrNote("a", "tied", "start", ""), nrNote("unknown", "tied", "alien", ""), nrNote("z", "tied", "stop", "")))
+	rhythmForms(t, f, func(t *testing.T, r *musicxml.Result) {
+		n := r.Notation
+		ms := nrMarkers(t, n)
+		require.Len(t, ms, 3)
+		gs := nrRelations(t, n)
+		require.Len(t, gs, 1)
+		g := gs[0]
+		assert.Equal(t, musicxml.NoteRelationUnresolved, g.Form)
+		assert.Zero(t, g.Start)
+		assert.Zero(t, g.Stop)
+		assert.Equal(t, nrIDs(ms), g.Markers)
+		assert.Equal(t, nrMembers(t, n, "a", "unknown", "z"), g.DeclaredMembers)
+		nrStatus(t, g.Endpoints, score.ResolutionUnavailable, "note-relation-type-unavailable", g.Markers)
+		nrStatus(t, g.Connection, score.ResolutionUnavailable, "note-relation-endpoints-unavailable", g.Markers)
+		nrStatus(t, g.Membership, score.ResolutionUnavailable, "note-relation-membership-unavailable", g.DeclaredMembers)
+		notationProblem(t, n, g.Key, "note-relation-type-unavailable")
+	})
 }
