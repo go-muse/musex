@@ -372,20 +372,17 @@ func markControlCases() []markCase {
 			entries: nil,
 		},
 		{
-			name:   "КП-26б36 tie across a change of transposition, sounding",
-			xd:     kp26b36(),
-			events: [][]ev{{at("0/1", "C5", "w:2"), at("1/2", "B(-1)4", "w:2")}},
-			entries: []musicxml.Entry{
-
-				loss("attributes/transpose", m1("1/2"), 0, child("diatonic"), child("chromatic")),
-			},
+			name:    "КП-26б36 tie across a change of transposition, sounding",
+			xd:      kp26b36(),
+			events:  [][]ev{{at("0/1", "C5", "w:2"), at("1/2", "B(-1)4", "w:2")}},
+			entries: nil,
 		},
 		{
 			name:    "КП-26б36 tie across a change of transposition, written",
 			xd:      kp26b36(),
 			opts:    []musicxml.Option{musicxml.WithPitchMode(musicxml.PitchWritten)},
 			events:  [][]ev{{atm("0/1", "C5", "w:2", "ties=0"), at("1/2", "C5", "w:2")}},
-			entries: []musicxml.Entry{loss("attributes/transpose", m1("1/2"), 0, child("diatonic"), child("chromatic"))},
+			entries: nil,
 		},
 
 		// Grace notes.

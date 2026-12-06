@@ -313,7 +313,6 @@ func TestMeasurePlaces(t *testing.T) {
 			sources: []musicxml.VoiceSource{fromFile("1"), fromFile("2")},
 			events:  [][]ev{{at("0/1", "C4 E4", "w:2"), at("1/2", "D4", "w:2")}, {at("0/1", "C3", "w:1")}},
 			entries: []musicxml.Entry{
-				loss("attributes/clef", onStaff(m1("0"), 2), 0, child("sign"), child("line")),
 				loss("note/lyric", onStaff(v1("0"), 1), 0),
 				loss("note/lyric", onStaff(voiced(m1("0"), "2"), 2), 0),
 			},
@@ -433,15 +432,11 @@ func TestNotesAndDurations(t *testing.T) {
 			},
 		},
 		{
-			name: "accidentals: only editorial ones are lost",
+			name: "accidental musical flags retained; symbol size remains layout",
 			doc:  docAccidentals(),
 			events: [][]ev{{
 				at("0/1", "C(+1)4", "w:4"), at("1/4", "C(+1)4", "w:4"), at("1/2", "C(+1)4", "w:4"), at("3/4", "D4", "w:4"),
 			}},
-			entries: []musicxml.Entry{
-				loss("note/accidental", v1("1/4"), 0),
-				loss("note/accidental", v1("3/4"), 0),
-			},
 		},
 		{
 			name: "attributes of a note are lost parts",
@@ -560,12 +555,8 @@ func TestNotYetImportedAndRepeats(t *testing.T) {
 			},
 		},
 		{
-			name: "staff-tuning and capo inside staff-details",
+			name: "staff-tuning and capo retained inside staff-details",
 			doc:  docStaffTuning(),
-			entries: []musicxml.Entry{
-				loss("staff-details/staff-tuning", m1("0"), 0),
-				loss("staff-details/capo", m1("0"), 0),
-			},
 		},
 		{
 			name: "offset, voice and staff of a direction give the place of its children",
