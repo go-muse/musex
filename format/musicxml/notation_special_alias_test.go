@@ -107,7 +107,7 @@ func TestNotationSpecialLossUsesOccurrenceNotInputPointer(t *testing.T) {
 				last.Notations[0].Content[0].Tied = first.Notations[0].Content[0].Tied
 				require.Same(t, first.Notations[0].Content[0].Tied, last.Notations[0].Content[0].Tied)
 			},
-			entries: []musicxml.Entry{loss("notations/tied", m2v1("0"), musicxml.ReasonNoNextNote, attr("type"))},
+			entries: nil,
 			events:  [][]ev{{atm("0/1", "C4", "w:2", "ties=0"), at("1/2", "C4", "w:2"), at("1/1", "C4", "w:1")}},
 		},
 		{
@@ -140,7 +140,7 @@ func TestNotationSpecialLossUsesOccurrenceNotInputPointer(t *testing.T) {
 				input.notes[0].Notations[0].Content[0].Fermata = &input.barlines[0].Fermata[0]
 				require.Same(t, input.notes[0].Notations[0].Content[0].Fermata, &input.barlines[0].Fermata[0])
 			},
-			entries: []musicxml.Entry{conv("notations/fermata", musicxml.ConversionFermataShape, v1("0")), loss("barline/fermata", m1("1/2"), musicxml.ReasonNowhereToMove, musicxml.Component{Text: true})},
+			entries: []musicxml.Entry{conv("notations/fermata", musicxml.ConversionFermataShape, v1("0"))},
 			events:  [][]ev{{atm("0/1", "C4", "w:2", "fermata"), at("1/2", "C4", "w:2")}},
 		},
 	}
@@ -236,7 +236,6 @@ func TestNotationLateOnlySpecialAliasRequiresOwnOccurrence(t *testing.T) {
 				require.Same(t, first.Tied, last.Tied)
 			},
 			path:   []musicxml.SourceStep{{Element: "note", Ordinal: 2}, {Element: "notations", Ordinal: 1}, {Element: "tied", Ordinal: 1}},
-			entry:  loss("notations/tied", v1("1/2"), musicxml.ReasonNoNextNote, attr("type")),
 			events: [][]ev{{atm("0/1", "C4", "w:2", "ties=0"), at("1/2", "C4", "w:2")}},
 		},
 		{
@@ -250,7 +249,6 @@ func TestNotationLateOnlySpecialAliasRequiresOwnOccurrence(t *testing.T) {
 				require.Same(t, &input.barlines[0].Fermata[0], &input.barlines[1].Fermata[0])
 			},
 			path:   []musicxml.SourceStep{{Element: "barline", Ordinal: 2}, {Element: "fermata", Ordinal: 1}},
-			entry:  loss("barline/fermata", m1("0"), musicxml.ReasonNowhereToMove, musicxml.Component{Text: true}),
 			events: [][]ev{{at("0/1", "rest", "m:1")}},
 			extra: func(t *testing.T, r *musicxml.Result) {
 				assert.Equal(t, []int{1}, fermataBars(t, onlyPart(t, r)), "the first right-barline fermata remains transferred")
@@ -294,13 +292,15 @@ func TestNotationLateOnlySpecialAliasRequiresOwnOccurrence(t *testing.T) {
 					n := r.Notation
 					s := notationStructure(t, n)
 					sources := notationSources(t, n, tc.carrier)
-					if tc.carrier == "multiple-rest" {
-						require.Len(t, sources, 2, "36.12 retains every multiple-rest occurrence")
+					if tc.carrier == "multiple-rest" || tc.carrier == "tied" || tc.carrier == "fermata" {
+						require.Len(t, sources, 2, "retained notation carriers have distinct source occurrences")
 						assert.NotEqual(t, sources[0].Node, sources[1].Node)
-						retained, err := n.MultipleRests(score.StructureScope{})
-						require.NoError(t, err)
-						require.Len(t, retained, 2)
-						assert.Equal(t, []score.StructureID{sources[0].Node, sources[1].Node}, []score.StructureID{retained[0].Node, retained[1].Node})
+						if tc.carrier == "multiple-rest" {
+							retained, err := n.MultipleRests(score.StructureScope{})
+							require.NoError(t, err)
+							require.Len(t, retained, 2)
+							assert.Equal(t, []score.StructureID{sources[0].Node, sources[1].Node}, []score.StructureID{retained[0].Node, retained[1].Node})
+						}
 						sources = sources[1:]
 					} else {
 						require.Len(t, sources, 1, "the early transferred leaf has no own Source")
@@ -323,7 +323,7 @@ func TestNotationLateOnlySpecialAliasRequiresOwnOccurrence(t *testing.T) {
 					if tc.extra != nil {
 						tc.extra(t, r)
 					}
-					if report && tc.carrier != "multiple-rest" {
+					if report && tc.carrier == "metronome" {
 						assertEntries(t, []musicxml.Entry{tc.entry}, r.Report)
 					} else {
 						assertEntries(t, nil, r.Report)

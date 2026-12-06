@@ -1,0 +1,339 @@
+package musicxml_test
+
+import (
+	"fmt"
+	"testing"
+
+	"github.com/go-muse/musex/format/musicxml"
+	"github.com/go-muse/musex/score"
+
+	mx "github.com/go-muse/musicxml"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+func nrTie(id, typ, condition string) xnote {
+	return c4("4", "quarter").withAttrs(" id=\""+id+"\"").withTieAttrs(typ, condition)
+}
+
+func TestNoteRelationTieConditionsPreserveKnownEndpoints(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name, a, z string
+		resolved   bool
+		condition  *string
+	}{
+		{"unconditional", "", "", true, nil},
+		{"conditional", " time-only=\"1,3\"", " time-only=\"1,3\"", true, new("1,3")},
+		{"presence differs", "", " time-only=\"1\"", false, nil},
+		{"conditions differ", " time-only=\"1\"", " time-only=\"2\"", false, nil},
+		{"order is not normalized", " time-only=\"1,2\"", " time-only=\"2,1\"", false, nil},
+		{"empty is not unconditional", " time-only=\"\"", " time-only=\"\"", false, nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			rhythmForms(t, onePart(materialBar(nrTie("a", "start", tc.a), nrTie("z", "stop", tc.z))), func(t *testing.T, r *musicxml.Result) {
+				n := r.Notation
+				ms := nrMarkers(t, n)
+				require.Len(t, ms, 2)
+				gs := nrRelations(t, n)
+				require.Len(t, gs, 1)
+				g := gs[0]
+				assert.Equal(t, musicxml.NoteRelationTie, g.Kind)
+				assert.Equal(t, musicxml.NoteRelationSpan, g.Form)
+				nrStatus(t, g.Endpoints, score.ResolutionResolved, "", nil)
+				assert.Equal(t, ms[0].Node, g.Start)
+				assert.Equal(t, ms[1].Node, g.Stop)
+				assert.Equal(t, tc.condition, g.TimeOnly)
+				if tc.resolved {
+					nrStatus(t, g.Connection, score.ResolutionResolved, "", nil)
+				} else {
+					nrStatus(t, g.Connection, score.ResolutionUnavailable, "note-relation-condition-unavailable", g.Markers)
+					notationProblem(t, n, g.Key, "note-relation-condition-unavailable")
+				}
+				nrStatus(t, g.Membership, score.ResolutionUnavailable, "note-relation-membership-unavailable", g.DeclaredMembers)
+			})
+		})
+	}
+}
+
+func TestNoteRelationImplicitTiedAndTieUseRawPitchVoiceAndCue(t *testing.T) {
+	t.Parallel()
+	for _, kind := range []string{"tie", "tied"} {
+		t.Run(kind, func(t *testing.T) {
+			t.Parallel()
+			for _, tc := range []struct {
+				name    string
+				a, z    xnote
+				pairs   int
+				context bool
+			}{
+				{"alter absent equals explicit zero", c4("4", "quarter"), c4("4", "quarter").withAlter("0"), 1, false},
+				{"cross staff", c4("4", "quarter").withStaff("1"), c4("4", "quarter").withStaff("2"), 1, false},
+				{"derived voice", c4("4", "quarter").withoutVoice(), c4("4", "quarter").withoutVoice(), 1, false},
+				{"explicit and derived are distinct", c4("4", "quarter").withoutVoice(), c4("4", "quarter"), 2, false},
+				{"different raw spelling", c4("4", "quarter").withAlter("1"), pitched("D", 4, "4", "quarter").withAlter("-1"), 2, false},
+				{"different octave", c4("4", "quarter"), pitched("C", 5, "4", "quarter"), 2, false},
+				{"different voice", c4("4", "quarter"), c4("4", "quarter").withVoice("2"), 2, false},
+				{"different cue", c4("4", "quarter"), c4("4", "quarter").asCue(), 2, false},
+				{"same cue", c4("4", "quarter").asCue(), c4("4", "quarter").asCue(), 1, false},
+				{"unconfirmed cue voice", c4("4", "quarter").asCue().withoutVoice(), c4("4", "quarter").asCue().withoutVoice(), 2, true},
+				{"rest outside profile", rest("4", "quarter"), c4("4", "quarter"), 2, true},
+				{"unpitched outside profile", unpitchedNote("4", "quarter"), c4("4", "quarter"), 2, true},
+				{"grace outside profile", c4("", "eighth").asGrace("<grace/>"), c4("4", "quarter"), 2, true},
+			} {
+				t.Run(tc.name, func(t *testing.T) {
+					t.Parallel()
+					a, z := tc.a.withAttrs(" id=\"a\""), tc.z.withAttrs(" id=\"z\"")
+					if kind == "tie" {
+						a = a.withTie("start")
+						z = z.withTie("stop")
+					} else {
+						a = a.withNotations(nrMark(kind, "start", "", ""))
+						z = z.withNotations(nrMark(kind, "stop", "", ""))
+					}
+					rhythmForms(t, onePart(materialBar(a, z)), func(t *testing.T, r *musicxml.Result) {
+						gs := nrRelations(t, r.Notation)
+						require.Len(t, gs, tc.pairs)
+						if tc.pairs == 1 {
+							nrSpan(t, r.Notation, gs[0], "a", "z")
+						} else {
+							for _, g := range gs {
+								assert.Equal(t, musicxml.NoteRelationUnresolved, g.Form)
+								assert.Zero(t, g.Start)
+								assert.Zero(t, g.Stop)
+							}
+							if tc.context {
+								assert.Equal(t, "note-relation-context-unavailable", gs[0].Endpoints.Reason)
+							} else {
+								for _, g := range gs {
+									nrStatus(t, g.Endpoints, score.ResolutionMissing, "note-relation-end-missing", g.Markers)
+								}
+							}
+						}
+					})
+				})
+			}
+		})
+	}
+}
+
+func TestNoteRelationTieUsesOwnSlotEndAndNoGapGuess(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name     string
+		items    []any
+		groups   int
+		resolved bool
+	}{
+		{"member end equals next voice onset", []any{pitched("E", 4, "4", "quarter"), nrTie("a", "start", "").withChord(), nrTie("z", "stop", "")}, 1, true},
+		{"member shorter than head", []any{pitched("E", 4, "4", "quarter"), c4("2", "eighth").withChord().withAttrs(" id=\"a\"").withTie("start"), nrTie("z", "stop", "")}, 2, false},
+		{"gap", []any{nrTie("a", "start", ""), forward("4", "1"), nrTie("z", "stop", "")}, 2, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			rhythmForms(t, onePart(materialBar(tc.items...)), func(t *testing.T, r *musicxml.Result) {
+				gs := nrRelations(t, r.Notation)
+				require.Len(t, gs, tc.groups)
+				if tc.resolved {
+					nrSpan(t, r.Notation, gs[0], "a", "z")
+				} else {
+					for _, g := range gs {
+						nrStatus(t, g.Endpoints, score.ResolutionMissing, "note-relation-end-missing", g.Markers)
+					}
+				}
+			})
+		})
+	}
+	// A source member's actual end, rather than its chord head's end, can prove a tie.
+	f := onePart(materialBar(pitched("E", 4, "4", "quarter").asCue(), c4("2", "eighth").withChord().withAttrs(" id=\"a\"").withTie("start"), backup("4"), forward("2", "1"), nrTie("z", "stop", "")))
+	rhythmForms(t, f, func(t *testing.T, r *musicxml.Result) {
+		gs := nrRelations(t, r.Notation)
+		require.Len(t, gs, 1)
+		nrSpan(t, r.Notation, gs[0], "a", "z")
+	})
+}
+
+func TestNoteRelationTieChainsAndAmbiguousChordMultiplicity(t *testing.T) {
+	t.Parallel()
+	for _, kind := range []string{"tie", "tied"} {
+		t.Run(kind, func(t *testing.T) {
+			t.Parallel()
+			a, b, z := c4("4", "quarter").withAttrs(" id=\"a\""), c4("4", "quarter").withAttrs(" id=\"b\""), c4("4", "quarter").withAttrs(" id=\"z\"")
+			if kind == "tie" {
+				a = a.withTie("start")
+				b = b.withTie("stop").withTie("start")
+				z = z.withTie("stop")
+			} else {
+				a = a.withNotations(nrMark("tied", "start", "", ""))
+				b = b.withNotations(nrMark("tied", "stop", "", "") + nrMark("tied", "start", "", ""))
+				z = z.withNotations(nrMark("tied", "stop", "", ""))
+			}
+			rhythmForms(t, onePart(materialBar(a, b, z)), func(t *testing.T, r *musicxml.Result) {
+				gs := nrRelations(t, r.Notation)
+				if kind == "tie" {
+					require.Len(t, gs, 2)
+					nrSpan(t, r.Notation, gs[0], "a", "b")
+					nrSpan(t, r.Notation, gs[1], "b", "z")
+					ms, err := r.Notation.NoteRelationMarkersForNote(notationID(t, r.Notation, "b"))
+					require.NoError(t, err)
+					require.Len(t, ms, 2)
+					assert.NotEqual(t, ms[0].Node, ms[1].Node)
+				} else {
+					require.Len(t, gs, 1)
+					nrStatus(t, gs[0].Endpoints, score.ResolutionAmbiguous, "note-relation-pairing-ambiguous", gs[0].Markers)
+				}
+			})
+			mark := func(id, typ string, chord bool) xnote {
+				n := c4("4", "quarter").withAttrs(" id=\"" + id + "\"")
+				if chord {
+					n = n.withChord()
+				}
+				if kind == "tie" {
+					return n.withTie(typ)
+				}
+				return n.withNotations(nrMark(kind, typ, "", ""))
+			}
+			rhythmForms(t, onePart(materialBar(mark("a", "start", false), mark("b", "start", true), mark("c", "stop", false), mark("d", "stop", true))), func(t *testing.T, r *musicxml.Result) {
+				gs := nrRelations(t, r.Notation)
+				require.Len(t, gs, 1)
+				g := gs[0]
+				require.Len(t, g.Markers, 4)
+				assert.Equal(t, nrMembers(t, r.Notation, "a", "b", "c", "d"), g.DeclaredMembers)
+				nrStatus(t, g.Endpoints, score.ResolutionAmbiguous, "note-relation-pairing-ambiguous", g.Markers)
+				assert.Zero(t, g.Start)
+				assert.Zero(t, g.Stop)
+			})
+		})
+	}
+}
+
+func TestNoteRelationRawContextInvalidityAndNumberedEnharmonicTied(t *testing.T) {
+	t.Parallel()
+	for _, kind := range []string{"tie", "tied"} {
+		t.Run(kind, func(t *testing.T) {
+			t.Parallel()
+			a, z := nrTie("a", "start", ""), nrTie("z", "stop", "")
+			if kind == "tied" {
+				a = nrNote("a", "tied", "start", "")
+				z = nrNote("z", "tied", "stop", "")
+			}
+			f := onePart(materialBar(a, z))
+			for _, payload := range []string{"ambiguous", "nonfinite"} {
+				t.Run(payload, func(t *testing.T) {
+					t.Parallel()
+					graceMaterialForms(t, f, func(t *testing.T, doc mx.Document) {
+						t.Helper()
+						notes := notationAliasCarriers(t, doc).notes
+
+						if payload == "ambiguous" {
+							notes[0].Unpitched = &mx.Unpitched{}
+						} else {
+							notes[0].Cue = &mx.Empty{}
+							notes[1].Cue = &mx.Empty{}
+							notes[0].Pitch.Alter = new(mx.Semitones(nrNaN()))
+						}
+					}, func(t *testing.T, r *musicxml.Result, _ bool) {
+						gs := nrRelations(t, r.Notation)
+						require.NotEmpty(t, gs)
+						assert.Equal(t, "note-relation-context-unavailable", gs[0].Endpoints.Reason)
+					})
+				})
+			}
+		})
+	}
+	rhythmForms(t, onePart(materialBar(nrNote("a", "tied", "start", " number=\"2\"").withAlter("1"), pitched("D", 4, "4", "quarter").withAlter("-1").withAttrs(" id=\"z\"").withNotations(nrMark("tied", "stop", " number=\"2\"", "")))), func(t *testing.T, r *musicxml.Result) {
+		gs := nrRelations(t, r.Notation)
+		require.Len(t, gs, 1)
+		nrSpan(t, r.Notation, gs[0], "a", "z")
+	})
+}
+
+func nrUnknownOnsetFixture(kind, typ string) xdoc {
+	return onePart(meas("1", attributes(divisions("1.0000000000000001e65"), timeSig("4", "4")), c4("1", "")).implicit(),
+		meas("2", attributes(divisions("1.0000000000000003e65")), unpitchedNote("1", ""), unpitchedNote("1", "").withAttrs(" id=\"u\"").withNotations(nrMark(kind, typ, " number=\"1\"", "")), backup("2"), forward("1.0000000000000003e65", "1"), unpitchedNote("1.0000000000000003e65", "").withAttrs(" id=\"z\"").withNotations(nrMark(kind, "stop", " number=\"1\"", ""))))
+}
+func TestNoteRelationUnknownAbsolutePositionAndContinuationCompetitor(t *testing.T) {
+	t.Parallel()
+	for _, kind := range []string{"tied", "slur", "glissando", "slide"} {
+		t.Run(kind, func(t *testing.T) {
+			t.Parallel()
+			rhythmForms(t, nrUnknownOnsetFixture(kind, "start"), func(t *testing.T, r *musicxml.Result) {
+				gs := nrRelations(t, r.Notation)
+				require.Len(t, gs, 1)
+				g := gs[0]
+				nrStatus(t, g.Endpoints, score.ResolutionUnavailable, "note-relation-position-unavailable", g.Markers)
+				assert.Zero(t, g.Start)
+				assert.Zero(t, g.Stop)
+			})
+		})
+	}
+	f := nrUnknownOnsetFixture("slur", "start")
+	f.parts[0].measures[0] = meas("1", attributes(divisions("1.0000000000000001e65"), timeSig("4", "4")), c4("1", "").withNotations(nrMark("slur", "start", " number=\"1\"", "")), c4("1", "").withChord().withNotations(nrMark("slur", "stop", " number=\"1\"", "")+nrMark("slur", "continue", " number=\"1\"", ""))).implicit()
+	rhythmForms(t, f, func(t *testing.T, r *musicxml.Result) {
+		gs := nrRelations(t, r.Notation)
+		require.Len(t, gs, 3)
+		for _, g := range gs {
+			if len(g.Markers) == 1 {
+				assert.Equal(t, "note-relation-position-unavailable", g.Endpoints.Reason)
+				assert.Equal(t, score.ResolutionUnavailable, g.Endpoints.Resolution)
+				assert.Len(t, g.Endpoints.Related, 5)
+			}
+		}
+	})
+}
+
+// Consecutive implicit pairs exceed the explicitly limited unnumbered profile.
+func TestNoteRelationImplicitTiedNumberDoesNotBecomeExplicitOne(t *testing.T) {
+	t.Parallel()
+	f := onePart(materialBar(nrNote("a", "tied", "start", ""), nrNote("z", "tied", "stop", " number=\"1\"")))
+	rhythmForms(t, f, func(t *testing.T, r *musicxml.Result) {
+		gs := nrRelations(t, r.Notation)
+		require.Len(t, gs, 2)
+		for _, g := range gs {
+			nrStatus(t, g.Endpoints, score.ResolutionMissing, "note-relation-end-missing", g.Markers)
+		}
+	})
+	items := []any{}
+	for i, typ := range []string{"start", "stop", "start", "stop"} {
+		items = append(items, nrNote(fmt.Sprintf("n%d", i), "tied", typ, ""))
+	}
+	rhythmForms(t, onePart(materialBar(items...)), func(t *testing.T, r *musicxml.Result) {
+		gs := nrRelations(t, r.Notation)
+		require.Len(t, gs, 1)
+		nrStatus(t, gs[0].Endpoints, score.ResolutionAmbiguous, "note-relation-pairing-ambiguous", gs[0].Markers)
+	})
+}
+
+func TestNoteRelationTieAcrossMeasureAndGracePreservesLegacyProjection(t *testing.T) {
+	t.Parallel()
+	f := onePart(materialBar(c4("16", "whole").withAttrs(" id=\"a\"").withTie("start").withNotations("<tied type=\"start\"/>")),
+		meas("2", nrGraceNote("g", ""), c4("4", "quarter").withAttrs(" id=\"z\"").withTie("stop").withNotations("<tied type=\"stop\"/>")))
+	rhythmForms(t, f, func(t *testing.T, r *musicxml.Result) {
+		n := r.Notation
+		gs := nrRelations(t, n)
+		require.Len(t, gs, 2)
+		require.Len(t, nrMarkers(t, n), 4)
+		for _, g := range gs {
+			nrSpan(t, n, g, "a", "z")
+		}
+		nrGraceMain(t, n, nrGrace(t, n, "g"), "z")
+		sounds := r.Parts[0].Track.MustSounds()
+		require.Len(t, sounds, 1)
+		assert.Equal(t, "5/4", sounds[0].Time.End.String())
+		assert.Equal(t, [][]ev{{atm("0/1", "C4", "w:1", "ties=0"), g("1/1", "B4", "w:8"), at("1/1", "C4", "w:4")}}, allEvents(t, r.Parts[0]))
+	})
+}
+
+func TestNoteRelationTieUnknownOwnTimeKeepsPotentialComponent(t *testing.T) {
+	t.Parallel()
+	f := onePart(meas("1", attributes(divisions("1.0000000000000001e65"), timeSig("4", "4")), c4("1", "").asCue().withAttrs(" id=\"a\"").withTie("start")).implicit(),
+		meas("2", attributes(divisions("1.0000000000000003e65")), unpitchedNote("1", ""), c4("1", "").asCue().withAttrs(" id=\"z\"").withTie("stop")))
+	rhythmForms(t, f, func(t *testing.T, r *musicxml.Result) {
+		gs := nrRelations(t, r.Notation)
+		require.Len(t, gs, 1)
+		nrStatus(t, gs[0].Endpoints, score.ResolutionUnavailable, "note-relation-position-unavailable", gs[0].Markers)
+		assert.Zero(t, gs[0].Start)
+		assert.Zero(t, gs[0].Stop)
+	})
+}

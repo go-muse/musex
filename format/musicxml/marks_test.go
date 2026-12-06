@@ -109,10 +109,6 @@ func g(start, what, dur string, marks ...string) ev {
 
 var fractional = []musicxml.Option{musicxml.WithMicrotones(musicxml.MicrotonesAlteration)}
 
-func tieLoss(place musicxml.Place, reason musicxml.Reason) musicxml.Entry {
-	return loss("note/tie", place, reason)
-}
-
 func m2v1(offset string) musicxml.Place { return voiced(m2(offset), "1") }
 
 func longBar(p musicxml.Place) musicxml.Entry {
@@ -325,42 +321,35 @@ func markControlCases() []markCase {
 			sounds: []string{"E4 0/1-1/1", "C4 0/1-1/2", "C4 1/2-1/1"},
 		},
 		{
-			name:   "КП-26б4 C sharp and D flat are not equal by record",
-			xd:     kp26b4(),
-			events: [][]ev{{at("0/1", "C(+1)4", "w:2"), at("1/2", "D(-1)4", "w:2")}},
-			entries: []musicxml.Entry{
-				tieLoss(v1("0"), musicxml.ReasonNoFreeEqualNote),
-				tieLoss(v1("1/2"), musicxml.ReasonTieWithoutStart),
-			},
+			name:    "КП-26б4 C sharp and D flat are not equal by record",
+			xd:      kp26b4(),
+			events:  [][]ev{{at("0/1", "C(+1)4", "w:2"), at("1/2", "D(-1)4", "w:2")}},
+			entries: nil,
 		},
 		{
 			name:    "КП-26б5 tie into a rest",
 			xd:      kp26b5a(),
 			events:  [][]ev{{at("0/1", "C4", "w:2"), at("1/2", "rest", "w:2")}},
-			entries: []musicxml.Entry{tieLoss(v1("0"), musicxml.ReasonNoNextNote)},
+			entries: nil,
 		},
 		{
 			name:    "КП-26б5 tie at the end of the part",
 			xd:      kp26b5b(),
 			events:  [][]ev{{at("0/1", "C4", "w:1")}},
-			entries: []musicxml.Entry{tieLoss(v1("0"), musicxml.ReasonNoNextNote)},
+			entries: nil,
 		},
 		{
-			name: "КП-26б6 no tie between voices",
-			xd:   kp26b6(),
-			entries: []musicxml.Entry{
-				tieLoss(v1("0"), musicxml.ReasonNoNextNote),
-				tieLoss(voiced(m1("1/2"), "2"), musicxml.ReasonTieWithoutStart),
-			},
+			name:    "КП-26б6 no tie between voices",
+			xd:      kp26b6(),
+			entries: nil,
 		},
 		{
 			name:   "КП-26б7 tie into a gap",
 			xd:     kp26b7(),
 			events: [][]ev{{at("0/1", "C4", "w:4"), at("1/4", "rest", "v:1/4"), at("1/2", "C4", "w:2")}},
 			entries: []musicxml.Entry{
-				tieLoss(v1("0"), musicxml.ReasonNoNextNote),
+
 				conv("measure/note", musicxml.ConversionGapRest, v1("1/4")),
-				tieLoss(v1("1/2"), musicxml.ReasonTieWithoutStart),
 			},
 		},
 		{
@@ -370,29 +359,25 @@ func markControlCases() []markCase {
 			sounds: []string{"C4 0/1-1/1"},
 		},
 		{
-			name:   "КП-26б9 time-only of a tie and tied continue",
-			xd:     kp26b9(),
-			events: [][]ev{{atm("0/1", "C4", "w:2", "ties=0"), at("1/2", "C4", "w:2")}},
-			entries: []musicxml.Entry{
-				loss("note/tie", v1("0"), 0, attr("time-only")),
-				loss("notations/tied", v1("1/2"), 0),
-			},
+			name:    "КП-26б9 time-only of a tie and tied continue",
+			xd:      kp26b9(),
+			events:  [][]ev{{atm("0/1", "C4", "w:2", "ties=0"), at("1/2", "C4", "w:2")}},
+			entries: nil,
 		},
 		{
 			name:    "КП-26б35 the tie of the main event takes the note before the tie of the grace note",
 			xd:      kp26b35(),
 			events:  [][]ev{{atm("0/1", "C5", "w:2", "ties=0"), g("1/2", "C5", "w:8"), at("1/2", "C5", "w:2")}},
 			sounds:  []string{"C5 0/1-1/1"},
-			entries: []musicxml.Entry{tieLoss(v1("1/2"), musicxml.ReasonNoFreeEqualNote)},
+			entries: nil,
 		},
 		{
 			name:   "КП-26б36 tie across a change of transposition, sounding",
 			xd:     kp26b36(),
 			events: [][]ev{{at("0/1", "C5", "w:2"), at("1/2", "B(-1)4", "w:2")}},
 			entries: []musicxml.Entry{
-				tieLoss(v1("0"), musicxml.ReasonNoFreeEqualNote),
+
 				loss("attributes/transpose", m1("1/2"), 0, child("diatonic"), child("chromatic")),
-				tieLoss(v1("1/2"), musicxml.ReasonTieWithoutStart),
 			},
 		},
 		{
@@ -408,7 +393,7 @@ func markControlCases() []markCase {
 			name:    "КП-26б10 grace note with slash",
 			xd:      kp26b10(),
 			events:  [][]ev{{g("0/1", "B4", "w:8"), at("0/1", "C5", "w:1")}},
-			entries: []musicxml.Entry{loss("note/grace", v1("0"), 0, attr("slash"))},
+			entries: nil,
 		},
 		{
 			name:   "КП-26б11 grace note without type",
@@ -462,7 +447,7 @@ func markControlCases() []markCase {
 			name:    "КП-26б18 two grace notes before one main note",
 			xd:      kp26b18(),
 			events:  [][]ev{{g("0/1", "A4", "w:16"), g("0/1", "B4", "w:16"), at("0/1", "C5", "w:1")}},
-			entries: []musicxml.Entry{loss("note/grace", v1("0"), 0, attr("steal-time-following"))},
+			entries: nil,
 		},
 		{
 			name:   "КП-26б37 fermata and arpeggio of a grace chord",
@@ -537,13 +522,13 @@ func markControlCases() []markCase {
 			name:      "КП-26б23 fermata at the left barline of measure 1",
 			xd:        kp26b23b(),
 			checkBars: true,
-			entries:   []musicxml.Entry{loss("barline/fermata", m1("0"), musicxml.ReasonNowhereToMove)},
+			entries:   nil,
 		},
 		{
 			name:      "КП-26б23 fermata at a middle barline",
 			xd:        kp26b23c(),
 			checkBars: true,
-			entries:   []musicxml.Entry{loss("barline/fermata", m1("1/2"), musicxml.ReasonNowhereToMove)},
+			entries:   nil,
 		},
 
 		// Arpeggios.
@@ -556,22 +541,19 @@ func markControlCases() []markCase {
 			name:    "КП-26б25 arpeggiate down at one note of a chord",
 			xd:      kp26b25(),
 			events:  [][]ev{{atm("0/1", "C4 E4", "w:1", "arpeggio")}},
-			entries: []musicxml.Entry{loss("notations/arpeggiate", v1("0"), 0, attr("direction"))},
+			entries: nil,
 		},
 		{
 			name:    "КП-26б26 arpeggiate at a single note",
 			xd:      kp26b26(),
 			events:  [][]ev{{at("0/1", "C4", "w:1")}},
-			entries: []musicxml.Entry{loss("notations/arpeggiate", v1("0"), musicxml.ReasonNowhereToMove)},
+			entries: nil,
 		},
 		{
-			name:   "КП-26б27 non-arpeggiate",
-			xd:     kp26b27(),
-			events: [][]ev{{at("0/1", "C4 E4", "w:1")}},
-			entries: []musicxml.Entry{
-				loss("notations/non-arpeggiate", v1("0"), 0),
-				loss("notations/non-arpeggiate", v1("0"), 0),
-			},
+			name:    "КП-26б27 non-arpeggiate",
+			xd:      kp26b27(),
+			events:  [][]ev{{at("0/1", "C4 E4", "w:1")}},
+			entries: nil,
 		},
 
 		// Multimeasure rests.
@@ -708,8 +690,7 @@ func tieRuleCases() []markCase {
 			entries: []musicxml.Entry{
 				conv("score/measure", musicxml.ConversionLongBar, m1("0")),
 				conv("score/measure", musicxml.ConversionIncompleteBar, m1("0")),
-				tieLoss(v1("0"), musicxml.ReasonNoNextNote),
-				tieLoss(m2v1("0"), musicxml.ReasonTieWithoutStart),
+
 				conv("score/measure", musicxml.ConversionLongBar, inPart(m1("0"), "P2", 2)),
 			},
 		},
@@ -717,49 +698,43 @@ func tieRuleCases() []markCase {
 			name:    "a chord with a repeated note: the first free note is taken",
 			xd:      docTieRepeatedNote(),
 			events:  [][]ev{{atm("0/1", "C4 C4", "w:2", "ties=0"), at("1/2", "C4 E4", "w:2")}},
-			entries: []musicxml.Entry{tieLoss(v1("0"), musicxml.ReasonNoFreeEqualNote)},
+			entries: nil,
 		},
 		{
-			name:   "tie and tied of one note: one tie, two losses",
-			xd:     docTieAndTiedLost(),
-			events: [][]ev{{at("0/1", "C4", "w:2"), at("1/2", "rest", "w:2")}},
-			entries: []musicxml.Entry{
-				tieLoss(v1("0"), musicxml.ReasonNoNextNote),
-				loss("notations/tied", v1("0"), musicxml.ReasonNoNextNote),
-			},
+			name:    "tie and tied of one note: retained sources without a playable tie",
+			xd:      docTieAndTiedLost(),
+			events:  [][]ev{{at("0/1", "C4", "w:2"), at("1/2", "rest", "w:2")}},
+			entries: nil,
 		},
 		{
 			name:    "a tie into an empty measure",
 			xd:      docTieIntoEmptyMeasure(),
 			events:  [][]ev{{at("0/1", "C4", "w:1")}},
-			entries: []musicxml.Entry{tieLoss(v1("0"), musicxml.ReasonNoNextNote)},
+			entries: nil,
 		},
 		{
 			name:    "a tie into a multimeasure rest",
 			xd:      docTieIntoMultiRest(),
 			events:  [][]ev{{at("0/1", "C4", "w:1"), at("1/1", "rest", "m:2")}},
-			entries: []musicxml.Entry{tieLoss(v1("0"), musicxml.ReasonNoNextNote)},
+			entries: nil,
 		},
 		{
 			name:    "time-only at a taken end",
 			xd:      docTimeOnlyAtEnd(),
 			events:  [][]ev{{atm("0/1", "C4", "w:2", "ties=0"), at("1/2", "C4", "w:2")}},
-			entries: []musicxml.Entry{loss("note/tie", v1("1/2"), 0, attr("time-only"))},
+			entries: nil,
 		},
 		{
 			name:    "an end at the note of a grace note",
 			xd:      docTieEndAtGrace(),
 			events:  [][]ev{{at("0/1", "C4", "w:2"), g("1/2", "D4", "w:8"), at("1/2", "D4", "w:2")}},
-			entries: []musicxml.Entry{tieLoss(v1("1/2"), musicxml.ReasonTieWithoutStart)},
+			entries: nil,
 		},
 		{
-			name:   "tie and tied of a rest",
-			xd:     docTieOfRest(),
-			events: [][]ev{{at("0/1", "rest", "w:2"), at("1/2", "C4", "w:2")}},
-			entries: []musicxml.Entry{
-				tieLoss(v1("0"), 0),
-				loss("notations/tied", v1("0"), 0),
-			},
+			name:    "tie and tied of a rest",
+			xd:      docTieOfRest(),
+			events:  [][]ev{{at("0/1", "rest", "w:2"), at("1/2", "C4", "w:2")}},
+			entries: nil,
 		},
 	}
 }
@@ -926,7 +901,7 @@ func graceNoteRuleCases() []markCase {
 			name:    "make-time of a grace note",
 			xd:      onePart(bar1(pitched("B", 4, "", "eighth").asGrace(`<grace make-time="10"/>`), wholeNote("C", 5))),
 			events:  [][]ev{{g("0/1", "B4", "w:8"), at("0/1", "C5", "w:1")}},
-			entries: []musicxml.Entry{loss("note/grace", v1("0"), 0, attr("make-time"))},
+			entries: nil,
 		},
 		{
 			name:   "slash no of a grace note",
@@ -1010,13 +985,13 @@ func arpeggioRuleCases() []markCase {
 			name:    "arpeggiate at a single grace note",
 			xd:      onePart(bar1(grace("B", 4, "eighth").withNotations("<arpeggiate/>"), wholeNote("C", 5))),
 			events:  [][]ev{{g("0/1", "B4", "w:8"), at("0/1", "C5", "w:1")}},
-			entries: []musicxml.Entry{loss("notations/arpeggiate", v1("0"), musicxml.ReasonNowhereToMove)},
+			entries: nil,
 		},
 		{
 			name:    "arpeggiate at a rest",
 			xd:      onePart(bar1(rest("4", "whole").withNotations("<arpeggiate/>"))),
 			events:  [][]ev{{at("0/1", "rest", "w:1")}},
-			entries: []musicxml.Entry{loss("notations/arpeggiate", v1("0"), 0)},
+			entries: nil,
 		},
 		{
 			name:   "direction up gives no entry",
@@ -1027,7 +1002,7 @@ func arpeggioRuleCases() []markCase {
 			name:    "unbroken is a lost part",
 			xd:      onePart(bar1(wholeNote("C", 4).withNotations(`<arpeggiate unbroken="yes"/>`), wholeNote("E", 4).withChord())),
 			events:  [][]ev{{atm("0/1", "C4 E4", "w:1", "arpeggio")}},
-			entries: []musicxml.Entry{loss("notations/arpeggiate", v1("0"), 0, attr("unbroken"))},
+			entries: nil,
 		},
 	}
 }
