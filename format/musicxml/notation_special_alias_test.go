@@ -185,3 +185,104 @@ func TestNotationSpecialLossUsesOccurrenceNotInputPointer(t *testing.T) {
 		}
 	}
 }
+
+// Unlike the both-anchor controls above, these inputs give only the rejected
+// late occurrence its own Source. Looking up the shared pointer at the early
+// occurrence would incorrectly turn its late partial loss into a whole loss.
+func TestNotationLateOnlySpecialAliasRequiresOwnOccurrence(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		name, carrier string
+		fixture       xdoc
+		share         func(*testing.T, notationAliasInput)
+		path          []musicxml.SourceStep
+		entry         musicxml.Entry
+		events        [][]ev
+		extra         func(*testing.T, *musicxml.Result)
+	}{
+		{
+			name: "metronome", carrier: "metronome",
+			fixture: onePart(bar1(direction(metronome("", beatUnit("quarter"), perMinute("120"))), c4("2", "half"), tempoSound("90"), `<bookmark id="late" element="metronome" position="1"/>`, direction(metronome("", beatUnit("quarter"), perMinute("120"))), c4("2", "half"))),
+			share: func(t *testing.T, input notationAliasInput) {
+				require.Len(t, input.directions, 2)
+				for _, direction := range input.directions {
+					require.Len(t, direction.DirectionType, 1)
+				}
+				first, last := &input.directions[0].DirectionType[0], &input.directions[1].DirectionType[0]
+				require.NotNil(t, first.Metronome)
+				last.Metronome = first.Metronome
+				require.Same(t, first.Metronome, last.Metronome)
+			},
+			path:   []musicxml.SourceStep{{Element: "direction", Ordinal: 2}, {Element: "direction-type", Ordinal: 1}, {Element: "metronome", Ordinal: 1}},
+			entry:  loss(metronomeElement, m1("1/2"), musicxml.ReasonOtherTempoSamePosition, child("beat-unit"), child("per-minute")),
+			events: [][]ev{{at("0/1", "C4", "w:2"), at("1/2", "C4", "w:2")}},
+			extra: func(t *testing.T, r *musicxml.Result) {
+				assert.True(t, r.TempoMap.Equal(tempoMap(tq(120), chg("1/2", tq(90)))))
+			},
+		},
+		{
+			name: "tied in one measure", carrier: "tied",
+			fixture: onePart(bar1(c4("2", "half").withNotations(`<tied type="start"/>`), `<bookmark id="late" element="tied" position="1"/>`, c4("2", "half").withNotations(`<tied type="start"/>`))),
+			share: func(t *testing.T, input notationAliasInput) {
+				require.Len(t, input.notes, 2)
+				for _, note := range input.notes {
+					require.Len(t, note.Notations, 1)
+					require.Len(t, note.Notations[0].Content, 1)
+				}
+				first, last := &input.notes[0].Notations[0].Content[0], &input.notes[1].Notations[0].Content[0]
+				require.NotNil(t, first.Tied)
+				last.Tied = first.Tied
+				require.Same(t, first.Tied, last.Tied)
+			},
+			path:   []musicxml.SourceStep{{Element: "note", Ordinal: 2}, {Element: "notations", Ordinal: 1}, {Element: "tied", Ordinal: 1}},
+			entry:  loss("notations/tied", v1("1/2"), musicxml.ReasonNoNextNote, attr("type")),
+			events: [][]ev{{atm("0/1", "C4", "w:2", "ties=0"), at("1/2", "C4", "w:2")}},
+		},
+	}
+	for _, tc := range cases {
+		for _, tw := range []bool{false, true} {
+			for _, report := range []bool{false, true} {
+				t.Run(fmt.Sprintf("%s/timewise=%t/report=%t", tc.name, tw, report), func(t *testing.T) {
+					t.Parallel()
+					text, root := tc.fixture.partwise(), "score-partwise"
+					if tw {
+						text, root = tc.fixture.timewise(), "score-timewise"
+					}
+					doc := decodeText(t, text)
+					tc.share(t, notationAliasCarriers(t, doc))
+					r, err := musicxml.Import(doc, musicxml.WithReport(report))
+					require.NoError(t, err)
+					require.NotNil(t, r)
+					require.NotNil(t, r.Report)
+					n := r.Notation
+					s := notationStructure(t, n)
+					sources := notationSources(t, n, tc.carrier)
+					require.Len(t, sources, 1, "the early transferred leaf has no own Source")
+					path := []musicxml.SourceStep{{Element: root, Ordinal: 1}}
+					if tw {
+						path = append(path, musicxml.SourceStep{Element: "measure", Ordinal: 1}, musicxml.SourceStep{Element: "part", Ordinal: 1})
+					} else {
+						path = append(path, musicxml.SourceStep{Element: "part", Ordinal: 1}, musicxml.SourceStep{Element: "measure", Ordinal: 1})
+					}
+					path = append(path, tc.path...)
+					assert.Equal(t, path, sources[0].Path, "the single Source is the later occurrence, not the shared pointer's first appearance")
+					assert.Nil(t, sources[0].XMLID)
+					anchor := notationRelation(t, s, notationID(t, n, "late"), score.RelationAnchor)
+					assert.Equal(t, score.ResolutionResolved, anchor.Resolution)
+					assert.Equal(t, []score.StructureID{sources[0].Node}, anchor.Targets)
+					occurrence := notationOccurrence(t, s, sources[0].Node)
+					assert.Equal(t, notationID(t, n, "P1"), occurrence.Part)
+					assert.Equal(t, tc.events, allEvents(t, onlyPart(t, r)))
+					if tc.extra != nil {
+						tc.extra(t, r)
+					}
+					if report {
+						assertEntries(t, []musicxml.Entry{tc.entry}, r.Report)
+					} else {
+						assertEntries(t, nil, r.Report)
+					}
+				})
+			}
+		}
+	}
+}
