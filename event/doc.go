@@ -9,7 +9,9 @@
 // exact positive fraction of a whole note, or describe a rest in measures.
 // [Event.Length] reports the occupied length in whole notes. A grace note or
 // chord occupies zero and retains its written duration. For a rest in
-// measures, the caller supplies the measure lengths.
+// measures, the caller supplies the measure lengths. [Event.NoteLengths]
+// returns each sounding occurrence's own length. [Event.WithNoteLengths]
+// can shorten individual chord occurrences without changing occupied space.
 //
 // Ties mark individual note occurrences in written order, including
 // repeated notes. A fermata records a hold, and an arpeggio records a sign

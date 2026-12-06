@@ -455,7 +455,7 @@ func (p *partState) cell(k voiceKey, voice track.VoiceID, m *measureState) ([]*e
 		switch {
 		case ev.rest:
 			c = event.RestContent()
-		case len(ev.notes) == 1:
+		case len(ev.notes) == 1 && !ev.chord:
 			c, err = event.NoteContent(ev.notes[0])
 		default:
 			var ch chord.Chord
@@ -484,6 +484,16 @@ func (p *partState) cell(k voiceKey, voice track.VoiceID, m *measureState) ([]*e
 		e, err := event.New(c, d, marks)
 		if err != nil {
 			return nil, fail(err)
+		}
+		if !ev.grace && c.Kind() == event.KindChord {
+			ds := make([]duration.Duration, len(ev.lengths))
+			for i, l := range ev.lengths {
+				ds[i] = duration.MustFromFraction(l)
+			}
+			e, err = e.WithNoteLengths(ds...)
+			if err != nil {
+				return nil, fail(err)
+			}
 		}
 		for slot := range ev.nonIdentity {
 			if p.frames == nil {

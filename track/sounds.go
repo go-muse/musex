@@ -49,15 +49,20 @@ func (t *Track) Sounds(voices ...VoiceID) ([]Sound, error) {
 				continue
 			}
 			ns := e.Event.MustContent().MustNotes()
+			lengths := e.Event.MustNoteLengths()
 			active := make(map[int]int, len(ns))
 			for ni, n := range ns {
+				end, err := e.Time.Start.Add(duration.MustFromFraction(lengths[ni]))
+				if err != nil {
+					return nil, err
+				}
 				occ := Occurrence{e.Place, ni}
 				si, ok := incoming[occ]
 				if !ok {
 					si = len(out)
-					out = append(out, Sound{Note: n, Time: e.Time})
+					out = append(out, Sound{Note: n, Time: Span{Start: e.Time.Start, End: end}})
 				} else {
-					out[si].Time.End = e.Time.End
+					out[si].Time.End = end
 				}
 				out[si].Parts = append(out[si].Parts, occ)
 				active[ni] = si
@@ -75,7 +80,13 @@ func (t *Track) Sounds(voices ...VoiceID) ([]Sound, error) {
 			if err != nil {
 				return nil, err
 			}
-			for from, to := range pairs {
+			for _, from := range ties {
+				to := pairs[from]
+				if !out[active[from]].Time.End.Equal(next.Time.Start) {
+					x := issue(ErrTieGap, e.Place)
+					x.NoteIndex = from
+					return nil, &Problems{[]Issue{x}}
+				}
 				incoming[Occurrence{next.Place, to}] = active[from]
 			}
 		}

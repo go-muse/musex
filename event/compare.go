@@ -8,7 +8,7 @@ func (e *Event) Equal(other *Event) bool {
 	return e.IsSet() && other.IsSet() &&
 		e.content.Equal(other.content) && e.duration.Equal(other.duration) &&
 		e.marks.Fermata == other.marks.Fermata && e.marks.Arpeggio == other.marks.Arpeggio &&
-		e.marks.Grace == other.marks.Grace && slices.Equal(e.marks.Ties, other.marks.Ties)
+		e.marks.Grace == other.marks.Grace && slices.Equal(e.marks.Ties, other.marks.Ties) && slices.Equal(e.noteLengths, other.noteLengths)
 }
 
 // EqualLength reports whether two events occupy the same known length. It

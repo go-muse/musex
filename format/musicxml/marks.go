@@ -59,11 +59,12 @@ func (r *tieRec) fill(transferred bool, reason Reason) {
 // graceNote is a note of the file with grace: the first note of a grace note
 // or a chord member of it.
 type graceNote struct {
-	n     *gomusicxml.Note
-	index int
-	at    where
-	staff int
-	blk   *block // filled when the grace note is decided
+	optionalPitch bool
+	n             *gomusicxml.Note
+	index         int
+	at            where
+	staff         int
+	blk           *block // filled when the grace note is decided
 }
 
 // mainNote is the main note of a grace note: the first following note of its
@@ -95,7 +96,7 @@ type grace struct {
 func (g *grace) fail(reason Reason) {
 	g.decided, g.failed, g.reason = true, true, reason
 	for _, gn := range g.notes {
-		gn.blk.add(sourceLoss(Element{"note", "grace"}, gn.at, reason, reflect.ValueOf(gn.n.Grace)))
+		gn.blk.add(sourceLoss(Element{ParentMeasure, "note"}, gn.at, reason, reflect.ValueOf(gn.n)))
 	}
 }
 
@@ -121,7 +122,7 @@ func (g *grace) carryKey() voiceKey {
 // it reports what is decided at once and keeps the grace notes that wait for
 // their main note.
 func (mw *measureWalk) graceNote(j int, n *gomusicxml.Note, at where, chord bool) {
-	gn := &graceNote{n: n, index: j, at: at, staff: staffOf(n.Staff), blk: mw.ms.blk.sub()}
+	gn := &graceNote{optionalPitch: mw.previouslyFiltered(n), n: n, index: j, at: at, staff: staffOf(n.Staff), blk: mw.ms.blk.sub()}
 	if gn.staff == 0 {
 		gn.staff = 1
 	}
@@ -130,8 +131,6 @@ func (mw *measureWalk) graceNote(j int, n *gomusicxml.Note, at where, chord bool
 	switch {
 	case n.Pitch == nil || n.Cue != nil:
 		ownFails = true
-	case mw.inSlash(n):
-		ownFails, own = true, ReasonConventionalPitch
 	}
 	if chord {
 		head := mw.head
@@ -219,7 +218,16 @@ func (mw *measureWalk) decideGraces(graces []*grace) *overlap {
 
 // transfer decides g as transferred: it builds its notes, its written value
 // and its event in the voice of its main note (П-25б4, 12.5б).
-func (g *grace) transfer() error {
+func (g *grace) transfer() (err error) {
+	if g.notes[0].optionalPitch {
+		defer func() {
+			if err != nil {
+				g.fail(0)
+				err = nil
+			}
+		}()
+	}
+
 	mw := g.mw
 	g.decided = true
 	ev := &evt{
@@ -227,10 +235,16 @@ func (g *grace) transfer() error {
 		grace: true, voice: g.main.key, at: g.notes[0].at, gap: fraction.Zero(), ms: mw.ms,
 	}
 	ev.voiceEvidence = new(noteAddress{g.main.ms.ordinal, g.main.index})
-	micros := make([]bool, len(g.notes))
-	for i, gn := range g.notes {
+	var micros []bool
+	var projected []*graceNote
+	var skipped []*graceNote
+	for _, gn := range g.notes {
 		wp, micro, err := mw.readPitch(gn.n.Pitch, gn.at)
 		if err != nil {
+			if gn.optionalPitch {
+				skipped = append(skipped, gn)
+				continue
+			}
 			return err
 		}
 		var tr *transposition
@@ -239,11 +253,23 @@ func (g *grace) transfer() error {
 		}
 		nt, err := mw.buildPitch(wp, tr, gn.at)
 		if err != nil {
+			if gn.optionalPitch {
+				skipped = append(skipped, gn)
+				continue
+			}
 			return err
 		}
 		ev.sources = append(ev.sources, noteAddress{mw.ms.ordinal, gn.index})
 		ev.notes = append(ev.notes, nt)
-		micros[i] = micro
+		micros = append(micros, micro)
+		projected = append(projected, gn)
+	}
+	if len(projected) == 0 {
+		g.fail(0)
+		return nil
+	}
+	for _, gn := range skipped {
+		gn.blk.add(sourceLoss(Element{ParentMeasure, "note"}, gn.at, 0, reflect.ValueOf(gn.n)))
 	}
 	head := g.notes[0].n
 	base, ok := noteBases[head.Type.Value]
@@ -274,8 +300,8 @@ func (g *grace) transfer() error {
 	}
 	ev.written, ev.hasWritten = w, true
 	ev.blk = g.notes[0].blk
-	ev.ties = make([]noteTies, len(g.notes))
-	for i, gn := range g.notes {
+	ev.ties = make([]noteTies, len(projected))
+	for i, gn := range projected {
 		mw.noteBlock(gn.blk, gn.n, gn.at)
 		mw.noteChildren(gn.blk, gn.n, gn.at, ev, i, micros[i])
 		if gn.n.Voice == nil {

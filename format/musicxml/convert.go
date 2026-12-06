@@ -95,15 +95,17 @@ type partState struct {
 	staves    int            // most recent explicit staff count
 	frames    map[track.Occurrence]bool
 
-	divisions    fraction.Fraction
-	hasDivisions bool
-	current      meter.Meter // the last declared meter of the part
-	pending      meter.Meter // set: the meter applies from the next measure
-	slashAll     bool
-	slashStaves  map[int]bool
-	layers       int
-	usedLayers   map[int]bool
-	first        map[string]appearance
+	divisions fraction.Fraction
+	// These flags preserve the pre-extension validation boundary only. They
+	// never select material, suppress notes, or resolve slash associations.
+	validationSlashAll    bool
+	validationSlashStaves map[int]bool
+	hasDivisions          bool
+	current               meter.Meter // the last declared meter of the part
+	pending               meter.Meter // set: the meter applies from the next measure
+	layers                int
+	usedLayers            map[int]bool
+	first                 map[string]appearance
 
 	carry       []*grace     // grace notes that wait for the next measure
 	barGraces   []*grace     // grace notes before a barline with a main note
@@ -128,7 +130,8 @@ type measureState struct {
 	others    []span
 	layerEnd  map[int]fraction.Fraction
 
-	walk *measureWalk
+	walk   *measureWalk
+	timing map[int]checkedTime
 
 	nominal fraction.Fraction
 	length  fraction.Fraction
@@ -146,6 +149,10 @@ type span struct {
 
 // evt is an event of a voice in a measure.
 type evt struct {
+	rejected      map[int]bool
+	optionalPitch bool
+	lengths       []fraction.Fraction
+	chord         bool
 	voiceEvidence *noteAddress
 	sources       []noteAddress
 	index         int
@@ -220,13 +227,13 @@ func (im *importer) walkHeader() {
 func (im *importer) walkParts() error {
 	for _, in := range im.doc.parts {
 		p := &partState{
-			in:          in,
-			id:          in.scorePart.ID,
-			pitches:     im.cfg.pitchMode,
-			slashStaves: make(map[int]bool),
-			usedLayers:  make(map[int]bool),
-			first:       make(map[string]appearance),
-			barFermatas: make(map[int]bool),
+			in:                    in,
+			id:                    in.scorePart.ID,
+			pitches:               im.cfg.pitchMode,
+			usedLayers:            make(map[int]bool),
+			validationSlashStaves: make(map[int]bool),
+			first:                 make(map[string]appearance),
+			barFermatas:           make(map[int]bool),
 		}
 		im.parts = append(im.parts, p)
 		im.partMetadata(p)
@@ -334,13 +341,14 @@ func (im *importer) instrument(p *partState) error {
 
 // measureWalk is the walk of one measure of a part.
 type measureWalk struct {
-	im      *importer
-	p       *partState
-	ms      *measureState
-	base    where
-	counter fraction.Fraction
-	head    *noteHead
-	timeAt0 bool // a time signature of the part at the position 0
+	im            *importer
+	p             *partState
+	ms            *measureState
+	base          where
+	counter       fraction.Fraction
+	checkedLength fraction.Fraction
+	head          *noteHead
+	timeAt0       bool // a time signature of the part at the position 0
 
 	transposes     []measureTranspose // the transposes of the measure
 	startTranspose transposeState     // the transposition at the start
@@ -427,6 +435,9 @@ func (im *importer) walkMeasure(p *partState, i int) error {
 	if failed != nil {
 		found = append(found, keyed{failIndex, failed})
 	}
+	if e := mw.pitches(); e != nil {
+		found = append(found, keyed{e.index, e.err})
+	}
 	if e := mw.overlaps(); e != nil {
 		found = append(found, keyed{e.index, e.err})
 	}
@@ -438,9 +449,6 @@ func (im *importer) walkMeasure(p *partState, i int) error {
 		}
 	}
 	if e := mw.measureRests(deferred); e != nil {
-		found = append(found, keyed{e.index, e.err})
-	}
-	if e := mw.pitches(); e != nil {
 		found = append(found, keyed{e.index, e.err})
 	}
 	if ms.ordinal == 1 && !mw.timeAt0 && !im.cfg.fallback.IsSet() &&
@@ -565,7 +573,44 @@ func (mw *measureWalk) length(dur float64, w where) (fraction.Fraction, error) {
 }
 
 // element walks the element with the index j of the musical data.
+type checkedTime struct {
+	start, to, length, divisions fraction.Fraction
+}
+
 func (mw *measureWalk) element(j int, c content) error {
+	t := checkedTime{start: mw.counter, divisions: mw.p.divisions}
+	if c.Note != nil && c.Note.Chord != nil && mw.head != nil {
+		t.start = mw.head.start
+	}
+	err := mw.elementValue(j, c)
+	if err != nil {
+		return err
+	}
+	t.to = mw.counter
+	if c.Attributes != nil {
+		t.divisions = mw.p.divisions
+	}
+	if c.Note != nil {
+		if c.Note.Grace != nil {
+			t.length = fraction.Zero()
+		} else {
+			t.length = mw.checkedLength
+		}
+	} else if c.Backup != nil {
+		t.length, err = t.start.Sub(t.to)
+	} else if c.Forward != nil {
+		t.length, err = t.to.Sub(t.start)
+	}
+	if err != nil {
+		return err
+	}
+	if mw.ms.timing == nil {
+		mw.ms.timing = make(map[int]checkedTime)
+	}
+	mw.ms.timing[j] = t
+	return nil
+}
+func (mw *measureWalk) elementValue(j int, c content) error {
 	at := mw.at()
 	switch {
 	case c.Note != nil:
@@ -727,12 +772,12 @@ func (mw *measureWalk) measureStyle(b *block, ms *gomusicxml.MeasureStyle, w whe
 			b.add(sourceLoss(e, w, 0, c.value))
 			on := ms.Slash.Type == gomusicxml.StartStopStart
 			if ms.Number == nil {
-				mw.p.slashAll = on
+				mw.p.validationSlashAll = on
 				if !on {
-					clear(mw.p.slashStaves)
+					clear(mw.p.validationSlashStaves)
 				}
 			} else {
-				mw.p.slashStaves[staffOf(ms.Number)] = on
+				mw.p.validationSlashStaves[staffOf(ms.Number)] = on
 			}
 		}
 	}
@@ -941,7 +986,6 @@ const (
 	kindGrace noteKind = iota + 1
 	kindCue
 	kindUnpitched
-	kindSlash
 	kindRest
 	kindPitch
 )
@@ -951,12 +995,12 @@ func (mw *measureWalk) kindOf(n *gomusicxml.Note) noteKind {
 	switch {
 	case n.Grace != nil:
 		return kindGrace
+	case payloadCount(n) > 1:
+		return kindUnpitched
 	case n.Cue != nil:
 		return kindCue
 	case n.Unpitched != nil:
 		return kindUnpitched
-	case mw.inSlash(n):
-		return kindSlash
 	case n.Rest != nil:
 		return kindRest
 	default:
@@ -964,16 +1008,10 @@ func (mw *measureWalk) kindOf(n *gomusicxml.Note) noteKind {
 	}
 }
 
-// inSlash reports whether the note n is inside slash notation (П-24).
-func (mw *measureWalk) inSlash(n *gomusicxml.Note) bool {
-	if mw.p.slashAll {
-		return true
-	}
-	staff := staffOf(n.Staff)
-	if staff == 0 {
-		staff = 1
-	}
-	return mw.p.slashStaves[staff]
+// previouslyFiltered identifies only the former pitch-validation boundary.
+// Source slash interpretation belongs exclusively to the notation snapshot.
+func (mw *measureWalk) previouslyFiltered(n *gomusicxml.Note) bool {
+	return mw.p.validationSlashAll || mw.p.validationSlashStaves[max(1, staffOf(n.Staff))]
 }
 
 // note walks a note element (П-15…П-25б11).
@@ -1004,14 +1042,21 @@ func (mw *measureWalk) note(j int, n *gomusicxml.Note) error {
 		return nil
 	}
 
+	optional := mw.previouslyFiltered(n) || (chord && head.ev != nil && head.ev.optionalPitch)
+	pitchUnavailable := false
 	var written writtenPitch
 	var micro bool
 	if kind == kindPitch && (!chord || (head.ev != nil && !head.ev.rest)) {
 		wp, m, err := mw.readPitch(n.Pitch, at)
 		if err != nil {
-			return err
+			if !optional {
+				return err
+			}
+			pitchUnavailable = true
+		} else {
+			written, micro = wp, m
 		}
-		written, micro = wp, m
+
 	}
 	noteStaff := staffOf(n.Staff)
 	if noteStaff == 0 {
@@ -1025,22 +1070,28 @@ func (mw *measureWalk) note(j int, n *gomusicxml.Note) error {
 	if err != nil {
 		return err
 	}
+	mw.checkedLength = length
 	end, err := at.pos.Add(length)
 	if err != nil {
 		return mw.placed(err, at)
 	}
 
 	elem := Element{ParentMeasure, "note"}
-	switch kind {
-	case kindCue, kindUnpitched, kindSlash:
-		switch kind {
-		case kindCue:
-			mw.ms.blk.add(sourceLoss(Element{"note", "cue"}, at, 0, reflect.ValueOf(n.Cue)))
-		case kindUnpitched:
-			mw.ms.blk.add(sourceLoss(Element{"note", "unpitched"}, at, 0, reflect.ValueOf(n.Unpitched)))
-		default:
-			mw.ms.blk.add(sourceLoss(elem, at, ReasonConventionalPitch, reflect.ValueOf(n)))
+	if pitchUnavailable {
+		mw.ms.blk.add(sourceLoss(elem, at, 0, reflect.ValueOf(n)))
+		key := mw.voiceOf(n, head, chord, at.pos, end)
+		p.sourceVoices = append(p.sourceVoices, sourceVoiceAssignment{source: noteAddress{mw.ms.ordinal, j}, voice: key})
+		if !chord {
+			shell := &evt{optionalPitch: true, index: j, start: at.pos, length: length, stop: end, voice: key, at: at, gap: fraction.Zero(), ms: mw.ms, note: n, blk: mw.ms.blk.sub(), chord: true}
+			mw.head = &noteHead{start: at.pos, length: length, voice: key, ev: shell}
+			mw.ms.others = append(mw.ms.others, span{start: at.pos, end: end, voice: key, index: j})
+			return mw.advance(length, at)
 		}
+		return nil
+	}
+	switch kind {
+	case kindCue, kindUnpitched:
+		mw.ms.blk.add(sourceLoss(elem, at, 0, reflect.ValueOf(n)))
 		key := mw.voiceOf(n, head, chord, at.pos, end)
 		p.sourceVoices = append(p.sourceVoices, sourceVoiceAssignment{source: noteAddress{mw.ms.ordinal, j}, voice: key})
 		if main != nil {
@@ -1048,34 +1099,50 @@ func (mw *measureWalk) note(j int, n *gomusicxml.Note) error {
 		}
 		mw.ms.others = append(mw.ms.others, span{start: at.pos, end: end, voice: key, index: j})
 		if !chord {
-			mw.head = &noteHead{start: at.pos, length: length, voice: key}
+			h := &noteHead{start: at.pos, length: length, voice: key}
+			if kind == kindUnpitched && payloadCount(n) == 1 && n.Cue == nil {
+				h.ev = &evt{optionalPitch: true, index: j, start: at.pos, length: length, stop: end, voice: key, at: at, gap: fraction.Zero(), ms: mw.ms, note: n, blk: mw.ms.blk.sub(), chord: true}
+			}
+			mw.head = h
 			return mw.advance(length, at)
 		}
 		return nil
 	}
 
+	if chord && (kind == kindRest || head.grace != nil || head.ev == nil || head.ev.rest || n.Cue != head.ev.note.Cue || length.Greater(head.length)) {
+		mw.ms.blk.add(sourceLoss(elem, at, ReasonNoChordFirstNote, reflect.ValueOf(n)))
+		return nil
+	}
 	if chord && (kind == kindPitch || head.ev == nil || head.ev.rest) {
 		if head.ev == nil || head.ev.rest {
 			mw.ms.blk.add(sourceLoss(elem, at, ReasonNoChordFirstNote, reflect.ValueOf(n)))
 			return nil
 		}
 		ev := head.ev
+		if len(ev.notes) == 0 {
+			mw.ms.events = append(mw.ms.events, ev)
+		}
+		ev.chord = true
+		ev.lengths = append(ev.lengths, length)
 		ev.sources = append(ev.sources, noteAddress{mw.ms.ordinal, j})
 		ev.notes = append(ev.notes, note.Note{})
 		ev.ties = append(ev.ties, noteTies{})
 		slot := len(ev.notes) - 1
 		mw.pending = append(mw.pending, pendingPitch{
-			ev: ev, slot: slot, written: written, staff: noteStaff, at: at, index: j,
+			ev: ev, slot: slot, written: written, staff: noteStaff, at: at, index: j, optional: optional, source: n, micro: micro,
 		})
 		if n.Voice == nil && ev.voice.layer > 0 {
 			mw.place(ev.voice.layer, end)
 		}
 		blk := mw.ms.blk.sub()
 		mw.noteBlock(blk, n, at)
-		if !length.Equal(head.length) {
-			blk.convert(conversion(elem, at, ConversionChordDuration))
+
+		p.sourceVoices = append(p.sourceVoices, sourceVoiceAssignment{source: noteAddress{mw.ms.ordinal, j}, voice: ev.voice})
+		if optional {
+			mw.pending[len(mw.pending)-1].blk = blk
+		} else {
+			mw.noteChildren(blk, n, at, ev, slot, micro)
 		}
-		mw.noteChildren(blk, n, at, ev, slot, micro)
 		return nil
 	}
 
@@ -1085,13 +1152,15 @@ func (mw *measureWalk) note(j int, n *gomusicxml.Note) error {
 		main.key = key
 	}
 	ev := &evt{
-		index: j, start: at.pos, length: length, stop: end, rest: kind == kindRest,
+		optionalPitch: optional,
+		index:         j, start: at.pos, length: length, stop: end, rest: kind == kindRest,
 		voice: key, at: at, gap: fraction.Zero(), ms: mw.ms,
 	}
 	if kind == kindPitch {
+		ev.lengths = []fraction.Fraction{length}
 		ev.notes = []note.Note{{}}
 		mw.pending = append(mw.pending, pendingPitch{
-			ev: ev, slot: 0, written: written, staff: noteStaff, at: at, index: j,
+			ev: ev, slot: 0, written: written, staff: noteStaff, at: at, index: j, optional: optional, source: n, micro: micro,
 		})
 	} else {
 		ev.measureRest = isYes(n.Rest.Measure)
@@ -1102,7 +1171,7 @@ func (mw *measureWalk) note(j int, n *gomusicxml.Note) error {
 	if !ev.measureRest {
 		// The form of a measure rest is decided after the walk of the
 		// measure (measureRests).
-		if err := mw.form(ev, n, at); err != nil {
+		if err := mw.form(ev, n, at); err != nil && !optional {
 			return err
 		}
 		ev.mismatch = !ev.hasWritten && n.Type != nil && !hasDoubleTremolo(n)
@@ -1112,7 +1181,11 @@ func (mw *measureWalk) note(j int, n *gomusicxml.Note) error {
 	if hasDoubleTremolo(n) {
 		ev.blk.convert(conversion(elem, at, ConversionTremoloValue))
 	}
-	mw.noteChildren(ev.blk, n, at, ev, 0, micro)
+	if optional && kind == kindPitch {
+		mw.pending[len(mw.pending)-1].blk = ev.blk
+	} else {
+		mw.noteChildren(ev.blk, n, at, ev, 0, micro)
+	}
 	mw.ms.events = append(mw.ms.events, ev)
 	if !chord {
 		mw.head = &noteHead{start: at.pos, length: length, ev: ev, voice: key}
@@ -1423,12 +1496,16 @@ func (mw *measureWalk) buildPitch(wp writtenPitch, tr *transposition, at where) 
 // pendingPitch is a note of an event whose pitch is built after the walk of
 // the measure.
 type pendingPitch struct {
-	ev      *evt
-	slot    int // the index of the note in ev.notes
-	written writtenPitch
-	staff   int
-	at      where
-	index   int
+	optional bool
+	source   *gomusicxml.Note
+	blk      *block
+	micro    bool
+	ev       *evt
+	slot     int // the index of the note in ev.notes
+	written  writtenPitch
+	staff    int
+	at       where
+	index    int
 }
 
 // pitches builds the notes of the measure under the transpositions in effect
@@ -1453,13 +1530,61 @@ func (mw *measureWalk) pitches() *overlap {
 		}
 		nt, err := mw.buildPitch(pp.written, tr, pp.at)
 		if err != nil {
+			if pp.optional {
+				if pp.ev.rejected == nil {
+					pp.ev.rejected = make(map[int]bool)
+				}
+				pp.ev.rejected[pp.slot] = true
+				pp.blk.partial = nil
+				pp.blk.add(sourceLoss(Element{ParentMeasure, "note"}, pp.at, 0, reflect.ValueOf(pp.source)))
+				continue
+			}
 			if best == nil || pp.index < best.index {
 				best = &overlap{index: pp.index, err: err}
 			}
 			continue
 		}
 		pp.ev.notes[pp.slot] = nt
+		if pp.optional {
+			mw.noteChildren(pp.blk, pp.source, pp.at, pp.ev, pp.slot, pp.micro)
+		}
 	}
+	for _, ev := range mw.ms.events {
+		if len(ev.rejected) == 0 || ev.grace {
+			continue
+		}
+		var ns []note.Note
+		var lengths []fraction.Fraction
+		var sources []noteAddress
+		var ties []noteTies
+		frames := make(map[int]bool)
+		for i, n := range ev.notes {
+			if ev.rejected[i] {
+				for _, r := range ev.ties[i].starts {
+					r.fill(false, ReasonNoNextNote)
+				}
+				for _, r := range ev.ties[i].stops {
+					r.fill(false, ReasonTieWithoutStart)
+				}
+				continue
+			}
+			if ev.nonIdentity[i] {
+				frames[len(ns)] = true
+			}
+			ns = append(ns, n)
+			lengths = append(lengths, ev.lengths[i])
+			sources = append(sources, ev.sources[i])
+			ties = append(ties, ev.ties[i])
+		}
+		ev.notes, ev.lengths, ev.sources, ev.ties, ev.nonIdentity = ns, lengths, sources, ties, frames
+		if len(sources) > 0 && sources[0].index != ev.index {
+			ev.chord = true
+		}
+		if len(ns) == 0 {
+			mw.ms.others = append(mw.ms.others, span{start: ev.start, end: ev.stop, voice: ev.voice, index: ev.index})
+		}
+	}
+	mw.ms.events = slices.DeleteFunc(mw.ms.events, func(ev *evt) bool { return ev.optionalPitch && !ev.rest && len(ev.notes) == 0 })
 	return best
 }
 

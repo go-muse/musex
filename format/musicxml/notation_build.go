@@ -6,7 +6,6 @@ import (
 	"slices"
 	"strconv"
 
-	"github.com/go-muse/musex/common/fraction"
 	"github.com/go-muse/musex/score"
 	"github.com/go-muse/musex/track"
 
@@ -16,6 +15,7 @@ import (
 // sourceElement records the parsed model's tree, including choice order. It
 // exists only while importing; no reflection value escapes into Notation.
 type sourceElement struct {
+	checked      *checkedTime
 	measure      int
 	name         string
 	value        reflect.Value
@@ -37,6 +37,7 @@ type sourceProjection struct {
 	voice    voiceKey
 }
 type notationPart struct {
+	execution   *partState
 	id          score.StructureID
 	raw         *sourceElement
 	input       *partInput
@@ -45,7 +46,6 @@ type notationPart struct {
 	staves      map[uint64]score.StructureID
 	measures    map[int]*sourceElement
 	notes       map[noteAddress]*sourceElement
-	divisions   fraction.Fraction
 	count       *uint64
 	declaration score.StructureID
 	order       uint64
@@ -247,7 +247,7 @@ func (e *sourceElement) carrier() bool {
 		return true
 	}
 	switch e.name {
-	case "part-link", "part-list", "score-part", "part-group", "part", "measure", "score-instrument", "player", "print", "grouping", "link", "bookmark", "attributes", "forward", "harmony", "direction", "direction-type", "sound", "barline", "measure-style", "dashes", "bracket", "wavy-line", "staff-divide", "image", "part-symbol", "staff-details", "line-detail", "staff-size", "staves", "instruments", "key", "time", "clef", "transpose", "offset":
+	case "part-link", "part-list", "score-part", "part-group", "part", "measure", "score-instrument", "player", "print", "grouping", "link", "bookmark", "attributes", "backup", "divisions", "slash", "forward", "harmony", "direction", "direction-type", "sound", "barline", "measure-style", "dashes", "bracket", "wavy-line", "staff-divide", "image", "part-symbol", "staff-details", "line-detail", "staff-size", "staves", "instruments", "key", "time", "clef", "transpose", "offset":
 		return true
 	case "group":
 		return e.parent != nil && e.parent.name == "score-part"
@@ -322,6 +322,9 @@ func (b *notationBuilder) finish(doc gomusicxml.Document, im *importer, res *Res
 	for _, in := range im.doc.parts {
 		b.parts[in.scorePart.ID] = &notationPart{input: in, voices: make(map[string]score.StructureID), layers: make(map[int]score.StructureID), staves: make(map[uint64]score.StructureID), measures: make(map[int]*sourceElement), notes: make(map[noteAddress]*sourceElement), count: new(uint64(1))}
 	}
+	for _, ps := range im.parts {
+		b.parts[ps.id].execution = ps
+	}
 	b.header()
 	// Predeclare explicit voices so reconstructed layers always follow them.
 	for _, e := range b.elements {
@@ -366,6 +369,7 @@ func (b *notationBuilder) finish(doc gomusicxml.Document, im *importer, res *Res
 		}
 	}
 	b.projections(im, res)
+	b.materials(im, res)
 	b.indexDefinitions()
 	b.references()
 	b.anchors()
@@ -385,7 +389,10 @@ func (b *notationBuilder) finish(doc gomusicxml.Document, im *importer, res *Res
 		if d := cmp.Compare(rank(a.Node), rank(c.Node)); d != 0 {
 			return d
 		}
-		return cmp.Compare(slices.Index(codes, a.Code), slices.Index(codes, c.Code))
+		if d := cmp.Compare(slices.Index(codes, a.Code), slices.Index(codes, c.Code)); d != 0 {
+			return d
+		}
+		return cmp.Compare(a.Code, c.Code)
 	})
 	b.state.problems = slices.CompactFunc(b.state.problems, func(a, c StructureProblem) bool {
 		return a.Node == c.Node && a.Code == c.Code && slices.Equal(a.Related, c.Related)

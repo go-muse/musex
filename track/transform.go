@@ -117,6 +117,9 @@ func (t *Track) Merge(v VoiceID, b, index, count int, g Groups) (Proposal, error
 	}
 	for i, entry := range selected {
 		e := entry.Event
+		if individualLengths(e) {
+			return Proposal{}, problem(ErrWouldLoseMark, entry.Place)
+		}
 		m := e.MustMarks()
 		d := e.MustDuration()
 		fail := false
@@ -326,6 +329,9 @@ func (t *Track) Quantize(v VoiceID, first, last int, step duration.Duration, mod
 	for i, en := range old {
 		if en.Place.Bar < first || en.Place.Bar > last || en.Event.MustDuration().Kind() == event.DurationMeasures {
 			continue
+		}
+		if individualLengths(en.Event) {
+			return Proposal{}, problem(ErrWouldLoseMark, en.Place)
 		}
 		bar, err := t.grid.Bar(en.Place.Bar)
 		if err != nil {

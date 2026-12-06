@@ -48,6 +48,9 @@ func (e *notationPartError) Error() string { return e.cause.Error() }
 func (e *notationPartError) Unwrap() error { return e.cause }
 
 func lengthsToEvents(e *event.Event, ds []duration.Duration, g Groups, force bool) ([]*event.Event, error) {
+	if individualLengths(e) {
+		return nil, ErrWouldLoseMark
+	}
 	ed := e.MustDuration()
 	var forms []event.Duration
 	for partIndex, d := range ds {
@@ -440,4 +443,17 @@ func (t *Track) WriteEvents(v VoiceID, at measure.Address, events []*event.Event
 		items = append(items, it)
 	}
 	return t.layout(v, items, o.Groups, old)
+}
+
+// individualLengths detects effective lengths differing from the occupied space.
+func individualLengths(e *event.Event) bool {
+	if e.Kind() != event.KindChord || e.MustMarks().Grace {
+		return false
+	}
+	for _, l := range e.MustNoteLengths() {
+		if !l.Equal(e.MustLength()) {
+			return true
+		}
+	}
+	return false
 }

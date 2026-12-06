@@ -59,6 +59,24 @@
 // disabled; external links and images are never fetched. Musical payload added
 // by later import extensions is not implied by retaining its source carrier.
 //
+// # Source event material
+//
+// Notation.Notes and Note preserve every authored note occurrence, including
+// cue, grace, unpitched, rest, and ambiguous payloads. Raw pitch and rhythmic
+// spelling stay separate from a normalized note and its executable projection.
+// MaterialAt reads their own half-open intervals without requiring tempo;
+// it refuses an incomplete slice with ErrMaterialTime. CursorMoves and
+// DivisionsChanges preserve the checked source timing operations. SlashMarkers
+// and note associations record context without deciding slash visibility.
+// These DTOs own their nested containers and remain available with reporting
+// disabled. Problems records unavailable or disputed interpretations.
+//
+// A projected chord retains the head's occupied space and each playable
+// occurrence's own length. A member longer than the head remains source
+// material with an unavailable projection; other playable members survive.
+// A short outgoing tie preserves its notation and makes sound reads refuse
+// with track.ErrTieGap, rather than extending the short occurrence.
+//
 // # Authored harmony
 //
 // Part.Harmonies preserves the MusicXML harmony marks in source order. Each

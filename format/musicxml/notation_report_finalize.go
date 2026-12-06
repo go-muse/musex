@@ -55,7 +55,7 @@ func (b *notationBuilder) prepareReport() {
 	}
 	for i := len(b.elements) - 1; i >= 0; i-- {
 		e := b.elements[i]
-		saved := e.id != 0
+		saved := e.id != 0 || materialReportContainer(e)
 		for _, c := range e.children {
 			saved = saved || b.reportRetained[c]
 		}
@@ -128,7 +128,7 @@ func (b *notationBuilder) remainingEntries(base Entry, e *sourceElement, selecte
 		return nil
 	}
 	base.Element = Element{parent, e.name}
-	if !b.reportRetained[e] && selected == nil {
+	if !b.reportRetained[e] && selected == nil && !containers[Element{parent, e.name}] {
 		b.consumeReportTree(e)
 		base.Components = nil
 		return []Entry{base}
@@ -136,11 +136,11 @@ func (b *notationBuilder) remainingEntries(base Entry, e *sourceElement, selecte
 	n := node{value: e.value}
 	var parts []Component
 	for _, a := range n.attrs() {
-		if wanted(Component{Name: a, Attribute: true}) && !layoutAttrs[a] && !notationAddressAttr(parent, e.name, a) {
+		if wanted(Component{Name: a, Attribute: true}) && !layoutAttrs[a] && !notationAddressAttr(parent, e.name, a) && (e.name != "grace" || a != "slash" || fieldText(e, "Slash") == nil || *fieldText(e, "Slash") != "no") {
 			parts = append(parts, Component{Name: a, Attribute: true})
 		}
 	}
-	if wanted(Component{Text: true}) && ownText(e.value) {
+	if wanted(Component{Text: true}) && ownText(e.value) && (parent != "note" || e.name != "type") {
 		parts = append(parts, Component{Text: true})
 	}
 	seen := make(map[string]bool)
@@ -150,6 +150,10 @@ func (b *notationBuilder) remainingEntries(base Entry, e *sourceElement, selecte
 			continue
 		}
 		if layoutElements[Element{e.name, c.name}] || b.keptReportSource(c) {
+			continue
+		}
+		if e.name == "note" || containers[Element{parent, e.name}] {
+			retained = append(retained, c)
 			continue
 		}
 		if b.reportRetained[c] {
@@ -170,9 +174,25 @@ func (b *notationBuilder) remainingEntries(base Entry, e *sourceElement, selecte
 	for _, c := range retained {
 		childBase := base
 		childBase.Reason = 0
+		if e.name == "note" && c.name == "grace" {
+			childBase.Reason = base.Reason
+		}
 		childBase.Count = 1
 		childBase.Components = nil
 		out = append(out, b.remainingEntries(childBase, c, nil)...)
 	}
 	return out
+}
+
+func materialReportContainer(e *sourceElement) bool {
+	if e.parent == nil {
+		return false
+	}
+	if e.parent.name == "note" {
+		switch e.name {
+		case "type", "dot", "grace", "time-modification":
+			return true
+		}
+	}
+	return e.name == "slash" && e.parent.name == "measure-style"
 }
