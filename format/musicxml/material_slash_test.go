@@ -3,6 +3,7 @@ package musicxml_test
 import (
 	"testing"
 
+	"github.com/go-muse/musex/common/fraction"
 	"github.com/go-muse/musex/format/musicxml"
 	"github.com/go-muse/musex/score"
 
@@ -156,4 +157,72 @@ func TestMaterialSlashUnresolvedChainsRemainExplicit(t *testing.T) {
 			})
 		})
 	}
+}
+
+func TestMaterialSlashBackwardCursorUsesCompleteMusicalChain(t *testing.T) {
+	t.Parallel()
+	// The reviewed control in architecture, slash context: source order is
+	// start@1/4, stop@0, while musical order is stop@0, start@1/4.
+	fixture := onePart(materialBar(
+		c4("4", "quarter").withStaff("1").withAttrs(` id="c"`),
+		materialSlash("start", "1", ""),
+		backup("4"),
+		materialSlash("stop", "1", ""),
+		pitched("D", 4, "4", "quarter").withVoice("2").withStaff("1").withAttrs(` id="d"`),
+		pitched("E", 4, "4", "quarter").withVoice("2").withStaff("1").withAttrs(` id="e"`)))
+	materialForms(t, fixture, func(t *testing.T, r *musicxml.Result) {
+		n := r.Notation
+		part := notationID(t, n, "P1")
+		sources := notationSources(t, n, "slash")
+		require.Len(t, sources, 2)
+		startID, stopID := sources[0].Node, sources[1].Node
+		markers, err := n.SlashMarkers(score.StructureScope{Part: part})
+		require.NoError(t, err)
+		require.Len(t, markers, 2)
+		for i, want := range []struct {
+			id          score.StructureID
+			typ, offset string
+		}{
+			{startID, "start", "1/4"},
+			{stopID, "stop", "0/1"},
+		} {
+			assert.Equal(t, want.id, markers[i].Node)
+			assert.Equal(t, want.typ, markers[i].Type)
+			require.NotNil(t, markers[i].Point)
+			assert.Equal(t, want.offset, markers[i].Point.Offset.String())
+			assert.Equal(t, new("1"), markers[i].Number)
+			assert.NotZero(t, markers[i].Scope.Staff)
+		}
+		for _, tc := range []struct{ id, start, end string }{
+			{"c", "0/1", "1/4"},
+			{"d", "0/1", "1/4"},
+			{"e", "1/4", "1/2"},
+		} {
+			t.Run(tc.id, func(t *testing.T) {
+				m := material(t, n, tc.id)
+				assertMaterialTime(t, m, tc.start, "1/4", tc.end)
+				assert.Equal(t, musicxml.PlaybackPitched, m.Playback)
+				assert.Equal(t, musicxml.MaterialProjected, m.Projection)
+				require.Len(t, m.Slash, 1, "membership uses musical position even for C before both XML markers")
+				assert.Equal(t, []score.StructureID{startID, stopID}, m.Slash[0].Markers, "every note sees the full chain in source order")
+				assert.Equal(t, score.ResolutionUnavailable, m.Slash[0].Resolution)
+				assert.Equal(t, score.ResolutionUnavailable, m.Slash[0].Applicability)
+			})
+		}
+		c, d, e := material(t, n, "c"), material(t, n, "d"), material(t, n, "e")
+		assert.Equal(t, []score.StructureID{c.Node, d.Node}, materialIDs(materialSlice(t, r, c.Time.Start.Measure, fraction.Zero())))
+		assert.Equal(t, []score.StructureID{e.Node}, materialIDs(materialSlice(t, r, c.Time.Start.Measure, fraction.MustNew(1, 4))))
+		assert.Len(t, r.Parts[0].Track.MustSounds(), 3)
+		problems, err := n.Problems()
+		require.NoError(t, err)
+		found := false
+		for _, problem := range problems {
+			if problem.Code == "material-slash-context-unresolved" {
+				found = true
+				assert.NotZero(t, problem.Node)
+			}
+		}
+		assert.True(t, found)
+		assert.Empty(t, r.Report.ByElement(element("measure-style/slash")), "unresolved interpretation is not loss of the preserved markers")
+	})
 }
