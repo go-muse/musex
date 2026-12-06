@@ -399,7 +399,7 @@ func markControlCases() []markCase {
 			events: [][]ev{{at("0/1", "C5", "w:2"), at("1/2", "B(-1)4", "w:2")}},
 			entries: []musicxml.Entry{
 				tieLoss(v1("0"), musicxml.ReasonNoFreeEqualNote),
-				trLoss(m1("1/2"), 0),
+				loss("attributes/transpose", m1("1/2"), 0, child("diatonic"), child("chromatic")),
 				tieLoss(v1("1/2"), musicxml.ReasonTieWithoutStart),
 			},
 		},
@@ -408,7 +408,7 @@ func markControlCases() []markCase {
 			xd:      kp26b36(),
 			opts:    []musicxml.Option{musicxml.WithPitchMode(musicxml.PitchWritten)},
 			events:  [][]ev{{atm("0/1", "C5", "w:2", "ties=0"), at("1/2", "C5", "w:2")}},
-			entries: []musicxml.Entry{trLoss(m1("1/2"), 0)},
+			entries: []musicxml.Entry{loss("attributes/transpose", m1("1/2"), 0, child("diatonic"), child("chromatic"))},
 		},
 
 		// Grace notes.
