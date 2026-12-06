@@ -346,9 +346,7 @@ func TestInstrumentRuleCalls(t *testing.T) {
 		require.Len(t, res.Parts, 2)
 		assert.Equal(t, filePart("P1", 1), res.Parts[0].File)
 		assert.Equal(t, filePart("P3", 3), res.Parts[1].File, "ordinals of Parts may have gaps")
-		assertEntries(t, []musicxml.Entry{
-			loss("part-list/score-part", partPlace("P2", 2), musicxml.ReasonNoMeasures),
-		}, res.Report)
+		assertEntries(t, nil, res.Report)
 	})
 	t.Run("no more calls after a refusal of the rule", func(t *testing.T) {
 		t.Parallel()

@@ -366,12 +366,10 @@ func testKP33(t *testing.T) {
 	p := onlyPart(t, res)
 
 	assert.Equal(t, p1(), p.File)
-	assertEntries(t, []musicxml.Entry{
-		loss("part-list/score-part", partPlace("P2", 2), musicxml.ReasonNoMeasures),
-	}, res.Report)
+	assertEntries(t, nil, res.Report)
 	byPart := res.Report.ByPart(2)
-	require.Len(t, byPart, 1)
-	assert.Equal(t, musicxml.ReasonNoMeasures, byPart[0].Reason)
+	assert.Empty(t, byPart)
+	assert.Empty(t, res.Report.ByReason(musicxml.ReasonNoMeasures))
 	assert.Nil(t, res.Report.ByPart(1))
 }
 
@@ -529,9 +527,7 @@ func testKP46(t *testing.T) {
 	p := onlyPart(t, res)
 
 	assert.Equal(t, p1(), p.File)
-	assertEntries(t, []musicxml.Entry{
-		loss("part-list/score-part", partPlace("P2", 2), musicxml.ReasonNoMeasures),
-	}, res.Report)
+	assertEntries(t, nil, res.Report)
 	assert.Equal(t, viewOf(t, mustImportText(t, kp33().partwise())), viewOf(t, res), "the result of КП-33")
 }
 

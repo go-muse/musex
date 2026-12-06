@@ -19,7 +19,7 @@ func reportOrderEntries() []musicxml.Entry {
 	return []musicxml.Entry{
 		loss("score/work", headerPlace(), 0),
 		loss("score/credit", headerPlace(), 0),
-		loss("score-part/score-instrument", partPlace("P1", 1), 0),
+		loss("score-part/score-instrument", partPlace("P1", 1), 0, child("instrument-sound")),
 		loss("score-part/midi-instrument", partPlace("P1", 1), 0),
 		loss("measure/note", v1("1/4"), 0, attr("attack")),
 		conv("measure/note", musicxml.ConversionGapRest, v1("0")),
@@ -118,9 +118,11 @@ func TestReportReading(t *testing.T) {
 	})
 	t.Run("summary entries count their occurrences", func(t *testing.T) {
 		t.Parallel()
-		staves := mustImportText(t, docStaves().partwise()).Report
-		assert.Equal(t, 3, staves.Total(element("note/staff")))
-		require.Len(t, staves.ByElement(element("note/staff")), 1)
+		unvoiced := mustImportText(t, docGraceWithoutVoice().partwise()).Report
+		assert.Equal(t, 2, unvoiced.Total(element("measure/note")))
+		summary := unvoiced.ByConversion(musicxml.ConversionVoiceNotGiven)
+		require.Len(t, summary, 1)
+		assert.Equal(t, 2, summary[0].Count)
 	})
 	t.Run("returned slices are copies", func(t *testing.T) {
 		t.Parallel()

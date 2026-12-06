@@ -297,7 +297,7 @@ func docReportOrder() xdoc {
 		header: `<work><work-title>Title</work-title></work>` +
 			`<credit page="1"><credit-words>Title</credit-words></credit>`,
 		scoreParts: []string{scorePart("P1", "Part",
-			`<score-instrument id="P1-I1"><instrument-name>Violin</instrument-name></score-instrument>`,
+			`<score-instrument id="P1-I1"><instrument-name>Violin</instrument-name><instrument-sound>strings.violin</instrument-sound></score-instrument>`,
 			`<midi-instrument id="P1-I1"><midi-channel>1</midi-channel></midi-instrument>`)},
 		parts: []xpart{{id: "P1", measures: []xmeasure{bar1(
 			forward("1", "1"),

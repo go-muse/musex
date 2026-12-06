@@ -1111,10 +1111,6 @@ func multimeasureRestRuleCases() []markCase {
 					`<measure-style number="2"><multiple-rest>2</multiple-rest></measure-style>`), mrest("4").withStaff("2").String()),
 				meas("2", mrest("4").withStaff("2"))),
 			events: [][]ev{{at("0/1", "rest", "m:2")}},
-			entries: []musicxml.Entry{
-				counted(loss("note/staff", partPlace("P1", 1), 0), 2),
-				loss("attributes/staves", m1("0"), 0),
-			},
 		},
 	}
 }
