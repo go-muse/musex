@@ -82,9 +82,11 @@ func (b *notationBuilder) projections(im *importer, res *Result) {
 }
 func (b *notationBuilder) updateScopeChildren(e, owner *sourceElement) {
 	for _, c := range e.children {
-		if c.id != 0 && directText(c, "voice") == nil {
+		if directText(c, "voice") == nil {
 			c.voice = parentBinding(owner.voice, owner.id)
-			b.occurrence(c)
+			if c.id != 0 {
+				b.occurrence(c)
+			}
 			if i, ok := b.contextIndex[c.id]; ok {
 				b.data.Context[i].Scope.Voice = c.voice.Target
 			}

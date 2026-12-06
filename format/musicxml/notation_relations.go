@@ -8,24 +8,35 @@ import (
 	"github.com/go-muse/musex/score"
 )
 
+// Definitions are collected once in parsed source order. References clone
+// candidate lists before imposing the graph's separate node-order contract.
+func (b *notationBuilder) indexDefinitions() {
+	b.definitions = make(map[string][]score.StructureID)
+	b.instruments = make(map[*notationPart][]score.StructureID)
+	for _, e := range b.elements {
+		if e.id == 0 {
+			continue
+		}
+		if !referenceID(e) {
+			if id := e.attribute("id"); id != nil {
+				b.definitions[*id] = append(b.definitions[*id], e.id)
+			}
+		}
+		if e.name == "score-instrument" {
+			b.instruments[e.part] = append(b.instruments[e.part], e.id)
+		}
+	}
+}
+
 func (b *notationBuilder) reference(e *sourceElement, value *string, instruments, allInstruments bool) {
 	res := score.ResolutionUnavailable
 	var targets []score.StructureID
 	var related []score.StructureID
 	if value == nil && allInstruments {
 		res = score.ResolutionResolved
-		for _, s := range b.state.sources {
-			raw := b.byNode[s.Node]
-			if raw != nil && raw.name == "score-instrument" && raw.part == e.part {
-				targets = append(targets, s.Node)
-			}
-		}
+		targets = slices.Clone(b.instruments[e.part])
 	} else if value != nil && *value != "" {
-		for _, s := range b.state.sources {
-			if s.XMLID != nil && *s.XMLID == *value {
-				targets = append(targets, s.Node)
-			}
-		}
+		targets = slices.Clone(b.definitions[*value])
 		switch len(targets) {
 		case 0:
 			res = score.ResolutionMissing
@@ -84,11 +95,7 @@ func (b *notationBuilder) references() {
 				if u.Scheme == "" && u.Host == "" && u.Path == "" && u.RawQuery == "" && !u.ForceQuery && strings.HasPrefix(l.Href, "#") {
 					if u.Fragment != "" && !strings.ContainsAny(u.Fragment, "() \t\r\n/") {
 						res = score.ResolutionMissing
-						for _, s := range b.state.sources {
-							if s.XMLID != nil && *s.XMLID == u.Fragment {
-								targets = append(targets, s.Node)
-							}
-						}
+						targets = slices.Clone(b.definitions[u.Fragment])
 						if len(targets) == 1 {
 							res = score.ResolutionResolved
 						} else if len(targets) > 1 {
