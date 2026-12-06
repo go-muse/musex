@@ -244,9 +244,11 @@ func (b *notationBuilder) unresolvedRelation(indices []int, res score.StructureR
 func (b *notationBuilder) pairedRelation(start, stop int, localWithoutTime bool) NoteRelation {
 	a, z := b.state.relationMarkers[start], b.state.relationMarkers[stop]
 	r := b.newNoteRelation([]int{start, stop})
-	lo, hi := b.relationStart(a.Note), b.relationStart(z.Note)
 	reason := ""
-	if !localWithoutTime {
+	// Performance tie adjacency has already been proved from the outgoing
+	// end and incoming start. The first onset is not a necessary boundary.
+	if !localWithoutTime && r.Kind != NoteRelationTie {
+		lo, hi := b.relationStart(a.Note), b.relationStart(z.Note)
 		switch {
 		case lo == nil || hi == nil:
 			reason = "note-relation-position-unavailable"
