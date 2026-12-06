@@ -889,7 +889,8 @@ func graceNoteRuleCases() []markCase {
 			name:    "a note with chord without grace after a grace note",
 			xd:      onePart(bar1(grace("B", 4, "eighth"), wholeNote("D", 5).withChord(), wholeNote("C", 5))),
 			events:  [][]ev{{g("0/1", "B4", "w:8"), at("0/1", "C5", "w:1")}},
-			entries: []musicxml.Entry{loss("measure/note", v1("0"), musicxml.ReasonNoChordFirstNote, child("chord"), child("pitch"), child("duration"), child("type"))},
+			entries: []musicxml.Entry{loss("measure/note", v1("0"), musicxml.ReasonNoChordFirstNote, child("pitch"), child("duration"), child("type"))},
+			extra:   assertNotationFirstChordPair,
 		},
 		{
 			name: "the main note is a cue note",

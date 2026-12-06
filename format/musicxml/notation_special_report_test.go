@@ -59,7 +59,7 @@ func TestNotationReportSourceOnlyNotesLoseOnlyRealParts(t *testing.T) {
 		components []musicxml.Component
 	}{
 		{"slash", attributes(`<measure-style><slash type="start"/></measure-style>`), c4w(), musicxml.ReasonConventionalPitch, []musicxml.Component{child("pitch"), child("duration"), child("type")}},
-		{"missing chord head", rest("4", "whole").String(), c4w().withChord(), musicxml.ReasonNoChordFirstNote, []musicxml.Component{child("chord"), child("pitch"), child("duration"), child("type")}},
+		{"missing chord head", rest("4", "whole").String(), c4w().withChord(), musicxml.ReasonNoChordFirstNote, []musicxml.Component{child("pitch"), child("duration"), child("type")}},
 	} {
 		for _, tw := range []bool{false, true} {
 			for _, report := range []bool{false, true} {
@@ -79,6 +79,9 @@ func TestNotationReportSourceOnlyNotesLoseOnlyRealParts(t *testing.T) {
 					projections, err := n.Projections(id)
 					require.NoError(t, err)
 					assert.Empty(t, projections)
+					if tc.name == "missing chord head" {
+						assertNotationFirstChordPair(t, r)
+					}
 					if report {
 						expected := []musicxml.Entry{loss("measure/note", v1("0"), tc.reason, tc.components...)}
 						if tc.name == "slash" {
@@ -139,7 +142,7 @@ func TestNotationReportSpecialAndDeferredLosses(t *testing.T) {
 			specialCase{"zero metronome" + fmt.Sprint(anchored), "metronome", onePart(bar1(prefix("metronome"), direction(metronome("", beatUnit("quarter"), perMinute("0"))), c4w())), []musicxml.Entry{loss(metronomeElement, m1("0"), musicxml.ReasonZeroTempo, parts(child("beat-unit"), child("per-minute"))...)}, anchored},
 			specialCase{"late metronome without initial tempo" + fmt.Sprint(anchored), "metronome", onePart(bar1(c4w()), meas("2", prefix("metronome"), direction(metronome("", beatUnit("quarter"), perMinute("60"))), c4w())), []musicxml.Entry{loss(metronomeElement, m2("0"), musicxml.ReasonNoInitialTempo, parts(child("beat-unit"), child("per-minute"))...)}, anchored},
 			specialCase{"unselected metronome" + fmt.Sprint(anchored), "metronome", onePart(bar1(tempoSound("120"), prefix("metronome"), direction(metronome("", beatUnit("quarter"), perMinute("90"))), c4w())), []musicxml.Entry{loss(metronomeElement, m1("0"), musicxml.ReasonOtherTempoSamePosition, parts(child("beat-unit"), child("per-minute"))...)}, anchored},
-			specialCase{"unsupported lyric" + fmt.Sprint(anchored), "lyric", onePart(bar1(prefix("lyric"), c4w().withAttrs(` id="parent"`).withLyric("la"))), []musicxml.Entry{loss("note/lyric", v1("0"), 0, parts(child("text"))...)}, anchored},
+			specialCase{"unsupported lyric" + fmt.Sprint(anchored), "lyric", onePart(bar1(prefix("lyric"), c4w().withAttrs(` id="parent"`).withLyric("la"))), []musicxml.Entry{loss("note/lyric", v1("0"), 0, parts(child("syllabic"), child("text"))...)}, anchored},
 			specialCase{"unresolved tie" + fmt.Sprint(anchored), "tie", onePart(bar1(prefix("tie"), c4w().withAttrs(` id="parent"`).withTie("start"))), []musicxml.Entry{loss("note/tie", v1("0"), musicxml.ReasonNoNextNote, parts(attr("type"))...)}, anchored},
 			specialCase{"untransferred grace" + fmt.Sprint(anchored), "grace", onePart(bar1(prefix("grace"), c4("", "").asGrace(`<grace slash="yes"/>`).withAttrs(` id="parent"`), c4w())), []musicxml.Entry{loss("note/grace", v1("0"), musicxml.ReasonNoWrittenDuration, parts(attr("slash"))...)}, anchored},
 			specialCase{"unapplied multiple rest" + fmt.Sprint(anchored), "multiple-rest", onePart(bar1(prefix("multiple-rest"), multipleRest("3"), mrest("4"))), []musicxml.Entry{loss("measure-style/multiple-rest", m1("0"), musicxml.ReasonNowhereToMove, parts(musicxml.Component{Text: true})...)}, anchored},
@@ -181,5 +184,24 @@ func TestNotationReportSpecialAndDeferredLosses(t *testing.T) {
 				})
 			}
 		}
+	}
+}
+
+// These inputs already preserve the source chord membership independently of
+// its unavailable musical projection. The empty chord marker is not a loss.
+func assertNotationFirstChordPair(t *testing.T, r *musicxml.Result) {
+	t.Helper()
+	n := r.Notation
+	notes := notationSources(t, n, "note")
+	require.GreaterOrEqual(t, len(notes), 2)
+	s := notationStructure(t, n)
+	relation := notationRelation(t, s, notes[0].Node, score.RelationChord)
+	assert.Equal(t, score.ResolutionResolved, relation.Resolution)
+	assert.Equal(t, []score.StructureID{notes[1].Node}, relation.Targets)
+	head := notationOccurrence(t, s, notes[0].Node)
+	member := notationOccurrence(t, s, notes[1].Node)
+	assert.Equal(t, head.Part, member.Part)
+	for _, entry := range r.Report.ByElement(element("measure/note")) {
+		assert.NotContains(t, entry.Components, child("chord"), "retained membership is not lost")
 	}
 }
