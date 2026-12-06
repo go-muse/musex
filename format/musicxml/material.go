@@ -463,7 +463,13 @@ func (b *notationBuilder) materials(im *importer, res *Result) {
 					h := b.byNode[m.Head]
 					if h != nil {
 						hr, _ := as[gomusicxml.Note](h.value)
-						if (hr.Cue == nil) != (!m.Cue) || (hr.Grace == nil) != (!m.Grace) || m.Kind == MaterialRest || hr.Rest != nil || payloadCount(hr) > 1 {
+						headUnavailable := hr.Rest != nil || payloadCount(hr) > 1
+						// A successfully bound grace slot uses the group's
+						// Written record, not the ambiguous head's pitch.
+						if m.Grace && projected && payloadCount(hr) > 1 {
+							headUnavailable = false
+						}
+						if (hr.Cue == nil) != (!m.Cue) || (hr.Grace == nil) != (!m.Grace) || m.Kind == MaterialRest || headUnavailable {
 							b.problem(e, "material-chord-interpretation-unavailable", h.id)
 							unavailable = true
 						}

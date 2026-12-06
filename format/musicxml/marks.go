@@ -136,11 +136,11 @@ func (mw *measureWalk) graceNote(j int, n *gomusicxml.Note, at where, chord bool
 		head := mw.head
 		switch {
 		case ownFails:
-			gn.blk.add(sourceLoss(Element{"note", "grace"}, at, own, reflect.ValueOf(n.Grace)))
+			gn.blk.add(sourceLoss(Element{ParentMeasure, "note"}, at, own, reflect.ValueOf(n)))
 		case head.grace == nil:
-			gn.blk.add(sourceLoss(Element{"note", "grace"}, at, ReasonNoChordFirstNote, reflect.ValueOf(n.Grace)))
+			gn.blk.add(sourceLoss(Element{ParentMeasure, "note"}, at, ReasonNoChordFirstNote, reflect.ValueOf(n)))
 		case head.grace.decided && head.grace.failed:
-			gn.blk.add(sourceLoss(Element{"note", "grace"}, at, head.grace.reason, reflect.ValueOf(n.Grace)))
+			gn.blk.add(sourceLoss(Element{ParentMeasure, "note"}, at, head.grace.reason, reflect.ValueOf(n)))
 		default:
 			head.grace.notes = append(head.grace.notes, gn)
 		}
@@ -239,6 +239,12 @@ func (g *grace) transfer() (err error) {
 	var projected []*graceNote
 	var skipped []*graceNote
 	for _, gn := range g.notes {
+		// A written grace group can retain usable members without choosing
+		// a pitch from another member's ambiguous local payload.
+		if payloadCount(gn.n) != 1 {
+			skipped = append(skipped, gn)
+			continue
+		}
 		wp, micro, err := mw.readPitch(gn.n.Pitch, gn.at)
 		if err != nil {
 			if gn.optionalPitch {
