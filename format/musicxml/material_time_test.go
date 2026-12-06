@@ -62,14 +62,36 @@ func TestMaterialDivisionsMovesAndCrossMeasureQueries(t *testing.T) {
 			require.True(t, found)
 			assert.Equal(t, string(m.Kind), source.Path[len(source.Path)-1].Element)
 		}
+		moveID := moves[0].Node
+		moveMeasure, moveOrder, toOrder := moves[0].Time.Start.Measure, moves[0].Time.Start.Order, moves[0].To.Order
+		moves[0].Node = 0
+		moves[0].Kind = musicxml.CursorForward
+		moves[0].To.Measure = 0
 		moves[0].To.Offset = fraction.FromInt(9)
+		moves[0].To.Order = 0
+		moves[0].Time.Start.Measure = 0
 		moves[0].Time.Start.Offset = fraction.FromInt(9)
+		moves[0].Time.Start.Order = 0
 		*moves[0].Time.Divisions = 99
+		*moves[0].Time.SourceDuration = 99
+		moves[0].Time.DivisionsNode = 0
+		moves[0].Time.Length = fraction.Zero()
 		freshMoves, err := n.CursorMoves(score.StructureScope{Part: part})
 		require.NoError(t, err)
+		require.Len(t, freshMoves, 2)
+		assert.Equal(t, moveID, freshMoves[0].Node)
+		assert.Equal(t, musicxml.CursorBackup, freshMoves[0].Kind)
+		assert.Equal(t, moveMeasure, freshMoves[0].To.Measure)
+		assert.Equal(t, toOrder, freshMoves[0].To.Order)
 		assert.Equal(t, "1/4", freshMoves[0].To.Offset.String())
+		assert.Equal(t, moveMeasure, freshMoves[0].Time.Start.Measure)
+		assert.Equal(t, moveOrder, freshMoves[0].Time.Start.Order)
 		assert.Equal(t, "3/8", freshMoves[0].Time.Start.Offset.String())
 		assert.Equal(t, new(float64(8)), freshMoves[0].Time.Divisions)
+		assert.Equal(t, new(float64(4)), freshMoves[0].Time.SourceDuration)
+		assert.Equal(t, decl[1].Node, freshMoves[0].Time.DivisionsNode)
+		assert.Equal(t, "1/8", freshMoves[0].Time.Length.String())
+		assert.Nil(t, freshMoves[0].Time.End)
 		rows, err := n.Notes(score.StructureScope{})
 		require.NoError(t, err)
 		assert.Len(t, rows, 4, "forward and synthetic gap rests are not source notes")
