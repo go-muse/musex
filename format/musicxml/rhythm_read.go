@@ -95,7 +95,7 @@ func (n Notation) TimeAt(scope score.StructureScope, at score.StructurePoint) (T
 		}
 		candidates = append(candidates, t.Node)
 	}
-	if pos == nil && len(candidates) > 0 {
+	if pos == nil {
 		return TimeSelection{Candidates: candidates, Status: rhythmStatus(score.ResolutionUnavailable, "position-unavailable", candidates...)}, nil
 	}
 	if chosen != nil && len(candidates) == 1 {
@@ -155,10 +155,8 @@ func (n Notation) Tuplet(key score.StructureID) (TupletGroup, bool, error) {
 	if !n.valid(key) {
 		return TupletGroup{}, false, ErrNotation
 	}
-	for _, g := range n.state.tuplets {
-		if g.Key == key {
-			return notationCopy(g), true, nil
-		}
+	if index, ok := n.state.tupletIndex[key]; ok {
+		return notationCopy(n.state.tuplets[index]), true, nil
 	}
 	return TupletGroup{}, false, nil
 }

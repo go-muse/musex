@@ -220,8 +220,19 @@ func readTuplet(ms []TupletMarker) TupletReading {
 	switch {
 	case a.conflict || z.conflict:
 		var ids []score.StructureID
+		conflicting := make(map[score.StructureID]bool)
+		if a.conflict {
+			for _, id := range a.ids {
+				conflicting[id] = true
+			}
+		}
+		if z.conflict {
+			for _, id := range z.ids {
+				conflicting[id] = true
+			}
+		}
 		for _, id := range owners {
-			if (a.conflict && slices.Contains(a.ids, id)) || (z.conflict && slices.Contains(z.ids, id)) {
+			if conflicting[id] {
 				ids = append(ids, id)
 			}
 		}
