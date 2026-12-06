@@ -271,3 +271,114 @@ func TestNotationExplicitEmptyIDAndIDREFStayDistinct(t *testing.T) {
 	assert.Equal(t, score.ResolutionUnavailable, relation.Resolution)
 	assert.Nil(t, relation.Targets)
 }
+
+// P17 assigns layers before the musical projection can omit a note or an
+// entire layer. A derived structural voice preserves that established result.
+func TestNotationDerivedUnprojectedLayer(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		name        string
+		unprojected xnote
+		slash       bool
+	}{
+		{"cue", c4w().asCue(), false},
+		{"unpitched", unpitchedNote("4", "whole"), false},
+		{"slash", c4w(), true},
+	}
+	for _, tc := range cases {
+		for _, tw := range []bool{false, true} {
+			t.Run(tc.name+"/"+fmt.Sprint(tw), func(t *testing.T) {
+				t.Parallel()
+				items := []any{c4w().withoutVoice().withAttrs(` id="first"`), backup("4")}
+				if tc.slash {
+					items = append(items, attributes(`<measure-style><slash type="start"/></measure-style>`))
+				}
+				items = append(items, tc.unprojected.withoutVoice().withAttrs(` id="omitted"`))
+				if tc.slash {
+					items = append(items, attributes(`<measure-style><slash type="stop"/></measure-style>`))
+				}
+				items = append(items, backup("4"), c4("2", "half").withoutVoice().withAttrs(` id="third"`))
+				r := notationImport(t, onePart(bar1(items...)), tw)
+				n := r.Notation
+				s := notationStructure(t, n)
+				part := notationID(t, n, "P1")
+				voices, err := s.Voices(part)
+				require.NoError(t, err)
+				require.Len(t, voices, 3, "P17 layers 1, 2 and 3 exist independently of Track projection")
+				for i, name := range []string{"first", "omitted", "third"} {
+					id := notationID(t, n, name)
+					o := notationOccurrence(t, s, id)
+					assert.Equal(t, score.OriginDerived, o.Voice.Origin)
+					assert.Equal(t, "musicxml.voice.p17", o.Voice.Rule)
+					assert.Equal(t, voices[i].ID, o.Voice.Target)
+					assert.Contains(t, o.Voice.Evidence, id)
+					source, found, err := n.Source(id)
+					require.NoError(t, err)
+					require.True(t, found)
+					assert.Nil(t, source.Voice, "derived membership does not invent an XML voice")
+					_, found, err = n.Source(voices[i].ID)
+					require.NoError(t, err)
+					assert.False(t, found, "a synthetic voice is not an invented source carrier")
+				}
+				projections, err := n.Projections(notationID(t, n, "omitted"))
+				require.NoError(t, err)
+				assert.Empty(t, projections)
+				require.Len(t, r.Parts, 1)
+				require.Len(t, r.Parts[0].Voices, 2)
+				assert.Equal(t, musicxml.VoiceUnlabeled, r.Parts[0].Voices[0].Kind)
+				assert.Equal(t, musicxml.VoiceUnlabeled, r.Parts[0].Voices[1].Kind)
+				assert.Equal(t, 1, r.Parts[0].Voices[0].Layer)
+				assert.Equal(t, 3, r.Parts[0].Voices[1].Layer)
+				vp, err := n.VoiceProjections()
+				require.NoError(t, err)
+				assert.Equal(t, []musicxml.VoiceProjection{
+					{Node: voices[0].ID, PartIndex: 0, Voice: r.Parts[0].Voices[0].Voice},
+					{Node: voices[2].ID, PartIndex: 0, Voice: r.Parts[0].Voices[1].Voice},
+				}, vp, "no VoiceProjection exists for omitted layer 2")
+			})
+		}
+	}
+}
+
+func TestNotationUnestablishedLayerAndNoSourceNotes(t *testing.T) {
+	t.Parallel()
+	for _, tw := range []bool{false, true} {
+		t.Run("untransferred grace/"+fmt.Sprint(tw), func(t *testing.T) {
+			t.Parallel()
+			fixture := onePart(bar1(c4("", "eighth").asGrace("<grace/>").asCue().withoutVoice().withAttrs(` id="omitted"`), c4w().withoutVoice().withAttrs(` id="main"`)))
+			n := notationImport(t, fixture, tw).Notation
+			s := notationStructure(t, n)
+			id := notationID(t, n, "omitted")
+			o := notationOccurrence(t, s, id)
+			assert.Equal(t, score.OriginAbsent, o.Voice.Origin)
+			assert.Zero(t, o.Voice.Target)
+			assert.Empty(t, o.Voice.Rule)
+			assert.Empty(t, o.Voice.Evidence)
+			p, err := n.Projections(id)
+			require.NoError(t, err)
+			assert.Empty(t, p)
+			voices, err := s.Voices(notationID(t, n, "P1"))
+			require.NoError(t, err)
+			require.Len(t, voices, 1, "untransferred grace does not establish a separate P17 layer")
+			main := notationOccurrence(t, s, notationID(t, n, "main"))
+			assert.Equal(t, score.OriginDerived, main.Voice.Origin)
+			assert.Equal(t, voices[0].ID, main.Voice.Target)
+		})
+		t.Run("no source notes/"+fmt.Sprint(tw), func(t *testing.T) {
+			t.Parallel()
+			r := notationImport(t, onePart(bar1()), tw)
+			n := r.Notation
+			s := notationStructure(t, n)
+			assert.Empty(t, notationSources(t, n, "note"))
+			voices, err := s.Voices(notationID(t, n, "P1"))
+			require.NoError(t, err)
+			assert.Empty(t, voices)
+			projections, err := n.VoiceProjections()
+			require.NoError(t, err)
+			assert.Empty(t, projections, "Track VoiceUnmatched does not fabricate a source voice")
+			require.Len(t, r.Parts, 1)
+			require.Len(t, r.Parts[0].Voices, 1)
+			assert.Equal(t, musicxml.VoiceUnmatched, r.Parts[0].Voices[0].Kind)
+		})
+	}
+}
