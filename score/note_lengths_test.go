@@ -9,6 +9,7 @@ import (
 	"github.com/go-muse/musex/event"
 	"github.com/go-muse/musex/meter"
 	"github.com/go-muse/musex/note"
+	"github.com/go-muse/musex/score"
 	"github.com/go-muse/musex/tempomap"
 	"github.com/go-muse/musex/track"
 
@@ -42,10 +43,11 @@ func TestScoreOwnLengthsSnapshotsIntervalsAndSeconds(t *testing.T) {
 	require.Len(t, timed, 2)
 	assertSeconds(t, timed[0].End, 1, 1)
 	assertSeconds(t, timed[1].End, 1, 2)
-	untimed := s.MustWithMap(tempomap.Map{})
-	assert.Len(t, untimed.MustSounds(), 2)
-	_, err := untimed.SoundSeconds(3, rounding.HalfEven)
-	assert.Error(t, err)
+	invalid, err := s.WithMap(tempomap.Map{})
+	require.ErrorIs(t, err, score.ErrInvalidArgument)
+	assert.Nil(t, invalid)
+	assert.True(t, s.MustMap().Equal(clock60()), "a rejected map leaves the score's clock intact")
+	assert.Len(t, s.MustSounds(), 2)
 	changed := s.MustWithMap(tempomap.MustNew(bpm(120))).MustSoundSeconds(6, rounding.HalfEven)
 	assertSeconds(t, changed[1].End, 1, 4)
 	assert.True(t, e.Equal(s.MustPart(ids[0]).MustEntries(v, 1)[0].Event))

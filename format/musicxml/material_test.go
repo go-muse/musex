@@ -12,6 +12,7 @@ import (
 	"github.com/go-muse/musex/event"
 	"github.com/go-muse/musex/format/musicxml"
 	"github.com/go-muse/musex/score"
+	"github.com/go-muse/musex/tempo"
 	"github.com/go-muse/musex/tempomap"
 	"github.com/go-muse/musex/track"
 
@@ -127,11 +128,17 @@ func TestMaterialChordOwnEndsAndPlayableProjection(t *testing.T) {
 		for i, want := range []string{"1/4", "1/8", "1/16", "1/2"} {
 			assert.Equal(t, want, sounds[i].Time.End.String())
 		}
-		s := score.MustNew(tempomap.Map{})
+		assert.Nil(t, r.Score, "C11-10 does not invent an initial tempo")
+		_, err = r.Parts[0].Track.SoundSeconds(3, rounding.HalfEven)
+		assert.ErrorIs(t, err, track.ErrNoClock)
+		s := score.MustNew(tempomap.MustNew(quarterTempo(60)))
 		s, _ = s.MustAdd(r.Parts[0].Track)
 		assert.Len(t, s.MustSoundingAt(duration.MustNewPosition(1, 8)), 1)
-		_, err = s.SoundSeconds(3, rounding.HalfEven)
-		assert.Error(t, err, "C11-10 does not invent an initial tempo")
+		timed := s.MustSoundSeconds(6, rounding.HalfEven)
+		require.Len(t, timed, 4)
+		for i, want := range []tempo.Seconds{tempo.MustNewSeconds(1, 1), tempo.MustNewSeconds(1, 2), tempo.MustNewSeconds(1, 4), tempo.MustNewSeconds(2, 1)} {
+			assertExactSeconds(t, want, timed[i].End, "own end of slot %d", i)
+		}
 		for _, entry := range r.Report.Entries() {
 			assert.NotEqual(t, musicxml.ConversionChordDuration, entry.Conversion)
 		}
