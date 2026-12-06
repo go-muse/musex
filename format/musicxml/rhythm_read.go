@@ -1,6 +1,7 @@
 package musicxml
 
 import (
+	"cmp"
 	"slices"
 
 	"github.com/go-muse/musex/common/fraction"
@@ -267,7 +268,7 @@ func (n Notation) TupletNesting(inner, outer score.StructureID) (bool, RhythmSta
 		}
 	}
 	if len(bad) > 0 {
-		return false, rhythmStatus(score.ResolutionUnavailable, "tuplet-nesting-unavailable", bad...), nil
+		return false, n.rhythmOrderedStatus(score.ResolutionUnavailable, "tuplet-nesting-unavailable", bad...), nil
 	}
 	am := n.state.notes[n.state.noteIndex[a.Start]]
 	zm := n.state.notes[n.state.noteIndex[z.Start]]
@@ -278,7 +279,7 @@ func (n Notation) TupletNesting(inner, outer score.StructureID) (bool, RhythmSta
 	zo, zi := n.state.rhythmPosition(zm.Time.Start), n.state.rhythmPosition(n.state.notes[n.state.noteIndex[z.Stop]].Time.Start)
 	if lo.Compare(*zo) >= 0 && hi.Compare(*zi) <= 0 {
 		if lo.Equal(*zo) || hi.Equal(*zi) {
-			return false, rhythmStatus(score.ResolutionUnavailable, "tuplet-nesting-order-unavailable", inner, outer), nil
+			return false, n.rhythmOrderedStatus(score.ResolutionUnavailable, "tuplet-nesting-order-unavailable", inner, outer), nil
 		}
 		if len(a.Members) < len(z.Members) {
 			set := make(map[score.StructureID]bool, len(z.Members))
@@ -294,4 +295,10 @@ func (n Notation) TupletNesting(inner, outer score.StructureID) (bool, RhythmSta
 		}
 	}
 	return false, rhythmResolved(), nil
+}
+
+func (n Notation) rhythmOrderedStatus(resolution score.StructureResolution, reason string, ids ...score.StructureID) RhythmStatus {
+	status := rhythmStatus(resolution, reason, ids...)
+	slices.SortStableFunc(status.Related, func(a, z score.StructureID) int { return cmp.Compare(n.state.rhythmRank(a), n.state.rhythmRank(z)) })
+	return status
 }
