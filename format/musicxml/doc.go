@@ -10,7 +10,8 @@
 // voices and the positions of the events in the measures; notes, chords,
 // rests and measure rests; the written durations with dots and tuplets, and
 // the exact values. Both score-partwise and score-timewise documents are
-// imported, with the same result for equal documents; an opus is not. The
+// imported; their executable projections agree for equivalent documents,
+// while their source structures remain distinct. An opus is not. The
 // tempo of all parts becomes one common tempo map, and a score holds all
 // parts with that map (see Tempo below).
 //
@@ -41,6 +42,22 @@
 // the musex packages keep but this version of the import does not transfer
 // yet, such as a metric modulation, is a loss with the reason
 // ReasonNotYetImported.
+//
+// # Source structure
+//
+// Every successful import provides Result.Notation, including imports without
+// a tempo map. Notation preserves all source parts, voices, staves, individual
+// note occurrences, labels, printing contexts, references, and structural
+// grouping. Its score.Structure exposes musical addresses and exact-scope
+// context history independently of the executable Score. Explicit bindings,
+// defaults, inferred bindings, and unavailable interpretations remain distinct.
+//
+// Sources and projections connect parsed-document paths and XML IDs to track
+// event slots. These are snapshot addresses: editing a returned track does not
+// update them. Returned DTOs and the Structure shell are independent copies.
+// Missing or ambiguous references are structural problems even with reporting
+// disabled; external links and images are never fetched. Musical payload added
+// by later import extensions is not implied by retaining its source carrier.
 //
 // # Authored harmony
 //

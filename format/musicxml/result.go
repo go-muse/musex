@@ -13,6 +13,8 @@ import (
 // caller. Copying a Result copies its fields; the copies share the Parts slice
 // and the pointers.
 type Result struct {
+	// Notation preserves source structure independently of the executable score.
+	Notation *Notation
 	// Parts holds one part per imported part of the file, in the order of the
 	// part-list.
 	Parts []Part
@@ -41,7 +43,7 @@ func (r *Result) Tracks() []*track.Track {
 }
 
 // Equal reports whether r and other hold equal parts by Part.Equal, equal
-// tempo maps, equal scores and equal reports. Two nil results are equal; a nil
+// tempo maps, equal scores, equal reports, and equal source notation. Two nil results are equal; a nil
 // and a non-nil result are not.
 func (r *Result) Equal(other *Result) bool {
 	if r == nil || other == nil {
@@ -50,7 +52,7 @@ func (r *Result) Equal(other *Result) bool {
 	return slices.EqualFunc(r.Parts, other.Parts, Part.Equal) &&
 		r.TempoMap.Equal(other.TempoMap) &&
 		r.Score.Equal(other.Score) &&
-		r.Report.Equal(other.Report)
+		r.Report.Equal(other.Report) && r.Notation.Equal(other.Notation)
 }
 
 // Part is one imported part with the information about its source. Copying a

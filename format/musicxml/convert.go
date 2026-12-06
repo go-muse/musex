@@ -75,19 +75,25 @@ func (a appearance) less(b appearance) bool {
 }
 
 // partState is the state of the walk of one file part.
-type partState struct {
-	in      *partInput
-	id      string
-	inst    *instrument.Instrument
-	blk     block // the part-level entries: score-part and its children
-	pitches PitchMode
+type sourceVoiceAssignment struct {
+	source noteAddress
+	voice  voiceKey
+}
 
-	staffNotes int // notes with staff (П-16)
-	unvoiced   int // notes without voice, except grace notes (П-17)
-	maxStaves  int
-	transpose  transposeState // the transposition in effect (П-26а)
-	staves     int            // most recent explicit staff count
-	frames     map[track.Occurrence]bool
+type partState struct {
+	sourceVoices      []sourceVoiceAssignment
+	sourceProjections []sourceProjection
+	notationPlaces    map[track.Place]int
+	in                *partInput
+	id                string
+	inst              *instrument.Instrument
+	blk               block // the part-level entries: score-part and its children
+	pitches           PitchMode
+
+	unvoiced  int            // notes without voice, except grace notes (П-17)
+	transpose transposeState // the transposition in effect (П-26а)
+	staves    int            // most recent explicit staff count
+	frames    map[track.Occurrence]bool
 
 	divisions    fraction.Fraction
 	hasDivisions bool
@@ -140,6 +146,8 @@ type span struct {
 
 // evt is an event of a voice in a measure.
 type evt struct {
+	voiceEvidence *noteAddress
+	sources       []noteAddress
 	index         int
 	start, length fraction.Fraction
 	notes         []note.Note
@@ -200,7 +208,6 @@ func (im *importer) walkHeader() {
 		case "defaults":
 			if d, ok := as[gomusicxml.Defaults](c.value); ok && d.ConcertScore != nil {
 				im.concert = true
-				im.header.add(loss(Element{"defaults", "concert-score"}, at, 0))
 			}
 		default:
 			im.element(&im.header, e, c.value, at)
@@ -222,6 +229,7 @@ func (im *importer) walkParts() error {
 			barFermatas: make(map[int]bool),
 		}
 		im.parts = append(im.parts, p)
+		im.partMetadata(p)
 		if !in.hasPart {
 			continue
 		}
@@ -237,8 +245,7 @@ func (p *partState) partWhere() where {
 	return where{level: LevelPart, partID: p.id, partOrdinal: p.in.ordinal, pos: fraction.Zero()}
 }
 
-// walkPart walks one part that has a part element.
-func (im *importer) walkPart(p *partState) error {
+func (im *importer) partMetadata(p *partState) {
 	sp := p.in.scorePart
 	at := p.partWhere()
 	for _, c := range nodeOf(sp).children() {
@@ -248,6 +255,10 @@ func (im *importer) walkPart(p *partState) error {
 			im.element(&p.blk, Element{"score-part", c.name}, c.value, at)
 		}
 	}
+}
+
+// walkPart walks one part that has a part element.
+func (im *importer) walkPart(p *partState) error {
 	if len(p.in.measures) == 0 {
 		return &Error{Kind: ErrInconsistent, Place: partPlace(p.id, p.in.ordinal)}
 	}
@@ -275,11 +286,6 @@ func (im *importer) walkPart(p *partState) error {
 func (p *partState) summaries() []*rec {
 	at := p.partWhere()
 	var out []*rec
-	if p.maxStaves > 1 && p.staffNotes > 0 {
-		r := loss(Element{"note", "staff"}, at, 0)
-		r.entry.Count = p.staffNotes
-		out = append(out, r)
-	}
 	if p.unvoiced > 0 {
 		r := conversion(Element{ParentMeasure, "note"}, at, ConversionVoiceNotGiven)
 		r.entry.Count = p.unvoiced
@@ -361,7 +367,7 @@ func (mw *measureWalk) transposeElement(b *block, t *gomusicxml.Transpose, w whe
 	if mw.im.cfg.pitchMode == PitchSounding && mw.p.pitches == PitchWritten {
 		reason = ReasonTranspositionNotApplied
 	}
-	b.add(loss(Element{"attributes", "transpose"}, w, reason))
+	mw.im.structuralLoss(b, Element{"attributes", "transpose"}, reflect.ValueOf(t), w, reason)
 	table := transpositionOf(t)
 	if table == nil {
 		table = unresolvedTranspose
@@ -619,6 +625,7 @@ func (mw *measureWalk) element(j int, c content) error {
 	case c.Barline != nil:
 		mw.barline(c.Barline, at)
 	case c.Print != nil:
+	case c.Grouping != nil || c.Link != nil || c.Bookmark != nil:
 	default:
 		name := ""
 		switch {
@@ -696,10 +703,8 @@ func (mw *measureWalk) attributes(j int, a *gomusicxml.Attributes, at where) err
 			}
 		case "staves":
 			if n, err := toInt(*a.Staves); err == nil && n > 0 {
-				mw.p.maxStaves = max(mw.p.maxStaves, n)
 				mw.staffCounts = append(mw.staffCounts, staffCount{mw.counter, n})
 			}
-			b.add(loss(e, w, 0))
 		case "transpose":
 			t, _ := as[gomusicxml.Transpose](c.value)
 			if err := mw.transposeElement(b, t, w, order); err != nil {
@@ -989,9 +994,6 @@ func (mw *measureWalk) inSlash(n *gomusicxml.Note) bool {
 func (mw *measureWalk) note(j int, n *gomusicxml.Note) error {
 	p := mw.p
 	at := mw.at().withVoice(n.Voice).withStaff(staffOf(n.Staff))
-	if n.Staff != nil {
-		p.staffNotes++
-	}
 	if n.Voice == nil && n.Grace == nil {
 		p.unvoiced++
 	}
@@ -1054,6 +1056,7 @@ func (mw *measureWalk) note(j int, n *gomusicxml.Note) error {
 			mw.ms.blk.add(loss(elem, at, ReasonConventionalPitch))
 		}
 		key := mw.voiceOf(n, head, chord, at.pos, end)
+		p.sourceVoices = append(p.sourceVoices, sourceVoiceAssignment{source: noteAddress{mw.ms.ordinal, j}, voice: key})
 		if main != nil {
 			main.key = key
 		}
@@ -1071,6 +1074,7 @@ func (mw *measureWalk) note(j int, n *gomusicxml.Note) error {
 			return nil
 		}
 		ev := head.ev
+		ev.sources = append(ev.sources, noteAddress{mw.ms.ordinal, j})
 		ev.notes = append(ev.notes, note.Note{})
 		ev.ties = append(ev.ties, noteTies{})
 		slot := len(ev.notes) - 1
@@ -1090,6 +1094,7 @@ func (mw *measureWalk) note(j int, n *gomusicxml.Note) error {
 	}
 
 	key := mw.voiceOf(n, head, chord, at.pos, end)
+	p.sourceVoices = append(p.sourceVoices, sourceVoiceAssignment{source: noteAddress{mw.ms.ordinal, j}, voice: key})
 	if main != nil {
 		main.key = key
 	}
@@ -1106,6 +1111,7 @@ func (mw *measureWalk) note(j int, n *gomusicxml.Note) error {
 		ev.measureRest = isYes(n.Rest.Measure)
 	}
 	ev.ties = []noteTies{{}}
+	ev.sources = []noteAddress{{mw.ms.ordinal, j}}
 	ev.note = n
 	if !ev.measureRest {
 		// The form of a measure rest is decided after the walk of the
@@ -1642,7 +1648,7 @@ func (im *importer) element(parent *block, e Element, v reflect.Value, w where) 
 		im.container(parent, e, v, w)
 		return
 	}
-	parent.add(loss(e, w, 0))
+	im.structuralLoss(parent, e, v, w)
 }
 
 // container adds the block of the container e with the value v at w to parent
@@ -1652,7 +1658,7 @@ func (im *importer) container(parent *block, e Element, v reflect.Value, w where
 	n := node{value: v}
 	var comps []Component
 	for _, a := range n.attrs() {
-		if layoutAttrs[a] || (e.Name == "barline" && a == "location") {
+		if layoutAttrs[a] || notationAddressAttr(e.Parent, e.Name, a) || (e.Name == "barline" && a == "location") {
 			continue
 		}
 		comps = append(comps, Component{Name: a, Attribute: true})

@@ -222,6 +222,7 @@ func (g *grace) transfer() error {
 		index: g.notes[0].index, start: g.pos, length: fraction.Zero(), stop: g.pos,
 		grace: true, voice: g.main.key, at: g.notes[0].at, gap: fraction.Zero(), ms: mw.ms,
 	}
+	ev.voiceEvidence = new(noteAddress{g.main.ms.ordinal, g.main.index})
 	micros := make([]bool, len(g.notes))
 	for i, gn := range g.notes {
 		wp, micro, err := mw.readPitch(gn.n.Pitch, gn.at)
@@ -236,6 +237,7 @@ func (g *grace) transfer() error {
 		if err != nil {
 			return err
 		}
+		ev.sources = append(ev.sources, noteAddress{mw.ms.ordinal, gn.index})
 		ev.notes = append(ev.notes, nt)
 		micros[i] = micro
 	}
@@ -470,6 +472,7 @@ func (p *partState) decideMultiRests(keys []voiceKey) {
 				rests[0].multi = int(mr.n)
 				rests[0].fermata = rests[len(rests)-1].fermata
 				for _, r := range rests[1:] {
+					rests[0].sources = append(rests[0].sources, r.sources...)
 					r.absorbed = true
 				}
 				for k := first; k <= last; k++ {
