@@ -218,20 +218,21 @@ func TestBarLengths(t *testing.T) {
 			},
 		},
 		{
-			name:    "non-controlling of a measure is a lost part",
-			doc:     docNonControlling(),
-			grid:    grid4(1),
-			entries: []musicxml.Entry{loss("score/measure", m1("0"), 0, attr("non-controlling"))},
+			name:   "non-controlling is fully retained in measure metadata",
+			doc:    docNonControlling(),
+			grid:   grid4(1),
+			events: [][]ev{{at("0/1", "C4", "w:1")}},
+			extra:  func(t *testing.T, r *musicxml.Result) { assertNotationMeasureMetadata(t, r, nil, nil, new(true)) },
 		},
 		{
-			name:   "text of a measure is lost; then the incomplete bar",
+			name:   "text of a measure is retained; the incomplete bar conversion remains",
 			doc:    docMeasureText(),
 			grid:   grid4(1),
 			events: [][]ev{{at("0/1", "C4", "w:4")}},
 			entries: []musicxml.Entry{
-				loss("score/measure", m1("0"), 0, attr("text")),
 				conv("score/measure", musicxml.ConversionIncompleteBar, m1("0")),
 			},
+			extra: func(t *testing.T, r *musicxml.Result) { assertNotationMeasureMetadata(t, r, new("1a"), nil, nil) },
 		},
 	})
 }
