@@ -159,7 +159,7 @@ func (s *Score) Sounds(selection ...Selection) ([]Sound, error) {
 		i, _ := s.index(x.Part)
 		ss, err := s.parts[i].record.Sounds(x.Voices...)
 		if err != nil {
-			return nil, classify(err)
+			return nil, &Problems{Issues: trackIssues(x.Part, err)}
 		}
 		for _, v := range ss {
 			v.Parts = slices.Clone(v.Parts)

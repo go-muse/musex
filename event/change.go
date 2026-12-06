@@ -23,7 +23,7 @@ func (e *Event) WithContent(content Content) (*Event, error) {
 			return nil, fmt.Errorf("%w: index %d", ErrTiedNoteChanged, index)
 		}
 	}
-	return New(content, e.duration, e.marks)
+	return e.preserveLengths(New(content, e.duration, e.marks))
 }
 
 // MustWithContent is like [Event.WithContent] but panics with the returned error.
@@ -38,7 +38,7 @@ func (e *Event) WithContentAndMarks(content Content, marks Marks) (*Event, error
 	if !e.IsSet() {
 		return nil, ErrUnset
 	}
-	return New(content, e.duration, marks)
+	return e.preserveLengths(New(content, e.duration, marks))
 }
 
 // MustWithContentAndMarks is like [Event.WithContentAndMarks] but panics with
@@ -53,7 +53,7 @@ func (e *Event) WithDuration(d Duration) (*Event, error) {
 	if !e.IsSet() {
 		return nil, ErrUnset
 	}
-	return New(e.content, d, e.marks)
+	return e.preserveLengths(New(e.content, d, e.marks))
 }
 
 // MustWithDuration is like [Event.WithDuration] but panics with the returned error.
@@ -68,7 +68,7 @@ func (e *Event) WithMarks(marks Marks) (*Event, error) {
 	if !e.IsSet() {
 		return nil, ErrUnset
 	}
-	return New(e.content, e.duration, marks)
+	return e.preserveLengths(New(e.content, e.duration, marks))
 }
 
 // MustWithMarks is like [Event.WithMarks] but panics with the returned error.

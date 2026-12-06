@@ -19,25 +19,12 @@ func (b *notationBuilder) measure(e *sourceElement, p *notationPart, ordinal int
 		meta = e.parent
 	}
 	b.state.measures = append(b.state.measures, measureNotation(e, meta, inferred))
-	cursor := fraction.Zero()
-	div := fraction.Fraction{}
-	if ordinal > 1 {
-		div = pDivision(p)
-	}
 	var head *sourceElement
 	for index, c := range e.children {
-		if c.name == "attributes" {
-			if d := c.child("divisions"); d != nil {
-				div, _ = decimalNumber(d.value)
-			}
-			setDivision(p, div)
-		}
-		pos := cursor
-		if c.name == "note" && c.child("chord") != nil && head != nil && head.point != nil {
-			pos = head.point.Offset
-		}
-		point := &score.StructurePoint{Measure: e.id, Offset: pos}
-		b.musical(c, e.id, p, point, div, 0, 0, nil)
+		t := p.execution.measures[ordinal-1].timing[index]
+		c.checked = new(t)
+		point := &score.StructurePoint{Measure: e.id, Offset: t.start}
+		b.musical(c, e.id, p, point, t.divisions, 0, 0, nil)
 		if c.name == "note" {
 			p.notes[noteAddress{ordinal, index}] = c
 			if c.child("chord") == nil {
@@ -45,31 +32,11 @@ func (b *notationBuilder) measure(e *sourceElement, p *notationPart, ordinal int
 			} else if head != nil {
 				b.chord(head, c)
 			}
-			if c.child("chord") == nil && c.child("grace") == nil {
-				if d := c.child("duration"); d != nil {
-					if length, err := notationDuration(d.value, div); err == nil {
-						cursor, _ = cursor.Add(length)
-					}
-				}
-			}
-		}
-		if c.name == "forward" || c.name == "backup" {
-			if d := c.child("duration"); d != nil {
-				if length, err := notationDuration(d.value, div); err == nil {
-					if c.name == "backup" {
-						cursor, _ = cursor.Sub(length)
-					} else {
-						cursor, _ = cursor.Add(length)
-					}
-				}
-			}
 		}
 	}
+
 }
 
-// Divisions is local importing state, not published notation data.
-func pDivision(p *notationPart) fraction.Fraction      { return p.divisions }
-func setDivision(p *notationPart, d fraction.Fraction) { p.divisions = d }
 func decimalNumber(v reflect.Value) (fraction.Fraction, error) {
 	v = scalar(v)
 	if v.IsValid() {

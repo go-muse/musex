@@ -9,6 +9,15 @@ func notationKept(parent, name string) bool {
 		return true
 	}
 	switch name {
+	case "divisions":
+		return parent == "attributes"
+	case "duration":
+		return parent == "note" || parent == "backup" || parent == "forward"
+	case "pitch", "unpitched", "rest", "cue":
+		return parent == "note"
+	case "actual-notes", "normal-notes":
+		return parent == "time-modification"
+
 	case "grouping", "link", "bookmark", "part-link", "instrument", "instrument-link", "staves", "instruments", "offset":
 		return true
 	case "group":
@@ -25,6 +34,12 @@ func notationKept(parent, name string) bool {
 	return false
 }
 func notationAddressAttr(parent, name, attribute string) bool {
+	if name == "note" && attribute == "print-object" {
+		return true
+	}
+	if name == "slash" && attribute == "type" {
+		return true
+	}
 	if attribute == "id" {
 		return true
 	}

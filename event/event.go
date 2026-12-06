@@ -20,9 +20,10 @@ type Marks struct {
 // unset. Copies, reads, and With methods can be used concurrently. Use
 // [Event.Equal] for equality by record and == on pointers for identity.
 type Event struct {
-	content  Content
-	duration Duration
-	marks    Marks
+	content     Content
+	duration    Duration
+	marks       Marks
+	noteLengths []fraction.Fraction
 }
 
 // New creates an event after validating content, duration, and marks in that

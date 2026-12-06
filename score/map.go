@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/go-muse/musex/duration"
+	"github.com/go-muse/musex/event"
 	"github.com/go-muse/musex/measure"
 	"github.com/go-muse/musex/meter"
 	"github.com/go-muse/musex/tempomap"
@@ -208,6 +209,10 @@ func (s *Score) ChangeMeter(first, last int, value meter.Meter) (MeterProposal, 
 			continue
 		}
 		grids[i] = g
+		if err := materialMeter(p, g); err != nil {
+			issues = append(issues, trackIssues(p.id, err)...)
+			continue
+		}
 		t, err := p.record.Edit(track.Edit{Grid: &g})
 		if err != nil {
 			issues = append(issues, trackIssues(p.id, err)...)
@@ -304,4 +309,51 @@ func (s *Score) ChangeMeter(first, last int, value meter.Meter) (MeterProposal, 
 		proposal.Parts = append(proposal.Parts, PartChange{p.id, before, after})
 	}
 	return proposal, nil
+}
+
+// materialMeter rejects a change that would need to fragment an event whose
+// note occurrences have different ends. Other records retain strict meter edits.
+func materialMeter(p part, g measure.Grid) error {
+	for _, cell := range p.cells {
+		entries, err := p.record.Entries(cell.Voice, cell.Bar)
+		if err != nil {
+			return err
+		}
+		oldStart, err := p.record.MustGrid().BarStart(cell.Bar)
+		if err != nil {
+			return err
+		}
+		limit, err := g.BarLength(cell.Bar)
+		if err != nil {
+			return err
+		}
+		for _, en := range entries {
+			if en.Event.Kind() != event.KindChord || en.Event.MustMarks().Grace {
+				continue
+			}
+			ls, err := en.Event.NoteLengths()
+			if err != nil {
+				return err
+			}
+			own := false
+			for _, l := range ls {
+				if !l.Equal(en.Event.MustLength()) {
+					own = true
+					break
+				}
+			}
+			if !own {
+				continue
+			}
+			localEnd, err := oldStart.DurationTo(en.Time.End)
+			if err != nil {
+				return err
+			}
+			if localEnd.Compare(limit) > 0 {
+				detail := track.Issue{Cause: track.ErrWouldLoseMark, Place: en.Place, NoteIndex: -1, InputIndex: -1}
+				return &track.Problems{Issues: []track.Issue{detail}}
+			}
+		}
+	}
+	return nil
 }
