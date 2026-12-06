@@ -408,12 +408,14 @@ func mutateNotationDTO(v reflect.Value) {
 func TestNotationOwnershipEqualAndConcurrentReads(t *testing.T) {
 	t.Parallel()
 	fixture := onePart(bar1(`<print id="pr" new-system="yes"/>`, attributes("<staves>2</staves><part-symbol top-staff=\"1\" bottom-staff=\"2\">brace</part-symbol>"),
-		`<bookmark id="b" name="mark"/><direction directive="yes" system="only-top"><direction-type><words>word</words></direction-type><offset sound="no">-1</offset></direction>`,
-		c4w().withAttrs(` id="n"`), notationLink("#missing", ` name="L"`)+`<grouping type="single" member-of="g"><feature type="t">feature</feature></grouping>`))
+		`<bookmark id="b" name="mark"/><direction directive="yes" system="only-top"><direction-type><words>word</words></direction-type><direction-type><image source="images/note.svg" type="image/svg+xml"/></direction-type><offset sound="no">-1</offset><sound><play id="I"/></sound></direction>`,
+		c4w().withAttrs(` id="n"`).withStaff("1"), notationLink("#missing", ` name="L"`)+`<grouping type="single" member-of="g"><feature type="t">feature</feature></grouping>`))
+	fixture.partList = `<part-group type="start" number="1"/>` + scorePart("P1", "Part",
+		`<part-name-display><display-text xml:lang="en">Original</display-text><accidental-text>sharp</accidental-text></part-name-display><score-instrument id="I"><instrument-name>Instrument</instrument-name></score-instrument><group>sound</group>`) + `<part-group type="stop" number="1"/>`
 	doc := decodeText(t, fixture.partwise())
 	a, e := musicxml.Import(doc)
 	require.NoError(t, e)
-	b, e := musicxml.Import(doc)
+	b, e := musicxml.Import(decodeText(t, fixture.partwise()))
 	require.NoError(t, e)
 	require.NotNil(t, a.Notation)
 	require.NotNil(t, b.Notation)
@@ -422,8 +424,58 @@ func TestNotationOwnershipEqualAndConcurrentReads(t *testing.T) {
 	pw, ok := mx.AsScorePartwise(doc)
 	require.True(t, ok)
 	pw.Part[0].ID = "changed-input"
-	assert.True(t, a.Notation.Equal(b.Notation))
+	for i := range pw.Part[0].Measure[0].Content {
+		entry := &pw.Part[0].Measure[0].Content[i]
+		if entry.Note != nil {
+			require.NotNil(t, entry.Note.ID)
+			require.NotNil(t, entry.Note.Voice)
+			require.NotNil(t, entry.Note.Staff)
+			*entry.Note.ID = "changed-note"
+			*entry.Note.Voice = "changed-voice"
+			*entry.Note.Staff = 2
+		}
+	}
+	require.Len(t, pw.PartList.Content, 3)
+	display := pw.PartList.Content[1].ScorePart.PartNameDisplay
+	require.NotNil(t, display)
+	require.Len(t, display.Content, 2)
+	display.Content[0].DisplayText.Value = "Changed"
+	*display.Content[0].DisplayText.Lang = "fr"
+	display.Content[1] = mx.NameDisplayContent{}
+	assert.True(t, a.Notation.Equal(b.Notation), "the reference came from an independently decoded Document")
 	p := notationID(t, a.Notation, "P1")
+	inputSource, found, e := a.Notation.Source(notationID(t, a.Notation, "n"))
+	require.NoError(t, e)
+	require.True(t, found)
+	assert.Equal(t, new("n"), inputSource.XMLID)
+	assert.Equal(t, new("1"), inputSource.Voice)
+	assert.Equal(t, new(uint64(1)), inputSource.Staff)
+	inputLabels, e := a.Notation.Labels(p)
+	require.NoError(t, e)
+	var inputDisplay []musicxml.StructureLabel
+	for _, label := range inputLabels {
+		if label.Role == musicxml.LabelPartNameDisplay {
+			inputDisplay = append(inputDisplay, label)
+		}
+	}
+	require.Len(t, inputDisplay, 1)
+	require.Len(t, inputDisplay[0].Tokens, 2)
+	assert.Equal(t, "Original", inputDisplay[0].Tokens[0].Text)
+	assert.Equal(t, new("en"), inputDisplay[0].Tokens[0].Lang)
+	assert.Equal(t, musicxml.LabelAccidental, inputDisplay[0].Tokens[1].Kind)
+	assert.Equal(t, "sharp", inputDisplay[0].Tokens[1].Text)
+	refs, e := a.Notation.References()
+	require.NoError(t, e)
+	require.NotEmpty(t, refs)
+	resources, e := a.Notation.Resources()
+	require.NoError(t, e)
+	require.NotEmpty(t, resources)
+	markers, e := a.Notation.PartGroupMarkers()
+	require.NoError(t, e)
+	require.Len(t, markers, 2)
+	groupNames, e := a.Notation.PartGroupNames()
+	require.NoError(t, e)
+	require.NotEmpty(t, groupNames)
 	for i, call := range notationReadCalls(p) {
 		if i >= 19 {
 			continue
