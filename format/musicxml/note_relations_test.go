@@ -405,3 +405,40 @@ func TestNoteRelationUnknownBindingsRemainUnknownAndDoNotMatchConcreteScope(t *t
 		}
 	})
 }
+
+func TestNoteRelationContinueBeforeBothEndpointsRecomputesKey(t *testing.T) {
+	t.Parallel()
+	for _, kind := range []string{"slur", "tied"} {
+		t.Run(kind, func(t *testing.T) {
+			t.Parallel()
+			// Source order is c,a,z; musical order is a,c,z with no overlap.
+			f := onePart(materialBar(forward("4", "1"), nrNote("c", kind, "continue", " number=\"3\""), backup("8"), nrNote("a", kind, "start", " number=\"3\""), forward("4", "1"), nrNote("z", kind, "stop", " number=\"3\"")))
+			rhythmForms(t, f, func(t *testing.T, r *musicxml.Result) {
+				n := r.Notation
+				gs := nrRelations(t, n)
+				require.Len(t, gs, 1)
+				g := gs[0]
+				nrSpan(t, n, g, "a", "z")
+				ms := nrMarkers(t, n)
+				require.Len(t, ms, 3)
+				assert.Equal(t, "continue", ms[0].Type)
+				assert.Equal(t, "start", ms[1].Type)
+				assert.Equal(t, "stop", ms[2].Type)
+				assert.Equal(t, ms[0].Node, g.Key)
+				assert.Equal(t, ms[1].Node, g.Start)
+				assert.Equal(t, ms[2].Node, g.Stop)
+				assert.Equal(t, nrIDs(ms), g.Markers)
+				assert.Equal(t, []score.StructureID{ms[0].Node}, g.Continues)
+				assert.Equal(t, nrMembers(t, n, "c", "a", "z"), g.DeclaredMembers)
+				got, found, err := n.NoteRelation(g.Key)
+				require.NoError(t, err)
+				require.True(t, found)
+				assert.Equal(t, g, got)
+				missing, found, err := n.NoteRelation(g.Start)
+				require.NoError(t, err)
+				assert.False(t, found)
+				assert.Equal(t, musicxml.NoteRelation{}, missing)
+			})
+		})
+	}
+}
