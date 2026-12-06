@@ -9,6 +9,16 @@ func notationKept(parent, name string) bool {
 		return true
 	}
 	switch name {
+	case "time":
+		return parent == "attributes"
+	case "time-modification", "stem", "notehead", "notehead-text", "beam":
+		return parent == "note"
+	case "tuplet":
+		return parent == "notations"
+	case "bar-style":
+		return parent == "barline"
+	case "multiple-rest", "slash":
+		return parent == "measure-style"
 	case "divisions":
 		return parent == "attributes"
 	case "duration":
@@ -34,6 +44,9 @@ func notationKept(parent, name string) bool {
 	return false
 }
 func notationAddressAttr(parent, name, attribute string) bool {
+	if name == "barline" && attribute == "location" {
+		return true
+	}
 	if name == "note" && attribute == "print-object" {
 		return true
 	}
