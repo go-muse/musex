@@ -325,13 +325,11 @@ func (b *notationBuilder) declaration(e *sourceElement, key string) {
 }
 func (b *notationBuilder) chord(head, member *sourceElement) {
 	b.chordHeads[member.id] = head.id
-	for i := range b.data.Relations {
-		r := &b.data.Relations[i]
-		if r.Kind == score.RelationChord && r.From == head.id {
-			r.Targets = append(r.Targets, member.id)
-			return
-		}
+	if i, ok := b.chordRelations[head.id]; ok {
+		b.data.Relations[i].Targets = append(b.data.Relations[i].Targets, member.id)
+		return
 	}
+	b.chordRelations[head.id] = len(b.data.Relations)
 	b.relation(head.id, score.RelationChord, score.ResolutionResolved, []score.StructureID{member.id})
 }
 func (b *notationBuilder) staffGroup(e *sourceElement) {

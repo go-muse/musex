@@ -56,6 +56,9 @@ type notationBuilder struct {
 	reportUsed     map[*sourceElement]bool
 	reportRetained map[*sourceElement]bool
 	chordHeads     map[score.StructureID]score.StructureID
+	chordRelations map[score.StructureID]int
+	definitions    map[string][]score.StructureID
+	instruments    map[*notationPart][]score.StructureID
 	contextIndex   map[score.StructureID]int
 	state          *notationState
 	data           score.StructureData
@@ -244,7 +247,7 @@ func (e *sourceElement) carrier() bool {
 		return true
 	}
 	switch e.name {
-	case "part-link", "part-list", "score-part", "part-group", "part", "measure", "score-instrument", "player", "print", "grouping", "link", "bookmark", "attributes", "direction", "direction-type", "sound", "barline", "measure-style", "dashes", "bracket", "wavy-line", "staff-divide", "image", "part-symbol", "staff-details", "line-detail", "staff-size", "staves", "instruments", "key", "time", "clef", "transpose", "offset":
+	case "part-link", "part-list", "score-part", "part-group", "part", "measure", "score-instrument", "player", "print", "grouping", "link", "bookmark", "attributes", "forward", "harmony", "direction", "direction-type", "sound", "barline", "measure-style", "dashes", "bracket", "wavy-line", "staff-divide", "image", "part-symbol", "staff-details", "line-detail", "staff-size", "staves", "instruments", "key", "time", "clef", "transpose", "offset":
 		return true
 	case "group":
 		return e.parent != nil && e.parent.name == "score-part"
@@ -273,6 +276,9 @@ func (b *notationBuilder) problem(e *sourceElement, code string, related ...scor
 			seen[id] = true
 		}
 	}
+	slices.SortStableFunc(ids, func(a, c score.StructureID) int {
+		return cmp.Compare(b.byNode[a].order, b.byNode[c].order)
+	})
 	b.state.problems = append(b.state.problems, StructureProblem{Node: e.id, Code: code, Related: ids})
 }
 func (b *notationBuilder) relation(from score.StructureID, kind score.StructureRelationKind, res score.StructureResolution, targets []score.StructureID) score.StructureID {
@@ -306,6 +312,7 @@ func (b *notationBuilder) finish(doc gomusicxml.Document, im *importer, res *Res
 	b.byNode = make(map[score.StructureID]*sourceElement)
 	b.occurrences = make(map[score.StructureID]int)
 	b.chordHeads = make(map[score.StructureID]score.StructureID)
+	b.chordRelations = make(map[score.StructureID]int)
 	b.contextIndex = make(map[score.StructureID]int)
 	rootName := "score-partwise"
 	if _, ok := doc.(*gomusicxml.ScoreTimewise); ok {
@@ -325,16 +332,28 @@ func (b *notationBuilder) finish(doc gomusicxml.Document, im *importer, res *Res
 			}
 		}
 	}
+	voiceNames := make(map[*notationPart][]string)
+	seenVoices := make(map[*notationPart]map[string]bool)
+	for _, e := range b.elements {
+		if e.part == nil || (e.name != "note" && e.name != "forward" && e.name != "direction") {
+			continue
+		}
+		if v := directText(e, "voice"); v != nil {
+			seen := seenVoices[e.part]
+			if seen == nil {
+				seen = make(map[string]bool)
+				seenVoices[e.part] = seen
+			}
+			if !seen[*v] {
+				seen[*v] = true
+				voiceNames[e.part] = append(voiceNames[e.part], *v)
+			}
+		}
+	}
 	for _, in := range im.doc.parts {
 		p := b.parts[in.scorePart.ID]
-		for _, e := range b.elements {
-			if e.part == p && (e.name == "note" || e.name == "forward" || e.name == "direction") {
-				if v := directText(e, "voice"); v != nil {
-					if p.voices[*v] == 0 {
-						p.voices[*v] = b.node(score.StructureVoice, p.id, 0)
-					}
-				}
-			}
+		for _, name := range voiceNames[p] {
+			p.voices[name] = b.node(score.StructureVoice, p.id, 0)
 		}
 		b.staff(p, 1)
 	}
@@ -347,6 +366,7 @@ func (b *notationBuilder) finish(doc gomusicxml.Document, im *importer, res *Res
 		}
 	}
 	b.projections(im, res)
+	b.indexDefinitions()
 	b.references()
 	b.anchors()
 	b.groupingRelations()

@@ -9,10 +9,11 @@ import (
 func (b *notationBuilder) header() {
 	type openGroup struct {
 		start   *sourceElement
-		targets []score.StructureID
+		first   int
 		blocked bool
 	}
 	groups := make(map[string]*openGroup)
+	var parts []score.StructureID
 	var walk func(*sourceElement, score.StructureID, score.StructureID)
 	walk = func(e *sourceElement, parent, owner score.StructureID) {
 		if !e.carrier() {
@@ -34,11 +35,7 @@ func (b *notationBuilder) header() {
 			b.assignPart(e, p)
 			parent = p.id
 			owner = p.id
-			for _, g := range groups {
-				if !g.blocked {
-					g.targets = append(g.targets, p.id)
-				}
-			}
+			parts = append(parts, p.id)
 		case "part-group":
 			kind := valueText(e.field("Type"))
 			num := fieldText(e, "Number")
@@ -54,13 +51,13 @@ func (b *notationBuilder) header() {
 					b.problem(prev.start, "group-ambiguous")
 					b.problem(e, "group-ambiguous")
 				} else {
-					groups[token] = &openGroup{start: e}
+					groups[token] = &openGroup{start: e, first: len(parts)}
 				}
 			} else {
 				b.source(e, score.StructureAnnotation, 0)
 				if g := groups[token]; g != nil && !g.blocked {
 					group = g.start.id
-					b.relation(group, score.RelationMembership, score.ResolutionResolved, g.targets)
+					b.relation(group, score.RelationMembership, score.ResolutionResolved, parts[g.first:])
 					delete(groups, token)
 				} else if g != nil {
 					b.problem(e, "group-ambiguous")
