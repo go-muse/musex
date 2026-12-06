@@ -413,9 +413,10 @@ func TestNotationOwnershipEqualAndConcurrentReads(t *testing.T) {
 	fixture.partList = `<part-group type="start" number="1"/>` + scorePart("P1", "Part",
 		`<part-name-display><display-text xml:lang="en">Original</display-text><accidental-text>sharp</accidental-text></part-name-display><score-instrument id="I"><instrument-name>Instrument</instrument-name></score-instrument><group>sound</group>`) + `<part-group type="stop" number="1"/>`
 	doc := decodeText(t, fixture.partwise())
-	a, e := musicxml.Import(doc)
+	rule := newCountingRule()
+	a, e := musicxml.Import(doc, musicxml.WithInstruments(rule.rule()))
 	require.NoError(t, e)
-	b, e := musicxml.Import(decodeText(t, fixture.partwise()))
+	b, e := musicxml.Import(decodeText(t, fixture.partwise()), musicxml.WithInstruments(rule.rule()))
 	require.NoError(t, e)
 	require.NotNil(t, a.Notation)
 	require.NotNil(t, b.Notation)

@@ -538,7 +538,10 @@ func TestTempoTimewise(t *testing.T) {
 			require.True(t, partwise.TempoMap.IsSet())
 			assert.True(t, partwise.TempoMap.Equal(timewise.TempoMap))
 			assert.True(t, partwise.Score.Equal(timewise.Score))
-			assert.True(t, partwise.Equal(timewise), "Result.Equal")
+			require.NotNil(t, partwise.Notation)
+			require.NotNil(t, timewise.Notation)
+			assert.False(t, partwise.Notation.Equal(timewise.Notation), "source roots remain distinct")
+			assert.False(t, partwise.Equal(timewise), "Result.Equal includes source-root identity")
 			assert.Equal(t, viewOf(t, partwise), viewOf(t, timewise))
 		})
 	}
