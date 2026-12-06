@@ -125,7 +125,11 @@ func TestRhythmTupletNestingDoesNotInventMembersForAnUnavailableGroup(t *testing
 		require.NoError(t, err)
 		assert.False(t, got)
 		rhythmStatus(t, status, score.ResolutionUnavailable, "tuplet-nesting-unavailable")
-		assert.Contains(t, status.Related, inner.Key)
-		assert.Contains(t, status.Related, outer.Key)
+		assert.Equal(t, []score.StructureID{outer.Key, inner.Key}, status.Related, "source order is independent of query argument order")
+		reverse, reverseStatus, err := n.TupletNesting(outer.Key, inner.Key)
+		require.NoError(t, err)
+		assert.False(t, reverse)
+		rhythmStatus(t, reverseStatus, score.ResolutionUnavailable, "tuplet-nesting-unavailable")
+		assert.Equal(t, []score.StructureID{outer.Key, inner.Key}, reverseStatus.Related)
 	})
 }
