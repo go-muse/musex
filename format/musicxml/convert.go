@@ -756,6 +756,8 @@ func (mw *measureWalk) time(b *block, t *gomusicxml.Time, w where) error {
 		}
 		if !declared.IsSet() || !m.Equal(declared) {
 			b.add(sourceLoss(e, w, 0, reflect.ValueOf(t)))
+		} else {
+			b.add(sourcePartialLoss(e, w, nil, reflect.ValueOf(t)))
 		}
 		return nil
 	}
