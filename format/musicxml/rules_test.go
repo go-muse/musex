@@ -530,14 +530,16 @@ func TestNotesThatAreNotEvents(t *testing.T) {
 			events:  [][]ev{nil},
 			entries: []musicxml.Entry{
 				loss("note/cue", v1("0"), 0),
-				loss("measure/note", v1("0"), musicxml.ReasonNoChordFirstNote, child("chord"), child("pitch"), child("duration"), child("type")),
+				loss("measure/note", v1("0"), musicxml.ReasonNoChordFirstNote, child("pitch"), child("duration"), child("type")),
 			},
+			extra: assertNotationFirstChordPair,
 		},
 		{
 			name:    "chord after a rest has no first note",
 			doc:     docChordAfterRest(),
 			events:  [][]ev{{at("0/1", "rest", "w:1")}},
-			entries: []musicxml.Entry{loss("measure/note", v1("0"), musicxml.ReasonNoChordFirstNote, child("chord"), child("pitch"), child("duration"), child("type"))},
+			entries: []musicxml.Entry{loss("measure/note", v1("0"), musicxml.ReasonNoChordFirstNote, child("pitch"), child("duration"), child("type"))},
+			extra:   assertNotationFirstChordPair,
 		},
 		{
 			name:    "cue note with chord is not in the chord",
