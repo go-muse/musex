@@ -1,0 +1,164 @@
+package musicxml_test
+
+import (
+	"fmt"
+	"testing"
+
+	"github.com/go-muse/musex/common/fraction"
+	"github.com/go-muse/musex/common/rounding"
+	"github.com/go-muse/musex/format/musicxml"
+	"github.com/go-muse/musex/score"
+	"github.com/go-muse/musex/tempo"
+
+	mx "github.com/go-muse/musicxml"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+func TestMaterialMeasureRestKeepsSourceDurationTypeAndMeasureFlag(t *testing.T) {
+	t.Parallel()
+	fixture := onePart(materialBar(measureRest("4").withAttrs(` id="subject"`)))
+	materialForms(t, fixture, func(t *testing.T, r *musicxml.Result) {
+		m := material(t, r.Notation, "subject")
+		require.NotNil(t, m.Rest)
+		assert.Equal(t, new(mx.YesNo("yes")), m.Rest.Measure)
+		assert.Nil(t, m.Rhythm.Type)
+		assertMaterialTime(t, m, "0/1", "1/4", "1/4")
+		assert.Equal(t, new(float64(4)), m.Time.SourceDuration)
+		assert.Empty(t, materialSlice(t, r, m.Time.Start.Measure, fraction.MustNew(1, 2)), "source rest is not stretched to the projected whole-bar rest")
+		p, err := r.Notation.Projections(m.Node)
+		require.NoError(t, err)
+		require.Len(t, p, 1)
+		ev := r.Parts[0].Track.MustEntries(p[0].Place.Voice, 1)[p[0].Place.Index].Event
+		assert.Empty(t, ev.MustNoteLengths())
+	})
+}
+
+func TestMaterialEffectivePitchModeAndMicrotoneRemainIndependentOfSource(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name, diatonic, alter, want string
+		requested, effective        musicxml.PitchMode
+	}{
+		{"sounding", "-1", "", "B(-1)3", musicxml.PitchSounding, musicxml.PitchSounding},
+		{"written", "-1", "", "C4", musicxml.PitchWritten, musicxml.PitchWritten},
+		{"fallback", "", "", "C4", musicxml.PitchSounding, musicxml.PitchWritten},
+		{"microtone", "-1", "0.5", "B(-1)3{50}", musicxml.PitchSounding, musicxml.PitchSounding},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			n := c4("4", "whole").withAttrs(` id="subject"`)
+			if tc.alter != "" {
+				n = n.withAlter(tc.alter)
+			}
+			fixture := transposed([]string{tr(tc.diatonic, "-2")}, n)
+			for _, tw := range []bool{false, true} {
+				r := notationImport(t, fixture, tw, musicxml.WithPitchMode(tc.requested), musicxml.WithInitialTempo(quarterTempo(60)))
+				m := material(t, r.Notation, "subject")
+				assert.Equal(t, tc.effective, m.PitchMode)
+				assert.Equal(t, tc.effective, r.Parts[0].PitchMode)
+				assert.Equal(t, tc.want, noteText(m.Note))
+				require.NotNil(t, m.Pitch)
+				assert.Equal(t, mx.Step("C"), m.Pitch.Step)
+				assert.Equal(t, mx.Octave(4), m.Pitch.Octave)
+				require.NotNil(t, r.Score)
+				timed := r.Score.MustSoundSeconds(6, rounding.HalfEven)
+				require.Len(t, timed, 1)
+				assertExactSeconds(t, tempo.MustNewSeconds(4, 1), timed[0].End, "own note end")
+			}
+		})
+	}
+}
+
+func TestMaterialAmbiguousPayloadAndUnavailablePitchArePreserved(t *testing.T) {
+	t.Parallel()
+	for _, tw := range []bool{false, true} {
+		t.Run(fmt.Sprint(tw), func(t *testing.T) {
+			t.Parallel()
+			fixture := onePart(materialBar(c4("4", "quarter").asCue().withAttrs(` id="subject"`)))
+			text := fixture.partwise()
+			if tw {
+				text = fixture.timewise()
+			}
+			for _, ambiguous := range []bool{false, true} {
+				doc := decodeText(t, text)
+				input := notationAliasCarriers(t, doc)
+				require.Len(t, input.notes, 1)
+				if ambiguous {
+					input.notes[0].Unpitched = &mx.Unpitched{}
+				} else {
+					input.notes[0].Pitch.Step = mx.Step("invalid")
+				}
+				r, err := musicxml.Import(doc, musicxml.WithReport(false))
+				require.NoError(t, err)
+				m := material(t, r.Notation, "subject")
+				require.NotNil(t, m.Pitch)
+				if ambiguous {
+					assert.Equal(t, musicxml.MaterialAmbiguous, m.Kind)
+					require.NotNil(t, m.Unpitched)
+					assert.Equal(t, musicxml.PlaybackUnavailable, m.Playback)
+					notationProblem(t, r.Notation, m.Node, "material-payload-ambiguous")
+				} else {
+					assert.Equal(t, musicxml.MaterialPitch, m.Kind)
+					assert.False(t, m.Note.IsValid())
+					assert.Zero(t, m.PitchMode)
+					notationProblem(t, r.Notation, m.Node, "material-pitch-unavailable")
+				}
+				assertMaterialTime(t, m, "0/1", "1/4", "1/4")
+				assert.Len(t, materialSlice(t, r, m.Time.Start.Measure, fraction.Zero()), 1)
+			}
+		})
+	}
+}
+
+func TestMaterialKeepsExistingFullNumericAndStructuralRefusals(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name    string
+		fixture xdoc
+		cause   error
+	}{
+		{"missing divisions", docNoDivisions(), musicxml.ErrInconsistent},
+		{"backup before start", docBackupBeforeStart(), musicxml.ErrInconsistent},
+		{"zero duration", docZeroDuration(), musicxml.ErrInconsistent},
+		{"zero divisions", docZeroDivisions(), musicxml.ErrInconsistent},
+		{"overflow", docHugeDuration(), musicxml.ErrOutOfRange},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			for _, tw := range []bool{false, true} {
+				for _, report := range []bool{false, true} {
+					text := tc.fixture.partwise()
+					if tw {
+						text = tc.fixture.timewise()
+					}
+					r, err := musicxml.Import(decodeText(t, text), musicxml.WithReport(report))
+					assert.Nil(t, r)
+					assert.ErrorIs(t, err, tc.cause)
+				}
+			}
+		})
+	}
+}
+
+func TestMaterialProblemsRetainRelatedSourceAddresses(t *testing.T) {
+	t.Parallel()
+	materialForms(t, onePart(materialBar(c4("2", "eighth").withAttrs(` id="head"`), pitched("E", 4, "4", "quarter").withChord().withAttrs(` id="member"`))), func(t *testing.T, r *musicxml.Result) {
+		m := material(t, r.Notation, "member")
+		head := notationID(t, r.Notation, "head")
+		rows, err := r.Notation.Problems()
+		require.NoError(t, err)
+		for _, p := range rows {
+			seen := map[score.StructureID]bool{}
+			for _, id := range p.Related {
+				assert.NotZero(t, id)
+				assert.False(t, seen[id])
+				seen[id] = true
+			}
+			if p.Node == m.Node && p.Code == "material-chord-duration" {
+				assert.Contains(t, p.Related, head)
+			}
+		}
+		notationProblem(t, r.Notation, m.Node, "material-projection-unavailable")
+	})
+}

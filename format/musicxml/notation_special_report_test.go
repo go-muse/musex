@@ -52,14 +52,12 @@ func TestNotationReportUnavailableSignatureRetainsWholeKey(t *testing.T) {
 func TestNotationReportSourceOnlyNotesLoseOnlyRealParts(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
-		name       string
-		prefix     string
-		note       xnote
-		reason     musicxml.Reason
-		components []musicxml.Component
+		name   string
+		prefix string
+		note   xnote
 	}{
-		{"slash", attributes(`<measure-style><slash type="start"/></measure-style>`), c4w(), musicxml.ReasonConventionalPitch, []musicxml.Component{child("pitch"), child("duration"), child("type")}},
-		{"missing chord head", rest("4", "whole").String(), c4w().withChord(), musicxml.ReasonNoChordFirstNote, []musicxml.Component{child("pitch"), child("duration"), child("type")}},
+		{"slash", attributes(`<measure-style><slash type="start"/></measure-style>`), c4w()},
+		{"missing chord head", rest("4", "whole").String(), c4w().withChord()},
 	} {
 		for _, tw := range []bool{false, true} {
 			for _, report := range []bool{false, true} {
@@ -78,20 +76,19 @@ func TestNotationReportSourceOnlyNotesLoseOnlyRealParts(t *testing.T) {
 					assert.Equal(t, notationID(t, n, "P1"), occurrence.Part)
 					projections, err := n.Projections(id)
 					require.NoError(t, err)
-					assert.Empty(t, projections)
+					if tc.name == "slash" {
+						assert.Len(t, projections, 1, "definite pitch survives slash context")
+					} else {
+						assert.Empty(t, projections)
+					}
 					if tc.name == "missing chord head" {
 						assertNotationFirstChordPair(t, r)
 					}
-					if report {
-						expected := []musicxml.Entry{loss("measure/note", v1("0"), tc.reason, tc.components...)}
-						if tc.name == "slash" {
-							// Saving measure-style does not save its slash child.
-							expected = append([]musicxml.Entry{loss("measure-style/slash", m1("0"), 0)}, expected...)
-						}
-						assertEntries(t, expected, r.Report)
-					} else {
-						assertEntries(t, nil, r.Report)
-					}
+					assertEntries(t, nil, r.Report)
+					m, found, err := n.Note(id)
+					require.NoError(t, err)
+					require.True(t, found)
+					assert.Equal(t, musicxml.MaterialPitch, m.Kind)
 				})
 			}
 		}
@@ -144,7 +141,7 @@ func TestNotationReportSpecialAndDeferredLosses(t *testing.T) {
 			specialCase{"unselected metronome" + fmt.Sprint(anchored), "metronome", onePart(bar1(tempoSound("120"), prefix("metronome"), direction(metronome("", beatUnit("quarter"), perMinute("90"))), c4w())), []musicxml.Entry{loss(metronomeElement, m1("0"), musicxml.ReasonOtherTempoSamePosition, parts(child("beat-unit"), child("per-minute"))...)}, anchored},
 			specialCase{"unsupported lyric" + fmt.Sprint(anchored), "lyric", onePart(bar1(prefix("lyric"), c4w().withAttrs(` id="parent"`).withLyric("la"))), []musicxml.Entry{loss("note/lyric", v1("0"), 0, parts(child("syllabic"), child("text"))...)}, anchored},
 			specialCase{"unresolved tie" + fmt.Sprint(anchored), "tie", onePart(bar1(prefix("tie"), c4w().withAttrs(` id="parent"`).withTie("start"))), []musicxml.Entry{loss("note/tie", v1("0"), musicxml.ReasonNoNextNote, parts(attr("type"))...)}, anchored},
-			specialCase{"untransferred grace" + fmt.Sprint(anchored), "grace", onePart(bar1(prefix("grace"), c4("", "").asGrace(`<grace slash="yes"/>`).withAttrs(` id="parent"`), c4w())), []musicxml.Entry{loss("note/grace", v1("0"), musicxml.ReasonNoWrittenDuration, parts(attr("slash"))...)}, anchored},
+			specialCase{"untransferred grace" + fmt.Sprint(anchored), "grace", onePart(bar1(prefix("grace"), c4("", "").asGrace(`<grace slash="yes"/>`).withAttrs(` id="parent"`), c4w())), []musicxml.Entry{loss("note/grace", v1("0"), musicxml.ReasonNoWrittenDuration, attr("slash"))}, anchored},
 			specialCase{"unapplied multiple rest" + fmt.Sprint(anchored), "multiple-rest", onePart(bar1(prefix("multiple-rest"), multipleRest("3"), mrest("4"))), []musicxml.Entry{loss("measure-style/multiple-rest", m1("0"), musicxml.ReasonNowhereToMove, parts(musicxml.Component{Text: true})...)}, anchored},
 			specialCase{"applied multiple rest" + fmt.Sprint(anchored), "multiple-rest", onePart(bar1(prefix("multiple-rest"), multipleRest("2"), mrest("4")), meas("2", mrest("4"))), nil, anchored},
 			specialCase{"applied tie" + fmt.Sprint(anchored), "tie", onePart(bar1(prefix("tie"), c4("2", "half").withTie("start"), c4("2", "half").withTie("stop"))), nil, anchored},

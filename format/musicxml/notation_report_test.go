@@ -169,20 +169,27 @@ func TestNotationReportPartialCarriers(t *testing.T) {
 		{"words own ID whitespace", "", `<direction><direction-type><words id="words"> </words></direction-type></direction>`, loss("direction-type/words", m1("0"), 0, musicxml.Component{Text: true})},
 		{"words only parent retained", "", `<direction id="direction"><direction-type><words>Allegro</words></direction-type></direction>`, loss("direction-type/words", m1("0"), 0)},
 		{"empty words only parent retained", "", `<direction id="direction"><direction-type><words/></direction-type></direction>`, loss("direction-type/words", m1("0"), 0)},
-		{"cue only parent retained", "", c4w().String() + c4w().withChord().asCue().withAttrs(` id="note"`).String(), loss("note/cue", v1("0"), 0)},
+		{"cue material retained", "", c4w().String() + c4w().withChord().asCue().withAttrs(` id="note"`).String(), musicxml.Entry{}},
 	}
 	for _, tt := range tests {
 		for _, tw := range []bool{false, true} {
 			t.Run(tt.name+"/"+fmt.Sprint(tw), func(t *testing.T) {
 				t.Parallel()
 				data := []any{tt.data, c4w()}
-				if tt.name == "cue only parent retained" {
+				if tt.name == "cue material retained" {
 					data = []any{tt.data}
 				}
 				fixture := onePart(bar1(data...))
 				fixture.scoreParts = []string{scorePart("P1", "Part", `<score-instrument id="I"><instrument-name>Instrument</instrument-name></score-instrument>`+tt.partXML)}
 				r := notationImport(t, fixture, tw)
-				assertEntries(t, []musicxml.Entry{tt.entry}, r.Report)
+				if tt.name == "cue material retained" {
+					assertEntries(t, nil, r.Report)
+					m := material(t, r.Notation, "note")
+					assert.True(t, m.Cue)
+					assert.Equal(t, musicxml.MaterialPitch, m.Kind)
+				} else {
+					assertEntries(t, []musicxml.Entry{tt.entry}, r.Report)
+				}
 				for _, e := range r.Report.Entries() {
 					assertCanonicalReportComponents(t, e.Components)
 				}

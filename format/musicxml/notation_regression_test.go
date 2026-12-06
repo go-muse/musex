@@ -322,6 +322,21 @@ func TestNotationDerivedUnprojectedLayer(t *testing.T) {
 				}
 				projections, err := n.Projections(notationID(t, n, "omitted"))
 				require.NoError(t, err)
+				if tc.slash {
+					assert.Len(t, projections, 1, "definite slash material is projected")
+					require.Len(t, r.Parts[0].Voices, 3)
+					for i, v := range r.Parts[0].Voices {
+						assert.Equal(t, i+1, v.Layer)
+					}
+					vp, err := n.VoiceProjections()
+					require.NoError(t, err)
+					require.Len(t, vp, 3)
+					for i, p := range vp {
+						assert.Equal(t, voices[i].ID, p.Node)
+						assert.Equal(t, r.Parts[0].Voices[i].Voice, p.Voice)
+					}
+					return
+				}
 				assert.Empty(t, projections)
 				require.Len(t, r.Parts, 1)
 				require.Len(t, r.Parts[0].Voices, 2)

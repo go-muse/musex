@@ -8,6 +8,7 @@ import (
 	"github.com/go-muse/musex/format/musicxml"
 	"github.com/go-muse/musex/measure"
 	"github.com/go-muse/musex/meter"
+	"github.com/go-muse/musex/score"
 
 	gomusicxml "github.com/go-muse/musicxml"
 	"github.com/stretchr/testify/assert"
@@ -111,10 +112,6 @@ func tieLoss(place musicxml.Place, reason musicxml.Reason) musicxml.Entry {
 	return loss("note/tie", place, reason)
 }
 
-func graceLoss(place musicxml.Place, reason musicxml.Reason) musicxml.Entry {
-	return loss("note/grace", place, reason)
-}
-
 func m2v1(offset string) musicxml.Place { return voiced(m2(offset), "1") }
 
 func longBar(p musicxml.Place) musicxml.Entry {
@@ -169,11 +166,7 @@ func TestGraceNoteRules(t *testing.T) {
 	runMarkCases(t, graceNoteRuleCases())
 }
 
-// TestGraceChordAfterNote checks a note with grace and chord after a note
-// that is not a grace note: a loss of note/grace with the reason "chord
-// without first note" (П-25б5); the main events stay. The offset of its
-// place is not checked: the requirements give the counter position, and
-// the architecture gives the start of the chord for a note with chord.
+// The mixed grace relation is unavailable, while its source material survives.
 func TestGraceChordAfterNote(t *testing.T) {
 	t.Parallel()
 
@@ -181,16 +174,14 @@ func TestGraceChordAfterNote(t *testing.T) {
 	p := onlyPart(t, res)
 	assert.Equal(t, [][]ev{{at("0/1", "C5", "w:2"), at("1/2", "D5", "w:2")}}, allEvents(t, p))
 
-	entries := entriesOf(res.Report)
-	require.Len(t, entries, 1)
-	e := entries[0]
-	assert.Equal(t, musicxml.EntryLoss, e.Kind)
-	assert.Equal(t, element("note/grace"), e.Element)
-	assert.Equal(t, musicxml.ReasonNoChordFirstNote, e.Reason)
-	assert.Equal(t, musicxml.LevelMeasure, e.Place.Level)
-	assert.Equal(t, 1, e.Place.Bar)
-	assert.True(t, e.Place.HasVoice)
-	assert.Equal(t, "1", e.Place.Voice)
+	assertEntries(t, nil, res.Report)
+	rows, err := res.Notation.Notes(score.StructureScope{})
+	require.NoError(t, err)
+	require.Len(t, rows, 3)
+	assert.True(t, rows[1].Grace)
+	assert.True(t, rows[1].Chord)
+	assert.Equal(t, musicxml.MaterialProjectionUnavailable, rows[1].Projection)
+	notationProblem(t, res.Notation, rows[1].Node, "material-chord-interpretation-unavailable")
 }
 
 // TestFermataRules checks fermatas of events and of barlines beyond the
@@ -419,16 +410,14 @@ func markControlCases() []markCase {
 			entries: []musicxml.Entry{loss("note/grace", v1("0"), 0, attr("slash"))},
 		},
 		{
-			name:    "КП-26б11 grace note without type",
-			xd:      kp26b11(),
-			events:  [][]ev{{at("0/1", "C5", "w:1")}},
-			entries: []musicxml.Entry{graceLoss(v1("0"), musicxml.ReasonNoWrittenDuration)},
+			name:   "КП-26б11 grace note without type",
+			xd:     kp26b11(),
+			events: [][]ev{{at("0/1", "C5", "w:1")}},
 		},
 		{
-			name:    "КП-26б12 grace note before a rest",
-			xd:      kp26b12(),
-			events:  [][]ev{{at("0/1", "rest", "w:1")}},
-			entries: []musicxml.Entry{graceLoss(v1("0"), musicxml.ReasonNoNextNote)},
+			name:   "КП-26б12 grace note before a rest",
+			xd:     kp26b12(),
+			events: [][]ev{{at("0/1", "rest", "w:1")}},
 		},
 		{
 			name:   "КП-26б13 grace note before the barline",
@@ -442,10 +431,9 @@ func markControlCases() []markCase {
 			},
 		},
 		{
-			name:    "КП-26б14 grace note at the end of the part",
-			xd:      kp26b14(),
-			events:  [][]ev{{at("0/1", "C4", "w:1")}},
-			entries: []musicxml.Entry{graceLoss(v1("1"), musicxml.ReasonNoNextNote)},
+			name:   "КП-26б14 grace note at the end of the part",
+			xd:     kp26b14(),
+			events: [][]ev{{at("0/1", "C4", "w:1")}},
 		},
 		{
 			name:   "КП-26б15 grace chord",
@@ -493,7 +481,6 @@ func markControlCases() []markCase {
 			entries: []musicxml.Entry{
 				longBar(m1("0")),
 				conv("score/measure", musicxml.ConversionIncompleteBar, m1("0")),
-				graceLoss(v1("1"), musicxml.ReasonNoNextNote),
 				longBar(inP2(m1("0"))),
 			},
 			extra: func(t *testing.T, res *musicxml.Result) {
@@ -510,7 +497,6 @@ func markControlCases() []markCase {
 			parts: [][][]ev{{{at("0/1", "rest", "m:1"), at("5/4", "E4", "w:1")}}, fiveQuartersEvents()},
 			entries: []musicxml.Entry{
 				longBar(m1("0")),
-				graceLoss(v1("1"), musicxml.ReasonNoNextNote),
 				longBar(inP2(m1("0"))),
 			},
 		},
@@ -665,11 +651,10 @@ func markControlCases() []markCase {
 			place:   placeOf(voiced(refusalPlace(1, "1", "0"), "1")),
 		},
 		{
-			name:    "КП-26б42 grace note not imported: no refusal",
-			xd:      kp26b42b(),
-			opts:    fractional,
-			events:  [][]ev{{at("0/1", "rest", "w:1")}},
-			entries: []musicxml.Entry{graceLoss(v1("0"), musicxml.ReasonNoNextNote)},
+			name:   "КП-26б42 grace note not imported: no refusal",
+			xd:     kp26b42b(),
+			opts:   fractional,
+			events: [][]ev{{at("0/1", "rest", "w:1")}},
 		},
 		{
 			name:    "КП-26б43 a note of another voice earlier in the traversal: Е-5",
@@ -789,43 +774,29 @@ func tieRuleCases() []markCase {
 func graceNoteRuleCases() []markCase {
 	return []markCase{
 		{
-			name:    "a single grace note with cue",
-			xd:      docGraceCue(),
-			events:  [][]ev{{at("0/1", "C5", "w:1")}},
-			entries: []musicxml.Entry{graceLoss(v1("0"), 0)},
+			name:   "a single grace note with cue",
+			xd:     docGraceCue(),
+			events: [][]ev{{at("0/1", "C5", "w:1")}},
 		},
 		{
-			name:    "a single grace note without pitch",
-			xd:      docGraceUnpitched(),
-			events:  [][]ev{{at("0/1", "C5", "w:1")}},
-			entries: []musicxml.Entry{graceLoss(v1("0"), 0)},
+			name:   "a single grace note without pitch",
+			xd:     docGraceUnpitched(),
+			events: [][]ev{{at("0/1", "C5", "w:1")}},
 		},
 		{
-			name:    "a single grace rest",
-			xd:      docGraceRest(),
-			events:  [][]ev{{at("0/1", "C5", "w:1")}},
-			entries: []musicxml.Entry{graceLoss(v1("0"), 0)},
+			name:   "a single grace rest",
+			xd:     docGraceRest(),
+			events: [][]ev{{at("0/1", "C5", "w:1")}},
 		},
 		{
 			name:   "a grace note inside slash notation",
 			xd:     docGraceInSlash(false),
-			events: [][]ev{{at("0/1", "C5", "w:1")}},
-			entries: []musicxml.Entry{
-				loss("measure-style/slash", m1("0"), 0),
-				graceLoss(v1("0"), musicxml.ReasonConventionalPitch),
-				loss("measure-style/slash", m1("0"), 0),
-			},
+			events: [][]ev{{g("0/1", "B4", "w:8"), at("0/1", "C5", "w:1")}},
 		},
 		{
 			name:   "a grace chord inside slash notation",
 			xd:     docGraceInSlash(true),
-			events: [][]ev{{at("0/1", "C5", "w:1")}},
-			entries: []musicxml.Entry{
-				loss("measure-style/slash", m1("0"), 0),
-				graceLoss(v1("0"), musicxml.ReasonConventionalPitch),
-				graceLoss(v1("0"), musicxml.ReasonConventionalPitch),
-				loss("measure-style/slash", m1("0"), 0),
-			},
+			events: [][]ev{{g("0/1", "B4 D5", "w:8"), at("0/1", "C5", "w:1")}},
 		},
 		{
 			name: "the main note across the barline is found by voice, after another voice",
@@ -846,7 +817,6 @@ func graceNoteRuleCases() []markCase {
 				{at("1/1", "G3", "w:1")},
 			},
 			entries: []musicxml.Entry{
-				graceLoss(v1("1"), musicxml.ReasonNoNextNote),
 				conv("measure/note", musicxml.ConversionGapRest, m2v1("0")),
 			},
 		},
@@ -864,50 +834,38 @@ func graceNoteRuleCases() []markCase {
 			events: [][]ev{{g("0/1", "B4 D5", "w:8"), at("0/1", "C5", "w:1")}},
 		},
 		{
-			name:    "a cue note of a grace chord",
-			xd:      onePart(bar1(grace("B", 4, "eighth"), grace("D", 5, "eighth").withChord().asCue(), wholeNote("C", 5))),
-			events:  [][]ev{{g("0/1", "B4", "w:8"), at("0/1", "C5", "w:1")}},
-			entries: []musicxml.Entry{graceLoss(v1("0"), 0)},
+			name:   "a cue note of a grace chord",
+			xd:     onePart(bar1(grace("B", 4, "eighth"), grace("D", 5, "eighth").withChord().asCue(), wholeNote("C", 5))),
+			events: [][]ev{{g("0/1", "B4", "w:8"), at("0/1", "C5", "w:1")}},
 		},
 		{
 			name: "a rest in a grace chord",
 			xd: onePart(bar1(grace("B", 4, "eighth"),
 				xnote{grace: "<grace/>", chord: true, rest: "<rest/>", typ: "eighth", voice: "1"}, wholeNote("C", 5))),
-			events:  [][]ev{{g("0/1", "B4", "w:8"), at("0/1", "C5", "w:1")}},
-			entries: []musicxml.Entry{graceLoss(v1("0"), 0)},
+			events: [][]ev{{g("0/1", "B4", "w:8"), at("0/1", "C5", "w:1")}},
 		},
 		{
 			name:   "a grace chord whose first note has no type",
 			xd:     onePart(bar1(grace("B", 4, ""), grace("D", 5, "eighth").withChord(), wholeNote("C", 5))),
 			events: [][]ev{{at("0/1", "C5", "w:1")}},
-			entries: []musicxml.Entry{
-				graceLoss(v1("0"), musicxml.ReasonNoWrittenDuration),
-				graceLoss(v1("0"), musicxml.ReasonNoWrittenDuration),
-			},
 		},
 		{
-			name:    "a note with chord without grace after a grace note",
-			xd:      onePart(bar1(grace("B", 4, "eighth"), wholeNote("D", 5).withChord(), wholeNote("C", 5))),
-			events:  [][]ev{{g("0/1", "B4", "w:8"), at("0/1", "C5", "w:1")}},
-			entries: []musicxml.Entry{loss("measure/note", v1("0"), musicxml.ReasonNoChordFirstNote, child("pitch"), child("duration"), child("type"))},
-			extra:   assertNotationFirstChordPair,
+			name:   "a note with chord without grace after a grace note",
+			xd:     onePart(bar1(grace("B", 4, "eighth"), wholeNote("D", 5).withChord(), wholeNote("C", 5))),
+			events: [][]ev{{g("0/1", "B4", "w:8"), at("0/1", "C5", "w:1")}},
+			extra:  assertNotationFirstChordPair,
 		},
 		{
 			name: "the main note is a cue note",
 			xd:   onePart(bar1(grace("B", 4, "eighth"), wholeNote("C", 5).asCue())),
-			entries: []musicxml.Entry{
-				graceLoss(v1("0"), musicxml.ReasonNoNextNote),
-				loss("note/cue", v1("0"), 0),
-			},
 			extra: func(t *testing.T, res *musicxml.Result) {
 				assert.Equal(t, []musicxml.VoiceSource{unmatched()}, sources(t, onlyPart(t, res)))
 			},
 		},
 		{
-			name:    "the main note is in another voice",
-			xd:      onePart(bar1(grace("B", 4, "eighth"), wholeNote("C", 5).withVoice("2"))),
-			events:  [][]ev{{at("0/1", "C5", "w:1")}},
-			entries: []musicxml.Entry{graceLoss(v1("0"), musicxml.ReasonNoNextNote)},
+			name:   "the main note is in another voice",
+			xd:     onePart(bar1(grace("B", 4, "eighth"), wholeNote("C", 5).withVoice("2"))),
+			events: [][]ev{{at("0/1", "C5", "w:1")}},
 			extra: func(t *testing.T, res *musicxml.Result) {
 				assert.Equal(t, []musicxml.VoiceSource{fromFile("2")}, sources(t, onlyPart(t, res)))
 			},
@@ -1146,16 +1104,14 @@ func markRefusalCases() []markCase {
 			place:   placeOf(onStaff(voiced(barPlace(1, "1", 1, "1"), "1"), 2)),
 		},
 		{
-			name:    "no refusal of a grace note that is not imported: non-finite alter",
-			doc:     withGraceAlter(kp26b42b(), math.NaN()),
-			events:  [][]ev{{at("0/1", "rest", "w:1")}},
-			entries: []musicxml.Entry{graceLoss(v1("0"), musicxml.ReasonNoNextNote)},
+			name:   "no refusal of a grace note that is not imported: non-finite alter",
+			doc:    withGraceAlter(kp26b42b(), math.NaN()),
+			events: [][]ev{{at("0/1", "rest", "w:1")}},
 		},
 		{
-			name:    "no refusal of a grace note that is not imported: a wrong tuplet",
-			xd:      onePart(bar1(grace("C", 5, "eighth").withTuplet(0, 1, ""), rest("4", "whole"))),
-			events:  [][]ev{{at("0/1", "rest", "w:1")}},
-			entries: []musicxml.Entry{graceLoss(v1("0"), musicxml.ReasonNoNextNote)},
+			name:   "no refusal of a grace note that is not imported: a wrong tuplet",
+			xd:     onePart(bar1(grace("C", 5, "eighth").withTuplet(0, 1, ""), rest("4", "whole"))),
+			events: [][]ev{{at("0/1", "rest", "w:1")}},
 		},
 		{
 			name:    "Е-5 of a non-finite alter of an imported grace note at its main note",
