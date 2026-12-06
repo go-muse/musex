@@ -85,31 +85,23 @@ func TestMeters(t *testing.T) {
 			entries: []musicxml.Entry{conv("attributes/time", musicxml.ConversionMeterMoved, m1("1/2"))},
 		},
 		{
-			name:    "time after the start of the last bar is lost",
-			doc:     docTimeMidLastBar(),
-			grid:    grid4(1),
-			events:  [][]ev{{at("0/1", "C4", "w:2"), at("1/2", "C4", "w:2")}},
-			entries: []musicxml.Entry{loss("attributes/time", m1("1/2"), musicxml.ReasonNowhereToMove, child("beats"), child("beat-type"))},
+			name:   "time after the start of the last bar survives in Notation",
+			doc:    docTimeMidLastBar(),
+			grid:   grid4(1),
+			events: [][]ev{{at("0/1", "C4", "w:2"), at("1/2", "C4", "w:2")}},
 		},
 		{
-			name: "common and cut symbols; common not at 4/4 is lost",
+			name: "all time symbols survive independently of the projection",
 			doc:  docTimeSymbols(),
 			grid: measure.MustNew(meter.CommonTime()).MustWithMark(2, meter.CutTime()).
 				MustWithMark(3, meter.ThreeFour()).MustWithBarCount(3).String(),
 			events: [][]ev{{at("0/1", "C4", "w:1"), at("1/1", "C4", "w:1"), at("2/1", "C4", "w:2.")}},
-			entries: []musicxml.Entry{
-				loss("attributes/time", barPlace(3, "3", 3, "0"), 0, attr("symbol")),
-			},
 		},
 		{
-			name:   "single-number symbol and interchangeable are lost parts",
+			name:   "single-number symbol and interchangeable are retained",
 			doc:    docTimeParts(),
 			grid:   four.MustWithMark(2, meter.SixEight()).MustWithBarCount(2).String(),
 			events: [][]ev{{at("0/1", "C4", "w:1"), at("1/1", "C4", "w:2.")}},
-			entries: []musicxml.Entry{
-				loss("attributes/time", m1("0"), 0, attr("symbol")),
-				loss("attributes/time", m2("0"), 0, child("interchangeable")),
-			},
 		},
 		{
 			name: "composite numerator and a sum of meters",
@@ -119,18 +111,16 @@ func TestMeters(t *testing.T) {
 			events: [][]ev{{at("0/1", "C4", "w:4."), at("3/8", "C4", "w:4"), at("5/8", "C4", "w:1")}},
 		},
 		{
-			name:    "time with a number: equal gives no entry, another is lost",
-			doc:     docTimeNumber(),
-			grid:    grid4(2),
-			events:  [][]ev{{at("0/1", "C4", "w:1"), at("1/1", "C4", "w:1")}},
-			entries: []musicxml.Entry{loss("attributes/time", onStaff(m2("0"), 2), 0, child("beats"), child("beat-type"))},
+			name:   "time selectors and their components are retained",
+			doc:    docTimeNumber(),
+			grid:   grid4(2),
+			events: [][]ev{{at("0/1", "C4", "w:1"), at("1/1", "C4", "w:1")}},
 		},
 		{
-			name:    "senza-misura is lost and keeps the meter",
-			doc:     docSenzaMisura(),
-			grid:    grid4(2),
-			events:  [][]ev{{at("0/1", "C4", "w:1"), at("1/1", "C4", "w:1")}},
-			entries: []musicxml.Entry{loss("attributes/time", m2("0"), 0, child("senza-misura"))},
+			name:   "senza-misura is retained and keeps the projection meter",
+			doc:    docSenzaMisura(),
+			grid:   grid4(2),
+			events: [][]ev{{at("0/1", "C4", "w:1"), at("1/1", "C4", "w:1")}},
 		},
 		{
 			name:   "fallback meter acts until the first time",
@@ -417,26 +407,20 @@ func TestNotesAndDurations(t *testing.T) {
 			events: [][]ev{{at("0/1", "C4", "v:1/1")}},
 		},
 		{
-			name: "normal-type of time-modification is a lost part",
+			name: "normal-type is retained independently of Written",
 			doc:  docNormalType(),
 			events: [][]ev{{
 				at("0/1", "C4", "w:8[3:2]"), at("1/12", "C4", "w:8[3:2]"), at("1/6", "C4", "w:8[3:2]"),
 				at("1/4", "D4", "w:4"),
 			}},
-			entries: []musicxml.Entry{
-				loss("note/time-modification", v1("0"), 0, child("normal-type")),
-				loss("note/time-modification", v1("1/12"), 0, child("normal-type")),
-				loss("note/time-modification", v1("1/6"), 0, child("normal-type")),
-			},
 		},
 		{
-			name: "tuplet with number 2 is lost, without number gives no entry",
+			name: "all tuplet numbers are retained",
 			doc:  docTupletNotations(),
 			events: [][]ev{{
 				at("0/1", "C4", "w:8[3:2]"), at("1/12", "C4", "w:8[3:2]"), at("1/6", "C4", "w:8[3:2]"),
 				at("1/4", "D4", "w:4"),
 			}},
-			entries: []musicxml.Entry{loss("notations/tuplet", v1("1/12"), 0)},
 		},
 		{
 			name:   "double tremolo has exact values without record",
@@ -605,10 +589,9 @@ func TestLayoutGivesNoEntries(t *testing.T) {
 
 	runResultCases(t, []resultCase{
 		{
-			name:    "notehead is not layout",
-			doc:     docNotehead(),
-			events:  [][]ev{{at("0/1", "C4", "w:1")}},
-			entries: []musicxml.Entry{loss("note/notehead", v1("0"), 0)},
+			name:   "notehead is not layout",
+			doc:    docNotehead(),
+			events: [][]ev{{at("0/1", "C4", "w:1")}},
 		},
 		{
 			name:   "layout elements and attributes",

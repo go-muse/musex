@@ -113,11 +113,11 @@ func TestNotationReportSpecialAndDeferredLosses(t *testing.T) {
 		{"unselected sound tempo", "sound", onePart(bar1(`<sound tempo="120"/><sound tempo="90"/>`, c4w())), []musicxml.Entry{loss(measureSound, m1("0"), musicxml.ReasonOtherTempoSamePosition, attr("tempo"))}, false},
 		{"unselected sound combines residual attributes once", "sound", onePart(bar1(`<sound tempo="120"/><sound tempo="90" dynamics="60"/>`, c4w())), []musicxml.Entry{loss(measureSound, m1("0"), musicxml.ReasonOtherTempoSamePosition, attr("tempo"), attr("dynamics"))}, false},
 		{"applied tempo excludes transferred tempo and offset", "sound", onePart(bar1(`<sound tempo="120" dynamics="60"><offset>0</offset></sound>`, c4w())), []musicxml.Entry{loss(measureSound, m1("0"), 0, attr("dynamics"))}, false},
-		{"senza misura", "time", onePart(bar1(attributes(`<time><senza-misura/></time>`), c4w())), []musicxml.Entry{loss("attributes/time", m1("0"), 0, child("senza-misura"))}, false},
-		{"time selector retained", "time", docTimeNumber(), []musicxml.Entry{loss("attributes/time", onStaff(m2("0"), 2), 0, child("beats"), child("beat-type"))}, false},
-		{"time inside last measure", "time", onePart(bar1(c4("2", "half"), attributes(timeSig("3", "4")), c4("2", "half"))), []musicxml.Entry{loss("attributes/time", m1("1/2"), musicxml.ReasonNowhereToMove, child("beats"), child("beat-type"))}, false},
-		{"time at end of last measure", "time", onePart(bar1(c4w(), attributes(timeSig("3", "4")))), []musicxml.Entry{loss("attributes/time", m1("1"), musicxml.ReasonNowhereToMove, child("beats"), child("beat-type"))}, false},
-		{"moved time keeps conversion and residual order", "time", onePart(bar1(c4("2", "half"), attributes(`<time symbol="single-number"><beats>3</beats><beat-type>4</beat-type></time>`), c4("2", "half")), meas("2", c4("3", "half").withDots(1))), []musicxml.Entry{loss("attributes/time", m1("1/2"), 0, attr("symbol")), conv("attributes/time", musicxml.ConversionMeterMoved, m1("1/2"))}, false},
+		{"senza misura", "time", onePart(bar1(attributes(`<time><senza-misura/></time>`), c4w())), nil, false},
+		{"time selector retained", "time", docTimeNumber(), nil, false},
+		{"time inside last measure", "time", onePart(bar1(c4("2", "half"), attributes(timeSig("3", "4")), c4("2", "half"))), nil, false},
+		{"time at end of last measure", "time", onePart(bar1(c4w(), attributes(timeSig("3", "4")))), nil, false},
+		{"moved time keeps conversion and residual order", "time", onePart(bar1(c4("2", "half"), attributes(`<time symbol="single-number"><beats>3</beats><beat-type>4</beat-type></time>`), c4("2", "half")), meas("2", c4("3", "half").withDots(1))), []musicxml.Entry{conv("attributes/time", musicxml.ConversionMeterMoved, m1("1/2"))}, false},
 	}
 	for _, anchored := range []bool{false, true} {
 		prefix := func(element string) string {
@@ -142,7 +142,7 @@ func TestNotationReportSpecialAndDeferredLosses(t *testing.T) {
 			specialCase{"unsupported lyric" + fmt.Sprint(anchored), "lyric", onePart(bar1(prefix("lyric"), c4w().withAttrs(` id="parent"`).withLyric("la"))), []musicxml.Entry{loss("note/lyric", v1("0"), 0, parts(child("syllabic"), child("text"))...)}, anchored},
 			specialCase{"unresolved tie" + fmt.Sprint(anchored), "tie", onePart(bar1(prefix("tie"), c4w().withAttrs(` id="parent"`).withTie("start"))), []musicxml.Entry{loss("note/tie", v1("0"), musicxml.ReasonNoNextNote, parts(attr("type"))...)}, anchored},
 			specialCase{"untransferred grace" + fmt.Sprint(anchored), "grace", onePart(bar1(prefix("grace"), c4("", "").asGrace(`<grace slash="yes"/>`).withAttrs(` id="parent"`), c4w())), []musicxml.Entry{loss("note/grace", v1("0"), musicxml.ReasonNoWrittenDuration, attr("slash"))}, anchored},
-			specialCase{"unapplied multiple rest" + fmt.Sprint(anchored), "multiple-rest", onePart(bar1(prefix("multiple-rest"), multipleRest("3"), mrest("4"))), []musicxml.Entry{loss("measure-style/multiple-rest", m1("0"), musicxml.ReasonNowhereToMove, parts(musicxml.Component{Text: true})...)}, anchored},
+			specialCase{"unapplied multiple rest" + fmt.Sprint(anchored), "multiple-rest", onePart(bar1(prefix("multiple-rest"), multipleRest("3"), mrest("4"))), nil, anchored},
 			specialCase{"applied multiple rest" + fmt.Sprint(anchored), "multiple-rest", onePart(bar1(prefix("multiple-rest"), multipleRest("2"), mrest("4")), meas("2", mrest("4"))), nil, anchored},
 			specialCase{"applied tie" + fmt.Sprint(anchored), "tie", onePart(bar1(prefix("tie"), c4("2", "half").withTie("start"), c4("2", "half").withTie("stop"))), nil, anchored},
 		)

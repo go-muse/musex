@@ -126,8 +126,7 @@ func TestNotationSpecialLossUsesOccurrenceNotInputPointer(t *testing.T) {
 				styles[1].MultipleRest = styles[0].MultipleRest
 				require.Same(t, styles[0].MultipleRest, styles[1].MultipleRest)
 			},
-			entries: []musicxml.Entry{loss("measure-style/multiple-rest", barPlace(3, "3", 3, "0"), musicxml.ReasonNowhereToMove, musicxml.Component{Text: true})},
-			events:  [][]ev{{at("0/1", "rest", "m:2"), at("2/1", "rest", "m:1")}},
+			events: [][]ev{{at("0/1", "rest", "m:2"), at("2/1", "rest", "m:1")}},
 		},
 		{
 			name: "fermata", carrier: "fermata",
@@ -188,9 +187,9 @@ func TestNotationSpecialLossUsesOccurrenceNotInputPointer(t *testing.T) {
 	}
 }
 
-// Unlike the both-anchor controls above, these inputs give only the rejected
-// late occurrence its own Source. Looking up the shared pointer at the early
-// occurrence would incorrectly turn its late partial loss into a whole loss.
+// Most controls give only the rejected late occurrence its own Source.
+// Multiple-rest is retained at both occurrences by 36.12; pointer reuse must
+// still preserve the distinct late address and its bookmark target.
 func TestNotationLateOnlySpecialAliasRequiresOwnOccurrence(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
@@ -274,7 +273,6 @@ func TestNotationLateOnlySpecialAliasRequiresOwnOccurrence(t *testing.T) {
 				require.Same(t, styles[0].MultipleRest, styles[1].MultipleRest)
 			},
 			path:   []musicxml.SourceStep{{Element: "attributes", Ordinal: 3}, {Element: "measure-style", Ordinal: 1}, {Element: "multiple-rest", Ordinal: 1}},
-			entry:  loss("measure-style/multiple-rest", m1("0"), musicxml.ReasonNowhereToMove, musicxml.Component{Text: true}),
 			events: [][]ev{{at("0/1", "rest", "m:1")}},
 		},
 	}
@@ -296,7 +294,17 @@ func TestNotationLateOnlySpecialAliasRequiresOwnOccurrence(t *testing.T) {
 					n := r.Notation
 					s := notationStructure(t, n)
 					sources := notationSources(t, n, tc.carrier)
-					require.Len(t, sources, 1, "the early transferred leaf has no own Source")
+					if tc.carrier == "multiple-rest" {
+						require.Len(t, sources, 2, "36.12 retains every multiple-rest occurrence")
+						assert.NotEqual(t, sources[0].Node, sources[1].Node)
+						retained, err := n.MultipleRests(score.StructureScope{})
+						require.NoError(t, err)
+						require.Len(t, retained, 2)
+						assert.Equal(t, []score.StructureID{sources[0].Node, sources[1].Node}, []score.StructureID{retained[0].Node, retained[1].Node})
+						sources = sources[1:]
+					} else {
+						require.Len(t, sources, 1, "the early transferred leaf has no own Source")
+					}
 					path := []musicxml.SourceStep{{Element: root, Ordinal: 1}}
 					if tw {
 						path = append(path, musicxml.SourceStep{Element: "measure", Ordinal: 1}, musicxml.SourceStep{Element: "part", Ordinal: 1})
@@ -315,7 +323,7 @@ func TestNotationLateOnlySpecialAliasRequiresOwnOccurrence(t *testing.T) {
 					if tc.extra != nil {
 						tc.extra(t, r)
 					}
-					if report {
+					if report && tc.carrier != "multiple-rest" {
 						assertEntries(t, []musicxml.Entry{tc.entry}, r.Report)
 					} else {
 						assertEntries(t, nil, r.Report)
@@ -326,7 +334,7 @@ func TestNotationLateOnlySpecialAliasRequiresOwnOccurrence(t *testing.T) {
 	}
 }
 
-func TestNotationTimeChildLossUsesLateSourceOccurrence(t *testing.T) {
+func TestNotationRetainedTimeChildUsesLateSourceOccurrence(t *testing.T) {
 	t.Parallel()
 	for _, alias := range []bool{false, true} {
 		for _, tw := range []bool{false, true} {
@@ -385,14 +393,7 @@ func TestNotationTimeChildLossUsesLateSourceOccurrence(t *testing.T) {
 					assert.Equal(t, measure.MustNew(meter.ThreeFour()).MustWithBarCount(1).String(), gridText(part))
 					assert.Equal(t, [][]ev{{at("0/1", "rest", "m:1")}}, allEvents(t, part))
 					assert.Equal(t, []musicxml.VoiceSource{fromFile("v")}, sources(t, part))
-					if report {
-						assertEntries(t, []musicxml.Entry{
-							loss("attributes/time", onStaff(m1("0"), 2), 0, child("beat-type")),
-							loss("time/beats", onStaff(m1("0"), 2), 0, musicxml.Component{Text: true}),
-						}, r.Report)
-					} else {
-						assertEntries(t, nil, r.Report)
-					}
+					assertEntries(t, nil, r.Report)
 				})
 			}
 		}
