@@ -88,6 +88,10 @@ func (b *notationBuilder) tupletCandidate(ms []TupletMarker, status RhythmStatus
 	}
 	b.tupletMembers(&g)
 	g.Reading = readTuplet(ms)
+	// Source evidence follows document order even when musical endpoints do not.
+	for _, status := range []*RhythmStatus{&g.Endpoints, &g.Membership, &g.Reading.CountsReading, &g.Reading.ActualReading, &g.Reading.NormalReading, &g.Reading.ScaleReading} {
+		slices.SortStableFunc(status.Related, b.sourceOrder)
+	}
 	b.state.tuplets = append(b.state.tuplets, g)
 }
 func (b *notationBuilder) tupletMembers(g *TupletGroup) {
@@ -97,12 +101,19 @@ func (b *notationBuilder) tupletMembers(g *TupletGroup) {
 	}
 	a, z := b.state.notes[b.state.noteIndex[g.Start]], b.state.notes[b.state.noteIndex[g.Stop]]
 	ae, ze := b.byNode[g.Start], b.byNode[g.Stop]
-	if a.Chord || z.Chord {
-		g.Membership = rhythmStatus(score.ResolutionUnavailable, "tuplet-chord-membership-unavailable", g.Start, g.Stop)
-		return
-	}
 	if ae.voice.Target == 0 || ae.voice.Target != ze.voice.Target || a.Cue != z.Cue || a.Grace || z.Grace {
 		g.Membership = rhythmStatus(score.ResolutionUnavailable, "tuplet-context-unavailable", g.Start, g.Stop)
+		return
+	}
+	if a.Chord || z.Chord {
+		var obstacles []score.StructureID
+		if a.Chord {
+			obstacles = append(obstacles, g.Start)
+		}
+		if z.Chord {
+			obstacles = append(obstacles, g.Stop)
+		}
+		g.Membership = rhythmStatus(score.ResolutionUnavailable, "tuplet-chord-membership-unavailable", obstacles...)
 		return
 	}
 	lo, hi := b.absolutePoint(a.Time.Start), b.absolutePoint(z.Time.Start)
