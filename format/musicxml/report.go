@@ -173,7 +173,7 @@ type Entry struct {
 	Kind EntryKind
 	// Element is the element of the parsed document.
 	Element Element
-	// Components names the attributes and child elements of the element that
+	// Components names the attributes, own character data, and child elements that
 	// are not transferred, in the order of the document; losses only. It is
 	// empty when the element is not transferred at all.
 	Components []Component
@@ -245,7 +245,7 @@ func (e Element) Equal(other Element) bool {
 	return e == other
 }
 
-// Component is an attribute or a child element of an element. Components are
+// Component is an attribute, child element, or the own character data of an element. Components are
 // comparable with ==, which matches Equal.
 type Component struct {
 	// Name is the name of the attribute or child element. Attribute names
@@ -253,10 +253,16 @@ type Component struct {
 	Name string
 	// Attribute reports whether the component is an attribute.
 	Attribute bool
+	// Text identifies the element's own untransferred character data.
+	Text bool
 }
 
-// String returns "@" + Name for an attribute and Name for a child element.
+// String returns "#text" for character data, "@" + Name for an attribute,
+// and Name for a child element. Text takes precedence in manually mixed DTOs.
 func (c Component) String() string {
+	if c.Text {
+		return "#text"
+	}
 	if c.Attribute {
 		return "@" + c.Name
 	}

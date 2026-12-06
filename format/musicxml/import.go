@@ -261,5 +261,10 @@ func importDocument(doc gomusicxml.Document, cfg config) (*Result, error) {
 		return nil, err
 	}
 	res.Report = rep
+	var nb notationBuilder
+	res.Notation, err = nb.finish(doc, im, res)
+	if err != nil {
+		return nil, err
+	}
 	return res, nil
 }

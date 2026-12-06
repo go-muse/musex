@@ -427,6 +427,9 @@ func (p *partState) cell(k voiceKey, voice track.VoiceID, m *measureState) ([]*e
 	}
 	sortEvents(evs)
 	var out []*event.Event
+	if p.notationPlaces == nil {
+		p.notationPlaces = make(map[track.Place]int)
+	}
 	for _, ev := range evs {
 		fail := func(err error) error {
 			e := fromMusex(err)
@@ -444,6 +447,7 @@ func (p *partState) cell(k voiceKey, voice track.VoiceID, m *measureState) ([]*e
 			if err != nil {
 				return nil, fail(err)
 			}
+			p.notationPlaces[track.Place{Voice: voice, Bar: m.bar, Index: len(out)}] = 0
 			out = append(out, r)
 		}
 		var c event.Content
@@ -488,6 +492,21 @@ func (p *partState) cell(k voiceKey, voice track.VoiceID, m *measureState) ([]*e
 			place := track.Place{Voice: voice, Bar: m.bar, Index: len(out)}
 			p.frames[track.Occurrence{Place: place, NoteIndex: slot}] = true
 		}
+		place := track.Place{Voice: voice, Bar: m.bar, Index: len(out)}
+		p.notationPlaces[place] = len(ev.notes)
+		for slot, source := range ev.sources {
+			if ev.rest {
+				slot = -1
+			}
+			var evidence []noteAddress
+			if ev.voiceEvidence != nil {
+				evidence = append(evidence, *ev.voiceEvidence)
+			}
+			if len(ev.sources) > 0 && source != ev.sources[0] && !ev.rest {
+				evidence = append(evidence, ev.sources[0])
+			}
+			p.sourceProjections = append(p.sourceProjections, sourceProjection{source: source, place: place, slot: slot, voice: ev.voice, evidence: evidence})
+		}
 		out = append(out, e)
 	}
 	return out, nil
@@ -498,11 +517,6 @@ func (p *partState) cell(k voiceKey, voice track.VoiceID, m *measureState) ([]*e
 func (im *importer) report() (*Report, error) {
 	recs := im.header.flatten(nil)
 	for _, p := range im.parts {
-		if !p.in.hasPart {
-			r := loss(Element{"part-list", "score-part"}, p.partWhere(), ReasonNoMeasures)
-			recs = append(recs, r)
-			continue
-		}
 		recs = p.blk.flatten(recs)
 		recs = append(recs, p.summaries()...)
 		for _, m := range p.measures {
