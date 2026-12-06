@@ -76,17 +76,16 @@ func TestNotationReportPartWithoutTrackRetainsStructure(t *testing.T) {
 	}
 }
 
-func TestNotationReportInstrumentRetainsOnlyUnimportedPayload(t *testing.T) {
+func TestNotationReportInstrumentRetainsTimbrePayload(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
 		name, xml string
-		children  []string
 	}{
-		{"instrument sound", "<instrument-sound>strings.violin</instrument-sound>", []string{"instrument-sound"}},
-		{"solo", "<solo/>", []string{"solo"}},
-		{"ensemble", "<ensemble>2</ensemble>", []string{"ensemble"}},
-		{"virtual instrument", "<virtual-instrument><virtual-library>library</virtual-library><virtual-name>violin</virtual-name></virtual-instrument>", []string{"virtual-instrument"}},
-		{"several remaining fields", "<instrument-sound>strings.violin</instrument-sound><solo/><virtual-instrument><virtual-name>violin</virtual-name></virtual-instrument>", []string{"instrument-sound", "solo", "virtual-instrument"}},
+		{"instrument sound", "<instrument-sound>strings.violin</instrument-sound>"},
+		{"solo", "<solo/>"},
+		{"ensemble", "<ensemble>2</ensemble>"},
+		{"virtual instrument", "<virtual-instrument><virtual-library>library</virtual-library><virtual-name>violin</virtual-name></virtual-instrument>"},
+		{"several remaining fields", "<instrument-sound>strings.violin</instrument-sound><solo/><virtual-instrument><virtual-name>violin</virtual-name></virtual-instrument>"},
 	}
 	for _, tt := range tests {
 		for _, tw := range []bool{false, true} {
@@ -102,17 +101,8 @@ func TestNotationReportInstrumentRetainsOnlyUnimportedPayload(t *testing.T) {
 				assert.Equal(t, musicxml.LabelInstrumentName, labels[0].Role)
 				require.NotEmpty(t, labels[0].Tokens)
 				assert.Equal(t, "Instrument", labels[0].Tokens[0].Text)
-				var components []musicxml.Component
-				for _, name := range tt.children {
-					components = append(components, child(name))
-				}
-				assertEntries(t, []musicxml.Entry{loss("score-part/score-instrument", partPlace("P1", 1), 0, components...)}, r.Report)
-				for _, entry := range r.Report.Entries() {
-					assert.NotEmpty(t, entry.Components, "retained instrument must not be reported as a whole-element loss")
-					assert.NotContains(t, entry.Components, attr("id"))
-					assert.NotContains(t, entry.Components, child("instrument-name"))
-					assert.NotContains(t, entry.Components, child("instrument-abbreviation"))
-				}
+				// 36.14 retains every local timbre component in the profile.
+				assertEntries(t, nil, r.Report)
 				s := notationStructure(t, r.Notation)
 				node, found, e := s.Node(owner)
 				require.NoError(t, e)
@@ -156,14 +146,14 @@ func TestNotationReportPartialCarriers(t *testing.T) {
 		name, partXML, data string
 		entry               musicxml.Entry
 	}{
-		{"MIDI instrument reference", `<midi-instrument id="I"><midi-channel>1</midi-channel></midi-instrument>`, "", loss("score-part/midi-instrument", partPlace("P1", 1), 0, child("midi-channel"))},
-		{"MIDI instrument children", `<midi-instrument id="I"><midi-channel>1</midi-channel><midi-name>Piano</midi-name><midi-bank>2</midi-bank><midi-program>3</midi-program></midi-instrument>`, "", loss("score-part/midi-instrument", partPlace("P1", 1), 0, child("midi-channel"), child("midi-name"), child("midi-bank"), child("midi-program"))},
-		{"MIDI device name", `<midi-device id="I">Device</midi-device>`, "", loss("score-part/midi-device", partPlace("P1", 1), 0, musicxml.Component{Text: true})},
-		{"MIDI device empty required name", `<midi-device id="I"/>`, "", loss("score-part/midi-device", partPlace("P1", 1), 0, musicxml.Component{Text: true})},
-		{"MIDI device whitespace name", "<midi-device id=\"I\"> </midi-device>", "", loss("score-part/midi-device", partPlace("P1", 1), 0, musicxml.Component{Text: true})},
-		{"MIDI device port before text", `<midi-device id="I" port="2">Device</midi-device>`, "", loss("score-part/midi-device", partPlace("P1", 1), 0, attr("port"), musicxml.Component{Text: true})},
-		{"clef real fields", "", attributes(`<clef id="clef"><sign>G</sign><line>2</line></clef>`), loss("attributes/clef", m1("0"), 0, child("sign"), child("line"))},
-		{"clef optional zero", "", attributes(`<clef id="clef"><sign>G</sign><line>2</line><clef-octave-change>0</clef-octave-change></clef>`), loss("attributes/clef", m1("0"), 0, child("sign"), child("line"), child("clef-octave-change"))},
+		{"MIDI instrument reference", `<midi-instrument id="I"><midi-channel>1</midi-channel></midi-instrument>`, "", musicxml.Entry{}},
+		{"MIDI instrument children", `<midi-instrument id="I"><midi-channel>1</midi-channel><midi-name>Piano</midi-name><midi-bank>2</midi-bank><midi-program>3</midi-program></midi-instrument>`, "", musicxml.Entry{}},
+		{"MIDI device name", `<midi-device id="I">Device</midi-device>`, "", musicxml.Entry{}},
+		{"MIDI device empty required name", `<midi-device id="I"/>`, "", musicxml.Entry{}},
+		{"MIDI device whitespace name", "<midi-device id=\"I\"> </midi-device>", "", musicxml.Entry{}},
+		{"MIDI device port before text", `<midi-device id="I" port="2">Device</midi-device>`, "", musicxml.Entry{}},
+		{"clef real fields", "", attributes(`<clef id="clef"><sign>G</sign><line>2</line></clef>`), musicxml.Entry{}},
+		{"clef optional zero", "", attributes(`<clef id="clef"><sign>G</sign><line>2</line><clef-octave-change>0</clef-octave-change></clef>`), musicxml.Entry{}},
 		{"words own ID", "", `<direction><direction-type><words id="words">Allegro</words></direction-type></direction>`, loss("direction-type/words", m1("0"), 0, musicxml.Component{Text: true})},
 		{"words own ID empty", "", `<direction><direction-type><words id="words"/></direction-type></direction>`, loss("direction-type/words", m1("0"), 0, musicxml.Component{Text: true})},
 		{"words own ID whitespace", "", `<direction><direction-type><words id="words"> </words></direction-type></direction>`, loss("direction-type/words", m1("0"), 0, musicxml.Component{Text: true})},
@@ -188,7 +178,11 @@ func TestNotationReportPartialCarriers(t *testing.T) {
 					assert.True(t, m.Cue)
 					assert.Equal(t, musicxml.MaterialPitch, m.Kind)
 				} else {
-					assertEntries(t, []musicxml.Entry{tt.entry}, r.Report)
+					if tt.entry.Kind == 0 {
+						assertEntries(t, nil, r.Report)
+					} else {
+						assertEntries(t, []musicxml.Entry{tt.entry}, r.Report)
+					}
 				}
 				for _, e := range r.Report.Entries() {
 					assertCanonicalReportComponents(t, e.Components)
@@ -202,14 +196,13 @@ func TestNotationReportTransposeComponents(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
 		name, payload string
-		components    []musicxml.Component
 	}{
-		{"required chromatic zero", `<chromatic>0</chromatic>`, []musicxml.Component{child("chromatic")}},
-		{"required chromatic value", `<chromatic>-2</chromatic>`, []musicxml.Component{child("chromatic")}},
-		{"optional diatonic zero", `<diatonic>0</diatonic><chromatic>0</chromatic>`, []musicxml.Component{child("diatonic"), child("chromatic")}},
-		{"optional octave zero", `<chromatic>0</chromatic><octave-change>0</octave-change>`, []musicxml.Component{child("chromatic"), child("octave-change")}},
-		{"double presence", `<chromatic>0</chromatic><double/>`, []musicxml.Component{child("chromatic"), child("double")}},
-		{"all remaining fields", `<diatonic>-1</diatonic><chromatic>-2</chromatic><octave-change>-1</octave-change><double above="no"/>`, []musicxml.Component{child("diatonic"), child("chromatic"), child("octave-change"), child("double")}},
+		{"required chromatic zero", `<chromatic>0</chromatic>`},
+		{"required chromatic value", `<chromatic>-2</chromatic>`},
+		{"optional diatonic zero", `<diatonic>0</diatonic><chromatic>0</chromatic>`},
+		{"optional octave zero", `<chromatic>0</chromatic><octave-change>0</octave-change>`},
+		{"double presence", `<chromatic>0</chromatic><double/>`},
+		{"all remaining fields", `<diatonic>-1</diatonic><chromatic>-2</chromatic><octave-change>-1</octave-change><double above="no"/>`},
 	}
 	for _, tt := range tests {
 		for _, tw := range []bool{false, true} {
@@ -217,9 +210,9 @@ func TestNotationReportTransposeComponents(t *testing.T) {
 				t.Parallel()
 				fixture := transposed([]string{`<transpose id="transpose" number="1">` + tt.payload + `</transpose>`}, c4w().withStaff("1"))
 				r := notationImport(t, fixture, tw, musicxml.WithPitchMode(musicxml.PitchWritten))
-				assertEntries(t, []musicxml.Entry{loss("attributes/transpose", onStaff(m1("0"), 1), 0, tt.components...)}, r.Report)
+				// Applicability restrictions do not lose the retained raw declaration.
+				assertEntries(t, nil, r.Report)
 				notationID(t, r.Notation, "transpose")
-				assertCanonicalReportComponents(t, r.Report.Entries()[0].Components)
 			})
 		}
 	}

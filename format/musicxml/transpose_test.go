@@ -114,21 +114,8 @@ func checkModeOutcome(t *testing.T, want modeOutcome, res *musicxml.Result, err 
 		assert.Equal(t, want.events[i], allEvents(t, p), "events of part %s", p.File.ID)
 		assertNoteSources(t, p)
 	}
-	// Exact residual fields are checked by TestNotationReportTransposeComponents.
-	// These musical scenarios retain exact reasons, places, counts and order.
+	// 36.14 retains all native transpose fields; restrictions remain in the profile.
 	actual := entriesOf(res.Report)
-	for i := range actual {
-		if actual[i].Element == element("attributes/transpose") {
-			require.NotEmpty(t, actual[i].Components)
-			assertCanonicalReportComponents(t, actual[i].Components)
-			for _, c := range actual[i].Components {
-				assert.False(t, c.Attribute)
-				assert.False(t, c.Text)
-				assert.Contains(t, []string{"diatonic", "chromatic", "octave-change", "double"}, c.Name)
-			}
-			actual[i].Components = nil
-		}
-	}
 	expected := want.entries
 	if expected == nil {
 		expected = []musicxml.Entry{}
@@ -141,16 +128,6 @@ const (
 	sounding = musicxml.PitchSounding
 	written  = musicxml.PitchWritten
 )
-
-// trLoss specifies the transpose loss locus and reason; exact Components are
-// checked independently by TestNotationReportTransposeComponents (36.10 §4.1).
-func trLoss(place musicxml.Place, reason musicxml.Reason) musicxml.Entry {
-	return loss("attributes/transpose", place, reason)
-}
-
-func notApplied(place musicxml.Place) musicxml.Entry {
-	return trLoss(place, musicxml.ReasonTranspositionNotApplied)
-}
 
 func whole1(what string) [][]ev { return [][]ev{{at("0/1", what, "w:1")}} }
 
@@ -166,89 +143,80 @@ func TestTranspositionControlExamples(t *testing.T) {
 			musicxml.WithInstruments(func(musicxml.FilePart) (*instrument.Instrument, error) { return inst, nil }),
 		}
 	}
-	p2 := func(p musicxml.Place) musicxml.Place { return inPart(p, "P2", 2) }
 
 	runTransposeCases(t, []transposeCase{
 		{
 			name:     "КП-28 (−1, −2): B flat 4 by sounding, C5 as written",
 			doc:      fromDoc(kp28()),
-			sounding: one(sounding, whole1("B(-1)4"), trLoss(m1("0"), 0)),
-			written:  one(written, whole1("C5"), trLoss(m1("0"), 0)),
+			sounding: one(sounding, whole1("B(-1)4")),
+			written:  one(written, whole1("C5")),
 		},
 		{
 			name:     "КП-28а (−1, −2, −1): B flat 3",
 			doc:      fromDoc(kp28a()),
-			sounding: one(sounding, whole1("B(-1)3"), trLoss(m1("0"), 0)),
-			written:  one(written, whole1("C5"), trLoss(m1("0"), 0)),
+			sounding: one(sounding, whole1("B(-1)3")),
+			written:  one(written, whole1("C5")),
 		},
 		{
 			name:     "КП-28б (−4, −7): F4 and B4",
 			doc:      fromDoc(kp28b()),
-			sounding: one(sounding, [][]ev{{at("0/1", "F4", "w:2"), at("1/2", "B4", "w:2")}}, trLoss(m1("0"), 0)),
-			written:  one(written, [][]ev{{at("0/1", "C5", "w:2"), at("1/2", "F(+1)5", "w:2")}}, trLoss(m1("0"), 0)),
+			sounding: one(sounding, [][]ev{{at("0/1", "F4", "w:2"), at("1/2", "B4", "w:2")}}),
+			written:  one(written, [][]ev{{at("0/1", "C5", "w:2"), at("1/2", "F(+1)5", "w:2")}}),
 		},
 		{
 			name:     "КП-28в (−5, −9): E flat 4",
 			doc:      fromDoc(kp28c()),
-			sounding: one(sounding, whole1("E(-1)4"), trLoss(m1("0"), 0)),
-			written:  one(written, whole1("C5"), trLoss(m1("0"), 0)),
+			sounding: one(sounding, whole1("E(-1)4")),
+			written:  one(written, whole1("C5")),
 		},
 		{
 			name:     "КП-28г chromatic −2 without diatonic: not applicable",
 			doc:      fromDoc(kp28d()),
-			sounding: one(written, whole1("C5"), notApplied(m1("0"))),
-			written:  one(written, whole1("C5"), trLoss(m1("0"), 0)),
+			sounding: one(written, whole1("C5")),
+			written:  one(written, whole1("C5")),
 		},
 		{
 			name:     "КП-28д chromatic −12 without diatonic: an octave down",
 			doc:      fromDoc(kp28e()),
-			sounding: one(sounding, whole1("C4"), trLoss(m1("0"), 0)),
-			written:  one(written, whole1("C5"), trLoss(m1("0"), 0)),
+			sounding: one(sounding, whole1("C4")),
+			written:  one(written, whole1("C5")),
 		},
 		{
-			name: "КП-28е a change of transposition in measure 2",
-			doc:  fromDoc(kp28f()),
-			sounding: one(sounding, [][]ev{{at("0/1", "B(-1)4", "w:1"), at("1/1", "C5", "w:1")}},
-				trLoss(m1("0"), 0), trLoss(m2("0"), 0)),
-			written: one(written, [][]ev{{at("0/1", "C5", "w:1"), at("1/1", "C5", "w:1")}},
-				trLoss(m1("0"), 0), trLoss(m2("0"), 0)),
+			name:     "КП-28е a change of transposition in measure 2",
+			doc:      fromDoc(kp28f()),
+			sounding: one(sounding, [][]ev{{at("0/1", "B(-1)4", "w:1"), at("1/1", "C5", "w:1")}}),
+			written:  one(written, [][]ev{{at("0/1", "C5", "w:1"), at("1/1", "C5", "w:1")}}),
 		},
 		{
-			name: "КП-28ж a transposition of staff 2 only",
-			doc:  fromDoc(kp28g()),
-			sounding: one(sounding, [][]ev{{at("0/1", "C5", "w:1")}, {at("0/1", "B(-1)4", "w:1")}},
-				trLoss(onStaff(m1("0"), 2), 0)),
-			written: one(written, [][]ev{{at("0/1", "C5", "w:1")}, {at("0/1", "C5", "w:1")}},
-				trLoss(onStaff(m1("0"), 2), 0)),
+			name:     "КП-28ж a transposition of staff 2 only",
+			doc:      fromDoc(kp28g()),
+			sounding: one(sounding, [][]ev{{at("0/1", "C5", "w:1")}, {at("0/1", "B(-1)4", "w:1")}}),
+			written:  one(written, [][]ev{{at("0/1", "C5", "w:1")}, {at("0/1", "C5", "w:1")}}),
 		},
 		{
 			name:     "КП-28з every note of a chord",
 			doc:      fromDoc(kp28h()),
-			sounding: one(sounding, whole1("B(-1)4 D5"), trLoss(m1("0"), 0)),
-			written:  one(written, whole1("C5 E5"), trLoss(m1("0"), 0)),
+			sounding: one(sounding, whole1("B(-1)4 D5")),
+			written:  one(written, whole1("C5 E5")),
 		},
 		{
-			name: "КП-28и correction in cents stays: B flat 3 +50, not B3 −50",
-			doc:  fromDoc(kp28i()),
-			sounding: one(sounding, whole1("B(-1)3{50}"),
-				trLoss(m1("0"), 0), conv("note/pitch", musicxml.ConversionMicrotoneCents, v1("0"))),
-			written: one(written, whole1("C4{50}"),
-				trLoss(m1("0"), 0), conv("note/pitch", musicxml.ConversionMicrotoneCents, v1("0"))),
+			name:     "КП-28и correction in cents stays: B flat 3 +50, not B3 −50",
+			doc:      fromDoc(kp28i()),
+			sounding: one(sounding, whole1("B(-1)3{50}"), conv("note/pitch", musicxml.ConversionMicrotoneCents, v1("0"))),
+			written:  one(written, whole1("C4{50}"), conv("note/pitch", musicxml.ConversionMicrotoneCents, v1("0"))),
 		},
 		{
 			name:     "КП-28и fractional alteration: B with −1/2 in octave 3",
 			doc:      fromDoc(kp28i()),
 			opts:     quarterTones,
-			sounding: one(sounding, whole1("B(-1/2)3"), trLoss(m1("0"), 0)),
-			written:  one(written, whole1("C(+1/2)4"), trLoss(m1("0"), 0)),
+			sounding: one(sounding, whole1("B(-1/2)3")),
+			written:  one(written, whole1("C(+1/2)4")),
 		},
 		{
-			name: "КП-28к concert score with an octave transposition",
-			doc:  fromDoc(kp28k()),
-			sounding: one(sounding, whole1("C4"),
-				trLoss(m1("0"), 0)),
-			written: one(written, whole1("C5"),
-				trLoss(m1("0"), 0)),
+			name:     "КП-28к concert score with an octave transposition",
+			doc:      fromDoc(kp28k()),
+			sounding: one(sounding, whole1("C4")),
+			written:  one(written, whole1("C5")),
 		},
 		{
 			name:     "КП-28л concert score with (−1, −2): Е-5 in both modes",
@@ -262,12 +230,12 @@ func TestTranspositionControlExamples(t *testing.T) {
 			sounding: modeOutcome{
 				events:  [][][]ev{whole1("C5"), whole1("E(-1)4")},
 				modes:   []musicxml.PitchMode{written, sounding},
-				entries: []musicxml.Entry{notApplied(m1("0")), trLoss(p2(m1("0")), 0)},
+				entries: []musicxml.Entry{},
 			},
 			written: modeOutcome{
 				events:  [][][]ev{whole1("C5"), whole1("C5")},
 				modes:   []musicxml.PitchMode{written, written},
-				entries: []musicxml.Entry{trLoss(m1("0"), 0), trLoss(p2(m1("0")), 0)},
+				entries: []musicxml.Entry{},
 			},
 		},
 		{
@@ -279,22 +247,20 @@ func TestTranspositionControlExamples(t *testing.T) {
 		{
 			name:     "КП-28о a transposition in the middle of the measure",
 			doc:      fromDoc(kp28o()),
-			sounding: one(sounding, [][]ev{{at("0/1", "C5", "w:2"), at("1/2", "B(-1)4", "w:2")}}, trLoss(m1("1/2"), 0)),
-			written:  one(written, [][]ev{{at("0/1", "C5", "w:2"), at("1/2", "C5", "w:2")}}, trLoss(m1("1/2"), 0)),
+			sounding: one(sounding, [][]ev{{at("0/1", "C5", "w:2"), at("1/2", "B(-1)4", "w:2")}}),
+			written:  one(written, [][]ev{{at("0/1", "C5", "w:2"), at("1/2", "C5", "w:2")}}),
 		},
 		{
 			name:     "КП-28п (−1, −12): not applicable",
 			doc:      fromDoc(kp28p()),
-			sounding: one(written, whole1("C5"), notApplied(m1("0"))),
-			written:  one(written, whole1("C5"), trLoss(m1("0"), 0)),
+			sounding: one(written, whole1("C5")),
+			written:  one(written, whole1("C5")),
 		},
 		{
-			name: "КП-28р the pitch of a grace note is transposed too",
-			doc:  fromDoc(kp28r()),
-			sounding: one(sounding, [][]ev{{atm("0/1", "B(-1)4", "w:8", "grace"), at("0/1", "B(-1)4", "w:1")}},
-				trLoss(m1("0"), 0)),
-			written: one(written, [][]ev{{atm("0/1", "C5", "w:8", "grace"), at("0/1", "C5", "w:1")}},
-				trLoss(m1("0"), 0)),
+			name:     "КП-28р the pitch of a grace note is transposed too",
+			doc:      fromDoc(kp28r()),
+			sounding: one(sounding, [][]ev{{atm("0/1", "B(-1)4", "w:8", "grace"), at("0/1", "B(-1)4", "w:1")}}),
+			written:  one(written, [][]ev{{atm("0/1", "C5", "w:8", "grace"), at("0/1", "C5", "w:1")}}),
 		},
 		{
 			name:     "КП-43а concert-score presence is retained",
@@ -323,46 +289,44 @@ func TestTranspositionRespelling(t *testing.T) {
 		{
 			name:     "all seven letters up a major second, across B–C",
 			doc:      fromDoc(docAllLettersUp()),
-			sounding: one(sounding, letters("D4", "E4", "F(+1)4", "G4", "A4", "B4", "C(+1)5"), trLoss(m1("0"), 0)),
-			written:  one(written, letters("C4", "D4", "E4", "F4", "G4", "A4", "B4"), trLoss(m1("0"), 0)),
+			sounding: one(sounding, letters("D4", "E4", "F(+1)4", "G4", "A4", "B4", "C(+1)5")),
+			written:  one(written, letters("C4", "D4", "E4", "F4", "G4", "A4", "B4")),
 		},
 		{
 			name:     "all seven letters down a major second, across C–B",
 			doc:      fromDoc(docAllLettersDown()),
-			sounding: one(sounding, letters("B(-1)4", "C5", "D5", "E(-1)5", "F5", "G5", "A5"), trLoss(m1("0"), 0)),
-			written:  one(written, letters("C5", "D5", "E5", "F5", "G5", "A5", "B5"), trLoss(m1("0"), 0)),
+			sounding: one(sounding, letters("B(-1)4", "C5", "D5", "E(-1)5", "F5", "G5", "A5")),
+			written:  one(written, letters("C5", "D5", "E5", "F5", "G5", "A5", "B5")),
 		},
 		{
-			name: "double accidentals after respelling",
-			doc:  fromDoc(docDoubleAccidentals()),
-			sounding: one(sounding, [][]ev{{at("0/1", "B(-2)4", "w:2"), at("1/2", "C(+2)5", "w:2")}},
-				trLoss(m1("0"), 0), trLoss(m1("1/2"), 0)),
-			written: one(written, [][]ev{{at("0/1", "C(-1)5", "w:2"), at("1/2", "B(+1)4", "w:2")}},
-				trLoss(m1("0"), 0), trLoss(m1("1/2"), 0)),
+			name:     "double accidentals after respelling",
+			doc:      fromDoc(docDoubleAccidentals()),
+			sounding: one(sounding, [][]ev{{at("0/1", "B(-2)4", "w:2"), at("1/2", "C(+2)5", "w:2")}}),
+			written:  one(written, [][]ev{{at("0/1", "C(-1)5", "w:2"), at("1/2", "B(+1)4", "w:2")}}),
 		},
 		{
 			name:     "two octaves and a second down",
 			doc:      fromDoc(docOctavesDown()),
-			sounding: one(sounding, whole1("B(-1)2"), trLoss(m1("0"), 0)),
-			written:  one(written, whole1("C5"), trLoss(m1("0"), 0)),
+			sounding: one(sounding, whole1("B(-1)2")),
+			written:  one(written, whole1("C5")),
 		},
 		{
 			name:     "diminished second down: alteration changes by −2 at most, applicable",
 			doc:      fromDoc(docDiminishedSecondDown()),
-			sounding: one(sounding, whole1("B(-2)4"), trLoss(m1("0"), 0)),
-			written:  one(written, whole1("C5"), trLoss(m1("0"), 0)),
+			sounding: one(sounding, whole1("B(-2)4")),
+			written:  one(written, whole1("C5")),
 		},
 		{
 			name:     "an octave and a second up",
 			doc:      fromDoc(docOctavesUp()),
-			sounding: one(sounding, whole1("D5"), trLoss(m1("0"), 0)),
-			written:  one(written, whole1("C4"), trLoss(m1("0"), 0)),
+			sounding: one(sounding, whole1("D5")),
+			written:  one(written, whole1("C4")),
 		},
 		{
 			name:     "augmented second: alteration changes by 2 at most, applicable",
 			doc:      fromDoc(docAugmentedSecond()),
-			sounding: one(sounding, whole1("D(+1)5"), trLoss(m1("0"), 0)),
-			written:  one(written, whole1("C5"), trLoss(m1("0"), 0)),
+			sounding: one(sounding, whole1("D(+1)5")),
+			written:  one(written, whole1("C5")),
 		},
 	})
 }
@@ -373,117 +337,108 @@ func TestTranspositionRespelling(t *testing.T) {
 func TestTranspositionInForce(t *testing.T) {
 	t.Parallel()
 
-	m3 := barPlace(3, "3", 3, "0")
-
 	runTransposeCases(t, []transposeCase{
 		{
 			name:     "a transpose after a backup acts on an earlier note at the same position",
 			doc:      fromDoc(docTransposeAfterBackup()),
-			sounding: one(sounding, [][]ev{{at("0/1", "B(-1)4", "w:1")}, {at("0/1", "B(-1)4", "w:1")}}, trLoss(m1("0"), 0)),
-			written:  one(written, [][]ev{{at("0/1", "C5", "w:1")}, {at("0/1", "C5", "w:1")}}, trLoss(m1("0"), 0)),
+			sounding: one(sounding, [][]ev{{at("0/1", "B(-1)4", "w:1")}, {at("0/1", "B(-1)4", "w:1")}}),
+			written:  one(written, [][]ev{{at("0/1", "C5", "w:1")}, {at("0/1", "C5", "w:1")}}),
 		},
 		{
 			name:     "two transposes in one attributes: the last acts",
 			doc:      fromDoc(docTwoTransposesInOneAttributes()),
-			sounding: one(sounding, whole1("E(-1)4"), trLoss(m1("0"), 0), trLoss(m1("0"), 0)),
-			written:  one(written, whole1("C5"), trLoss(m1("0"), 0), trLoss(m1("0"), 0)),
+			sounding: one(sounding, whole1("E(-1)4")),
+			written:  one(written, whole1("C5")),
 		},
 		{
 			name:     "two transposes at one position in two attributes: the last acts",
 			doc:      fromDoc(docTwoTransposesAtOnePosition()),
-			sounding: one(sounding, whole1("E(-1)4"), trLoss(m1("0"), 0), trLoss(m1("0"), 0)),
-			written:  one(written, whole1("C5"), trLoss(m1("0"), 0), trLoss(m1("0"), 0)),
+			sounding: one(sounding, whole1("E(-1)4")),
+			written:  one(written, whole1("C5")),
 		},
 		{
 			name:     "a note without staff is on staff 1",
 			doc:      fromDoc(docStaffOneWithoutStaff()),
-			sounding: one(sounding, whole1("B(-1)4"), trLoss(onStaff(m1("0"), 1), 0)),
-			written:  one(written, whole1("C5"), trLoss(onStaff(m1("0"), 1), 0)),
+			sounding: one(sounding, whole1("B(-1)4")),
+			written:  one(written, whole1("C5")),
 		},
 		{
 			name:     "a transpose of staff 2 does not act on a note without staff",
 			doc:      fromDoc(docStaffTwoWithoutStaff()),
-			sounding: one(sounding, whole1("C5"), trLoss(onStaff(m1("0"), 2), 0)),
-			written:  one(written, whole1("C5"), trLoss(onStaff(m1("0"), 2), 0)),
+			sounding: one(sounding, whole1("C5")),
+			written:  one(written, whole1("C5")),
 		},
 		{
-			name: "a transpose without number replaces the transpose of a staff",
-			doc:  fromDoc(docAllStavesAfterOne()),
-			sounding: one(sounding, [][]ev{{at("0/1", "B(-1)4", "w:1")}, {at("0/1", "B(-1)4", "w:1")}},
-				trLoss(onStaff(m1("0"), 2), 0), trLoss(m1("0"), 0)),
-			written: one(written, [][]ev{{at("0/1", "C5", "w:1")}, {at("0/1", "C5", "w:1")}},
-				trLoss(onStaff(m1("0"), 2), 0), trLoss(m1("0"), 0)),
+			name:     "a transpose without number replaces the transpose of a staff",
+			doc:      fromDoc(docAllStavesAfterOne()),
+			sounding: one(sounding, [][]ev{{at("0/1", "B(-1)4", "w:1")}, {at("0/1", "B(-1)4", "w:1")}}),
+			written:  one(written, [][]ev{{at("0/1", "C5", "w:1")}, {at("0/1", "C5", "w:1")}}),
 		},
 		{
-			name: "a transpose of a staff after a transpose without number",
-			doc:  fromDoc(docOneAfterAllStaves()),
-			sounding: one(sounding, [][]ev{{at("0/1", "B(-1)4", "w:1")}, {at("0/1", "E(-1)4", "w:1")}},
-				trLoss(m1("0"), 0), trLoss(onStaff(m1("0"), 2), 0)),
-			written: one(written, [][]ev{{at("0/1", "C5", "w:1")}, {at("0/1", "C5", "w:1")}},
-				trLoss(m1("0"), 0), trLoss(onStaff(m1("0"), 2), 0)),
+			name:     "a transpose of a staff after a transpose without number",
+			doc:      fromDoc(docOneAfterAllStaves()),
+			sounding: one(sounding, [][]ev{{at("0/1", "B(-1)4", "w:1")}, {at("0/1", "E(-1)4", "w:1")}}),
+			written:  one(written, [][]ev{{at("0/1", "C5", "w:1")}, {at("0/1", "C5", "w:1")}}),
 		},
 		{
-			name: "a transposition acts in the following measures until the next",
-			doc:  fromDoc(docTransposeContinues()),
-			sounding: one(sounding, [][]ev{{at("0/1", "B(-1)4", "w:1"), at("1/1", "B(-1)4", "w:1"), at("2/1", "E(-1)4", "w:1")}},
-				trLoss(m1("0"), 0), trLoss(m3, 0)),
-			written: one(written, [][]ev{{at("0/1", "C5", "w:1"), at("1/1", "C5", "w:1"), at("2/1", "C5", "w:1")}},
-				trLoss(m1("0"), 0), trLoss(m3, 0)),
+			name:     "a transposition acts in the following measures until the next",
+			doc:      fromDoc(docTransposeContinues()),
+			sounding: one(sounding, [][]ev{{at("0/1", "B(-1)4", "w:1"), at("1/1", "B(-1)4", "w:1"), at("2/1", "E(-1)4", "w:1")}}),
+			written:  one(written, [][]ev{{at("0/1", "C5", "w:1"), at("1/1", "C5", "w:1"), at("2/1", "C5", "w:1")}}),
 		},
 	})
 }
 
 // TestInapplicableTransposition checks П-26в, Р-24в, Р-24к and Т-1: the
-// whole part stays as written, every transpose of it has the reason, and
-// in the written mode no transpose has a reason.
+// whole part stays as written. 36.14 reads restrictions through the profile
+// and retains the complete source instead of recording a fictitious loss.
 func TestInapplicableTransposition(t *testing.T) {
 	t.Parallel()
 
-	m3 := barPlace(3, "3", 3, "0")
 	allC5 := [][]ev{{at("0/1", "C5", "w:1"), at("1/1", "C5", "w:1"), at("2/1", "C5", "w:1")}}
 
 	runTransposeCases(t, []transposeCase{
 		{
 			name:     "fractional chromatic",
 			doc:      fromDoc(docFractionalChromatic()),
-			sounding: one(written, whole1("C5"), notApplied(m1("0"))),
-			written:  one(written, whole1("C5"), trLoss(m1("0"), 0)),
+			sounding: one(written, whole1("C5")),
+			written:  one(written, whole1("C5")),
 		},
 		{
 			name:     "chromatic NaN without concert-score: not applicable, not Е-5",
 			doc:      withChromatic(kp28(), math.NaN()),
-			sounding: one(written, whole1("C5"), notApplied(m1("0"))),
-			written:  one(written, whole1("C5"), trLoss(m1("0"), 0)),
+			sounding: one(written, whole1("C5")),
+			written:  one(written, whole1("C5")),
 		},
 		{
 			name:     "chromatic +Inf without concert-score: not applicable, not Е-5",
 			doc:      withChromatic(kp28(), math.Inf(1)),
-			sounding: one(written, whole1("C5"), notApplied(m1("0"))),
-			written:  one(written, whole1("C5"), trLoss(m1("0"), 0)),
+			sounding: one(written, whole1("C5")),
+			written:  one(written, whole1("C5")),
 		},
 		{
 			name:     "alteration would change by 3: not applicable",
 			doc:      fromDoc(docSecondOfFour()),
-			sounding: one(written, whole1("C5"), notApplied(m1("0"))),
-			written:  one(written, whole1("C5"), trLoss(m1("0"), 0)),
+			sounding: one(written, whole1("C5")),
+			written:  one(written, whole1("C5")),
 		},
 		{
 			name:     "alteration would change by −3: not applicable",
 			doc:      fromDoc(docSecondOfFourDown()),
-			sounding: one(written, whole1("C5"), notApplied(m1("0"))),
-			written:  one(written, whole1("C5"), trLoss(m1("0"), 0)),
+			sounding: one(written, whole1("C5")),
+			written:  one(written, whole1("C5")),
 		},
 		{
 			name:     "an inapplicable transpose in the last measure keeps the first measures as written",
 			doc:      fromDoc(docLateInapplicable()),
-			sounding: one(written, allC5, notApplied(m1("0")), notApplied(m3)),
-			written:  one(written, allC5, trLoss(m1("0"), 0), trLoss(m3, 0)),
+			sounding: one(written, allC5),
+			written:  one(written, allC5),
 		},
 		{
 			name:     "an inapplicable transpose overridden at the same position still counts",
 			doc:      fromDoc(docInapplicableOverridden()),
-			sounding: one(written, whole1("C5"), notApplied(m1("0")), notApplied(m1("0"))),
-			written:  one(written, whole1("C5"), trLoss(m1("0"), 0), trLoss(m1("0"), 0)),
+			sounding: one(written, whole1("C5")),
+			written:  one(written, whole1("C5")),
 		},
 	})
 }
@@ -513,10 +468,10 @@ func TestConcertScore(t *testing.T) {
 			written:  refused(musicxml.ErrInconsistent, refusalPlace(1, "1", "0")),
 		},
 		{
-			name:     "for-part is a loss without reason",
+			name:     "for-part raw declaration is retained",
 			doc:      fromDoc(docForPart()),
-			sounding: one(sounding, whole1("C5"), loss("attributes/for-part", m1("0"), 0)),
-			written:  one(written, whole1("C5"), loss("attributes/for-part", m1("0"), 0)),
+			sounding: one(sounding, whole1("C5")),
+			written:  one(written, whole1("C5")),
 		},
 	})
 }
@@ -532,12 +487,12 @@ func TestTranspositionRefusals(t *testing.T) {
 			name:     "only the written pitch is expressible: Е-9 by sounding",
 			doc:      fromDoc(docSoundingNotExpressible()),
 			sounding: refused(musicxml.ErrNoteNotAdmitted, note0),
-			written:  one(written, whole1("C(+2)5"), trLoss(m1("0"), 0)),
+			written:  one(written, whole1("C(+2)5")),
 		},
 		{
 			name:     "only the sounding pitch is expressible: Е-9 as written",
 			doc:      fromDoc(docWrittenNotExpressible()),
-			sounding: one(sounding, whole1("C(+1)5"), trLoss(m1("0"), 0)),
+			sounding: one(sounding, whole1("C(+1)5")),
 			written:  refused(musicxml.ErrNoteNotAdmitted, note0),
 		},
 		{
@@ -550,14 +505,13 @@ func TestTranspositionRefusals(t *testing.T) {
 			name:     "Е-9 of a note under a transpose later in the document",
 			doc:      fromDoc(docNotExpressibleByLaterTranspose()),
 			sounding: refused(musicxml.ErrNoteNotAdmitted, note0),
-			written: one(written, [][]ev{{at("0/1", "C(+2)5", "w:1")}, {at("0/1", "rest", "w:1")}},
-				trLoss(m1("0"), 0)),
+			written:  one(written, [][]ev{{at("0/1", "C(+2)5", "w:1")}, {at("0/1", "rest", "w:1")}}),
 		},
 		{
 			name:     "octave of the sounding note outside int: Е-10",
 			doc:      fromDoc(docHugeOctaveChange()),
 			sounding: refused(musicxml.ErrOutOfRange, note0),
-			written:  one(written, whole1("C5"), trLoss(m1("0"), 0)),
+			written:  one(written, whole1("C5")),
 		},
 	})
 }
