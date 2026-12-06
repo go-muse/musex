@@ -101,6 +101,9 @@ func TestElementAndComponentText(t *testing.T) {
 		{"child element", musicxml.Component{Name: "segno"}, "segno"},
 		{"namespaced attribute", musicxml.Component{Name: "xml:lang", Attribute: true}, "@xml:lang"},
 		{"zero component", musicxml.Component{}, ""},
+		{"own text", musicxml.Component{Text: true}, "#text"},
+		{"text before attribute", musicxml.Component{Name: "port", Attribute: true, Text: true}, "#text"},
+		{"text before child", musicxml.Component{Name: "words", Text: true}, "#text"},
 	}
 	for _, tt := range components {
 		t.Run("Component "+tt.name, func(t *testing.T) {
@@ -141,6 +144,10 @@ func TestComparableRecordsEqual(t *testing.T) {
 		{"attribute and child element", musicxml.Component{Name: "segno", Attribute: true}, musicxml.Component{Name: "segno"}},
 		{"another name", musicxml.Component{Name: "coda"}, musicxml.Component{Name: "segno"}},
 		{"zero", musicxml.Component{}, musicxml.Component{}},
+		{"text and zero", musicxml.Component{Text: true}, musicxml.Component{}},
+		{"same text", musicxml.Component{Text: true}, musicxml.Component{Text: true}},
+		{"mixed text preserves name", musicxml.Component{Text: true}, musicxml.Component{Name: "port", Text: true}},
+		{"mixed text preserves attribute", musicxml.Component{Name: "port", Text: true}, musicxml.Component{Name: "port", Attribute: true, Text: true}},
 	}
 	for _, tt := range components {
 		t.Run("Component "+tt.name, func(t *testing.T) {
@@ -259,6 +266,7 @@ func TestEntryEqual(t *testing.T) {
 		{"element parent", base(), with(func(e *musicxml.Entry) { e.Element.Parent = "direction-type" }), false},
 		{"element name", base(), with(func(e *musicxml.Entry) { e.Element.Name = "coda" }), false},
 		{"component name", base(), with(func(e *musicxml.Entry) { e.Components[1].Name = "fermata" }), false},
+		{"component text flag", base(), with(func(e *musicxml.Entry) { e.Components[0].Text = true }), false},
 		{"component attribute flag", base(), with(func(e *musicxml.Entry) { e.Components[0].Attribute = false }), false},
 		{"component order", base(), with(func(e *musicxml.Entry) {
 			e.Components[0], e.Components[1] = e.Components[1], e.Components[0]

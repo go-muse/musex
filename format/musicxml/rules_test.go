@@ -323,7 +323,7 @@ func TestMeasurePlaces(t *testing.T) {
 			sources: []musicxml.VoiceSource{fromFile("1"), fromFile("2")},
 			events:  [][]ev{{at("0/1", "C4 E4", "w:2"), at("1/2", "D4", "w:2")}, {at("0/1", "C3", "w:1")}},
 			entries: []musicxml.Entry{
-				loss("attributes/clef", onStaff(m1("0"), 2), 0),
+				loss("attributes/clef", onStaff(m1("0"), 2), 0, child("sign"), child("line")),
 				loss("note/lyric", onStaff(v1("0"), 1), 0),
 				loss("note/tie", onStaff(v1("1/2"), 1), musicxml.ReasonNoNextNote),
 				loss("note/lyric", onStaff(voiced(m1("0"), "2"), 2), 0),
