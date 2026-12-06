@@ -250,7 +250,7 @@ func (e *sourceElement) carrier() bool {
 		return true
 	}
 	switch e.name {
-	case "beam", "tuplet", "multiple-rest", "part-link", "part-list", "score-part", "part-group", "part", "measure", "score-instrument", "player", "print", "grouping", "link", "bookmark", "attributes", "backup", "divisions", "slash", "forward", "harmony", "direction", "direction-type", "sound", "barline", "measure-style", "dashes", "bracket", "wavy-line", "staff-divide", "image", "part-symbol", "staff-details", "line-detail", "staff-size", "staves", "instruments", "key", "time", "clef", "transpose", "offset":
+	case "tie", "tied", "slur", "glissando", "slide", "fermata", "arpeggiate", "non-arpeggiate", "grace", "beam", "tuplet", "multiple-rest", "part-link", "part-list", "score-part", "part-group", "part", "measure", "score-instrument", "player", "print", "grouping", "link", "bookmark", "attributes", "backup", "divisions", "slash", "forward", "harmony", "direction", "direction-type", "sound", "barline", "measure-style", "dashes", "bracket", "wavy-line", "staff-divide", "image", "part-symbol", "staff-details", "line-detail", "staff-size", "staves", "instruments", "key", "time", "clef", "transpose", "offset":
 		return true
 	case "group":
 		return e.parent != nil && e.parent.name == "score-part"
@@ -374,6 +374,7 @@ func (b *notationBuilder) finish(doc gomusicxml.Document, im *importer, res *Res
 	b.projections(im, res)
 	b.materials(im, res)
 	b.rhythm()
+	b.buildNoteRelations()
 	b.indexDefinitions()
 	b.references()
 	b.anchors()
