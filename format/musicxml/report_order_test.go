@@ -20,7 +20,7 @@ func reportOrderEntries() []musicxml.Entry {
 		loss("score/work", headerPlace(), 0),
 		loss("score/credit", headerPlace(), 0),
 		loss("score-part/score-instrument", partPlace("P1", 1), 0, child("instrument-sound")),
-		loss("score-part/midi-instrument", partPlace("P1", 1), 0),
+		loss("score-part/midi-instrument", partPlace("P1", 1), 0, child("midi-channel")),
 		loss("measure/note", v1("1/4"), 0, attr("attack")),
 		conv("measure/note", musicxml.ConversionGapRest, v1("0")),
 		conv("measure/note", musicxml.ConversionWrittenMismatch, v1("1/4")),

@@ -19,6 +19,11 @@ func TestNotationReportPreservedStructureIsNotLost(t *testing.T) {
 		elements []string
 	}{
 		{"note staff", onePart(bar1(attributes("<staves>2</staves>"), c4("2", "half").withStaff("1"), c4("2", "half").withStaff("2"))), []string{"note/staff", "attributes/staves"}},
+		{"MIDI reference without payload", func() xdoc {
+			d := onePart(bar1(c4w()))
+			d.scoreParts = []string{scorePart("P1", "Part", `<score-instrument id="I"><instrument-name>Instrument</instrument-name></score-instrument><midi-instrument id="I"/>`)}
+			return d
+		}(), []string{"score-part/midi-instrument"}},
 		{"instrument count", onePart(bar1(attributes("<instruments>2</instruments>"), c4w())), []string{"attributes/instruments"}},
 		{"grouping", onePart(bar1(`<grouping type="start" number="a" member-of="form"><feature type="shape">A</feature></grouping>`, c4w(), `<grouping type="stop" number="a" member-of="form"><feature type="end">B</feature></grouping>`)), []string{"measure/grouping", "grouping/feature"}},
 		{"link and bookmark", onePart(bar1(`<bookmark id="mark" name="start"/>`, c4("2", "half"), notationLink("#mark", ` name="back"`), c4("2", "half"))), []string{"measure/link", "measure/bookmark"}},
@@ -114,5 +119,172 @@ func TestNotationReportInstrumentRetainsOnlyUnimportedPayload(t *testing.T) {
 				assert.Equal(t, score.StructureInstrument, node.Kind)
 			})
 		}
+	}
+}
+
+// assertCanonicalReportComponents checks the public Import forms and ordering,
+// independently of the payload classification implemented by the adapter.
+func assertCanonicalReportComponents(t *testing.T, components []musicxml.Component) {
+	t.Helper()
+	seen := make(map[musicxml.Component]bool)
+	stage := 0
+	for _, c := range components {
+		assert.False(t, seen[c], "duplicate component: %#v", c)
+		seen[c] = true
+		next := 2
+		switch {
+		case c.Text:
+			assert.Empty(t, c.Name)
+			assert.False(t, c.Attribute)
+			next = 1
+		case c.Attribute:
+			assert.NotEmpty(t, c.Name)
+			next = 0
+		default:
+			assert.NotEmpty(t, c.Name)
+		}
+		assert.NotContains(t, []string{"value", "#text", "Track", "projection"}, c.Name)
+		assert.GreaterOrEqual(t, next, stage, "attributes, own text, then children")
+		stage = next
+	}
+}
+
+func TestNotationReportPartialCarriers(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name, partXML, data string
+		entry               musicxml.Entry
+	}{
+		{"MIDI instrument reference", `<midi-instrument id="I"><midi-channel>1</midi-channel></midi-instrument>`, "", loss("score-part/midi-instrument", partPlace("P1", 1), 0, child("midi-channel"))},
+		{"MIDI instrument children", `<midi-instrument id="I"><midi-channel>1</midi-channel><midi-name>Piano</midi-name><midi-bank>2</midi-bank><midi-program>3</midi-program></midi-instrument>`, "", loss("score-part/midi-instrument", partPlace("P1", 1), 0, child("midi-channel"), child("midi-name"), child("midi-bank"), child("midi-program"))},
+		{"MIDI device name", `<midi-device id="I">Device</midi-device>`, "", loss("score-part/midi-device", partPlace("P1", 1), 0, musicxml.Component{Text: true})},
+		{"MIDI device empty required name", `<midi-device id="I"/>`, "", loss("score-part/midi-device", partPlace("P1", 1), 0, musicxml.Component{Text: true})},
+		{"MIDI device whitespace name", "<midi-device id=\"I\"> </midi-device>", "", loss("score-part/midi-device", partPlace("P1", 1), 0, musicxml.Component{Text: true})},
+		{"MIDI device port before text", `<midi-device id="I" port="2">Device</midi-device>`, "", loss("score-part/midi-device", partPlace("P1", 1), 0, attr("port"), musicxml.Component{Text: true})},
+		{"clef real fields", "", attributes(`<clef id="clef"><sign>G</sign><line>2</line></clef>`), loss("attributes/clef", m1("0"), 0, child("sign"), child("line"))},
+		{"clef optional zero", "", attributes(`<clef id="clef"><sign>G</sign><line>2</line><clef-octave-change>0</clef-octave-change></clef>`), loss("attributes/clef", m1("0"), 0, child("sign"), child("line"), child("clef-octave-change"))},
+		{"words own ID", "", `<direction><direction-type><words id="words">Allegro</words></direction-type></direction>`, loss("direction-type/words", m1("0"), 0, musicxml.Component{Text: true})},
+		{"words own ID empty", "", `<direction><direction-type><words id="words"/></direction-type></direction>`, loss("direction-type/words", m1("0"), 0, musicxml.Component{Text: true})},
+		{"words own ID whitespace", "", `<direction><direction-type><words id="words"> </words></direction-type></direction>`, loss("direction-type/words", m1("0"), 0, musicxml.Component{Text: true})},
+		{"words only parent retained", "", `<direction id="direction"><direction-type><words>Allegro</words></direction-type></direction>`, loss("direction-type/words", m1("0"), 0)},
+		{"empty words only parent retained", "", `<direction id="direction"><direction-type><words/></direction-type></direction>`, loss("direction-type/words", m1("0"), 0)},
+		{"cue only parent retained", "", c4w().String() + c4w().withChord().asCue().withAttrs(` id="note"`).String(), loss("note/cue", v1("0"), 0)},
+	}
+	for _, tt := range tests {
+		for _, tw := range []bool{false, true} {
+			t.Run(tt.name+"/"+fmt.Sprint(tw), func(t *testing.T) {
+				t.Parallel()
+				data := []any{tt.data, c4w()}
+				if tt.name == "cue only parent retained" {
+					data = []any{tt.data}
+				}
+				fixture := onePart(bar1(data...))
+				fixture.scoreParts = []string{scorePart("P1", "Part", `<score-instrument id="I"><instrument-name>Instrument</instrument-name></score-instrument>`+tt.partXML)}
+				r := notationImport(t, fixture, tw)
+				assertEntries(t, []musicxml.Entry{tt.entry}, r.Report)
+				for _, e := range r.Report.Entries() {
+					assertCanonicalReportComponents(t, e.Components)
+				}
+			})
+		}
+	}
+}
+
+func TestNotationReportTransposeComponents(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name, payload string
+		components    []musicxml.Component
+	}{
+		{"required chromatic zero", `<chromatic>0</chromatic>`, []musicxml.Component{child("chromatic")}},
+		{"required chromatic value", `<chromatic>-2</chromatic>`, []musicxml.Component{child("chromatic")}},
+		{"optional diatonic zero", `<diatonic>0</diatonic><chromatic>0</chromatic>`, []musicxml.Component{child("diatonic"), child("chromatic")}},
+		{"optional octave zero", `<chromatic>0</chromatic><octave-change>0</octave-change>`, []musicxml.Component{child("chromatic"), child("octave-change")}},
+		{"double presence", `<chromatic>0</chromatic><double/>`, []musicxml.Component{child("chromatic"), child("double")}},
+		{"all remaining fields", `<diatonic>-1</diatonic><chromatic>-2</chromatic><octave-change>-1</octave-change><double above="no"/>`, []musicxml.Component{child("diatonic"), child("chromatic"), child("octave-change"), child("double")}},
+	}
+	for _, tt := range tests {
+		for _, tw := range []bool{false, true} {
+			t.Run(tt.name+"/"+fmt.Sprint(tw), func(t *testing.T) {
+				t.Parallel()
+				fixture := transposed([]string{`<transpose id="transpose" number="1">` + tt.payload + `</transpose>`}, c4w().withStaff("1"))
+				r := notationImport(t, fixture, tw, musicxml.WithPitchMode(musicxml.PitchWritten))
+				assertEntries(t, []musicxml.Entry{loss("attributes/transpose", onStaff(m1("0"), 1), 0, tt.components...)}, r.Report)
+				notationID(t, r.Notation, "transpose")
+				assertCanonicalReportComponents(t, r.Report.Entries()[0].Components)
+			})
+		}
+	}
+}
+
+func TestNotationReportTextEqualityAndOwnership(t *testing.T) {
+	t.Parallel()
+	makeReport := func(id, text string) *musicxml.Report {
+		t.Helper()
+		return notationImport(t, onePart(bar1(`<direction><direction-type><words`+id+`>`+text+`</words></direction-type></direction>`, c4w())), false).Report
+	}
+	a := makeReport(` id="words"`, "Allegro")
+	b := makeReport(` id="words"`, "")
+	full := makeReport("", "Allegro")
+	require.Equal(t, []musicxml.Component{{Text: true}}, a.Entries()[0].Components)
+	assert.True(t, a.Equal(b), "Report identifies the lost part, not its text payload")
+	assert.True(t, b.Equal(a))
+	assert.False(t, a.Equal(full), "partial own-text loss differs from whole child loss")
+	for _, entries := range [][]musicxml.Entry{a.Entries(), a.ByKind(musicxml.EntryLoss), a.ByElement(element("direction-type/words")), a.ByPart(1)} {
+		require.Len(t, entries, 1)
+		entries[0].Components[0].Text = false
+		entries[0].Components[0].Name = "changed"
+		assert.Equal(t, []musicxml.Component{{Text: true}}, a.Entries()[0].Components)
+		assert.True(t, a.Equal(b), "mutating returned DTOs does not change Report")
+	}
+}
+
+func TestNotationReportDisabledKeepsStructureProblems(t *testing.T) {
+	t.Parallel()
+	for _, tw := range []bool{false, true} {
+		t.Run(fmt.Sprint(tw), func(t *testing.T) {
+			t.Parallel()
+			fixture := onePart(bar1(`<direction><direction-type><words id="words">Allegro</words></direction-type></direction>`, notationLink("#missing", ""), c4w()))
+			enabled := notationImport(t, fixture, tw)
+			disabled := notationImport(t, fixture, tw, musicxml.WithReport(false))
+			require.NotEmpty(t, enabled.Report.Entries())
+			require.NotNil(t, disabled.Report)
+			assertEntries(t, nil, disabled.Report)
+			want, e := enabled.Notation.Problems()
+			require.NoError(t, e)
+			require.NotEmpty(t, want)
+			actual, e := disabled.Notation.Problems()
+			require.NoError(t, e)
+			assert.Equal(t, want, actual)
+			links := notationSources(t, disabled.Notation, "link")
+			require.Len(t, links, 1)
+			notationProblem(t, disabled.Notation, links[0].Node, "reference-missing")
+		})
+	}
+}
+
+func TestNotationReportRetainedTextAndLayout(t *testing.T) {
+	t.Parallel()
+	for _, tw := range []bool{false, true} {
+		t.Run(fmt.Sprint(tw), func(t *testing.T) {
+			t.Parallel()
+			fixture := onePart(bar1(`<grouping type="single"><feature type="shape"> A </feature></grouping>`, c4w()))
+			fixture.scoreParts = []string{scorePart("P1", " Part ", `<part-name-display><display-text font-size="12" color="#000000"> Display </display-text></part-name-display>`)}
+			r := notationImport(t, fixture, tw)
+			assertEntries(t, nil, r.Report)
+			labels, e := r.Notation.Labels(notationID(t, r.Notation, "P1"))
+			require.NoError(t, e)
+			require.Len(t, labels, 2)
+			require.NotEmpty(t, labels[0].Tokens)
+			require.NotEmpty(t, labels[1].Tokens)
+			assert.Equal(t, " Part ", labels[0].Tokens[0].Text)
+			assert.Equal(t, " Display ", labels[1].Tokens[0].Text)
+			groups, e := r.Notation.Groupings()
+			require.NoError(t, e)
+			require.Len(t, groups, 1)
+			require.Len(t, groups[0].Features, 1)
+			assert.Equal(t, " A ", groups[0].Features[0].Text)
+			assertEntries(t, nil, notationImport(t, docLayoutOnly(), tw).Report)
+		})
 	}
 }

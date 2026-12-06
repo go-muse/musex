@@ -114,7 +114,27 @@ func checkModeOutcome(t *testing.T, want modeOutcome, res *musicxml.Result, err 
 		assert.Equal(t, want.events[i], allEvents(t, p), "events of part %s", p.File.ID)
 		assertNoteSources(t, p)
 	}
-	assertEntries(t, want.entries, res.Report)
+	// Exact residual fields are checked by TestNotationReportTransposeComponents.
+	// These musical scenarios retain exact reasons, places, counts and order.
+	actual := entriesOf(res.Report)
+	for i := range actual {
+		if actual[i].Element == element("attributes/transpose") {
+			require.NotEmpty(t, actual[i].Components)
+			assertCanonicalReportComponents(t, actual[i].Components)
+			for _, c := range actual[i].Components {
+				assert.False(t, c.Attribute)
+				assert.False(t, c.Text)
+				assert.Contains(t, []string{"diatonic", "chromatic", "octave-change", "double"}, c.Name)
+			}
+			actual[i].Components = nil
+		}
+	}
+	expected := want.entries
+	if expected == nil {
+		expected = []musicxml.Entry{}
+	}
+	assert.Equal(t, expected, actual)
+	assert.Equal(t, len(expected), res.Report.Len())
 }
 
 const (
@@ -122,7 +142,8 @@ const (
 	written  = musicxml.PitchWritten
 )
 
-// trLoss is the loss of a transpose.
+// trLoss specifies the transpose loss locus and reason; exact Components are
+// checked independently by TestNotationReportTransposeComponents (36.10 §4.1).
 func trLoss(place musicxml.Place, reason musicxml.Reason) musicxml.Entry {
 	return loss("attributes/transpose", place, reason)
 }
@@ -225,9 +246,9 @@ func TestTranspositionControlExamples(t *testing.T) {
 			name: "КП-28к concert score with an octave transposition",
 			doc:  fromDoc(kp28k()),
 			sounding: one(sounding, whole1("C4"),
-				loss("defaults/concert-score", headerPlace(), 0), trLoss(m1("0"), 0)),
+				trLoss(m1("0"), 0)),
 			written: one(written, whole1("C5"),
-				loss("defaults/concert-score", headerPlace(), 0), trLoss(m1("0"), 0)),
+				trLoss(m1("0"), 0)),
 		},
 		{
 			name:     "КП-28л concert score with (−1, −2): Е-5 in both modes",
@@ -276,10 +297,10 @@ func TestTranspositionControlExamples(t *testing.T) {
 				trLoss(m1("0"), 0)),
 		},
 		{
-			name:     "КП-43а concert-score is a loss without reason",
+			name:     "КП-43а concert-score presence is retained",
 			doc:      fromDoc(kp43()),
-			sounding: one(sounding, whole1("C4"), loss("defaults/concert-score", headerPlace(), 0)),
-			written:  one(written, whole1("C4"), loss("defaults/concert-score", headerPlace(), 0)),
+			sounding: one(sounding, whole1("C4")),
+			written:  one(written, whole1("C4")),
 		},
 	})
 }
@@ -471,7 +492,6 @@ func TestInapplicableTransposition(t *testing.T) {
 func TestConcertScore(t *testing.T) {
 	t.Parallel()
 
-	concert := loss("defaults/concert-score", headerPlace(), 0)
 	runTransposeCases(t, []transposeCase{
 		{
 			name:     "Е-5 names the staff of the transpose",
@@ -495,8 +515,8 @@ func TestConcertScore(t *testing.T) {
 		{
 			name:     "for-part is a loss without reason",
 			doc:      fromDoc(docForPart()),
-			sounding: one(sounding, whole1("C5"), concert, loss("attributes/for-part", m1("0"), 0)),
-			written:  one(written, whole1("C5"), concert, loss("attributes/for-part", m1("0"), 0)),
+			sounding: one(sounding, whole1("C5"), loss("attributes/for-part", m1("0"), 0)),
+			written:  one(written, whole1("C5"), loss("attributes/for-part", m1("0"), 0)),
 		},
 	})
 }
