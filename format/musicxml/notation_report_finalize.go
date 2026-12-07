@@ -55,7 +55,7 @@ func (b *notationBuilder) prepareReport() {
 	}
 	for i := len(b.elements) - 1; i >= 0; i-- {
 		e := b.elements[i]
-		saved := e.id != 0 || materialReportContainer(e)
+		saved := e.id != 0 || materialReportContainer(e) || pitchReportContainer(e) || pitchReportValue(reportParent(e), e.name) || pitchReportText(reportParent(e), e.name)
 		for _, c := range e.children {
 			saved = saved || b.reportRetained[c]
 		}
@@ -87,7 +87,7 @@ func (b *notationBuilder) reportEntries(r *rec) []Entry {
 		e = sourceTree(r.entry.Element.Name, r.structural.value, parent, nil, &all)
 		for i := len(all) - 1; i >= 0; i-- {
 			n := all[i]
-			saved := n.carrier()
+			saved := n.carrier() || pitchReportContainer(n) || pitchReportValue(reportParent(n), n.name) || pitchReportText(reportParent(n), n.name)
 			for _, c := range n.children {
 				saved = saved || b.reportRetained[c]
 			}
@@ -136,11 +136,11 @@ func (b *notationBuilder) remainingEntries(base Entry, e *sourceElement, selecte
 	n := node{value: e.value}
 	var parts []Component
 	for _, a := range n.attrs() {
-		if wanted(Component{Name: a, Attribute: true}) && !layoutAttrs[a] && !notationAddressAttr(parent, e.name, a) && (e.name != "grace" || a != "slash" || fieldText(e, "Slash") == nil || *fieldText(e, "Slash") != "no") {
+		if wanted(Component{Name: a, Attribute: true}) && !layoutAttrs[a] && !b.pitchReportAttribute(e, parent, a) && (e.name != "grace" || a != "slash" || fieldText(e, "Slash") == nil || *fieldText(e, "Slash") != "no") {
 			parts = append(parts, Component{Name: a, Attribute: true})
 		}
 	}
-	if wanted(Component{Text: true}) && ownText(e.value) && (parent != "note" || e.name != "type") && !noteRelationsReportText(parent, e.name) {
+	if wanted(Component{Text: true}) && ownText(e.value) && (parent != "note" || e.name != "type") && !noteRelationsReportText(parent, e.name) && !pitchReportText(parent, e.name) {
 		parts = append(parts, Component{Text: true})
 	}
 	seen := make(map[string]bool)

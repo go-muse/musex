@@ -71,6 +71,7 @@ type MaterialTime struct {
 
 // NoteMaterial is an independent snapshot of one source note occurrence.
 type NoteMaterial struct {
+	Accidental        *AccidentalNotation
 	Notation          NoteNotation
 	Node              score.StructureID
 	Kind              MaterialKind

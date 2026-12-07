@@ -85,6 +85,9 @@ func (b *notationBuilder) header() {
 		}
 		b.label(e, owner, 0)
 		b.structuralDTO(e)
+		if e.name == "score-instrument" || e.name == "midi-instrument" || e.name == "midi-device" {
+			b.occurrence(e)
+		}
 		for _, c := range e.children {
 			walk(c, parent, owner)
 		}

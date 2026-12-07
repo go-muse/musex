@@ -275,6 +275,24 @@
 // element, conversion, part, header and reason, and count occurrences per
 // element. A nil Report is empty.
 //
+// # Source pitch and instrument notation
+//
+// Notation retains each clef, key, transpose, for-part and octave-shift
+// occurrence independently of the track projection. PitchContextForNote uses
+// the source note's own staff and musical position; PitchContextAt reads a
+// known source staff at a musical point. Selection is distinct from the
+// readability of the chosen declaration's payload. NoteMaterial.Accidental
+// records the displayed sign without changing the note's authored alter.
+//
+// ScoreInstruments, NoteInstruments and InstrumentStates expose source
+// definitions, references and partial changes. InstrumentAt returns their
+// history, with an explicit unsupported composition status. StaffDetails,
+// Scordaturas, Frames, TechnicalPositions, Fingerings and Harmonics preserve
+// their own fields, presence and owners. They do not infer a physical tuning
+// or acoustic harmonic. OctaveShiftSpans pairs supported marker streams but
+// always leaves note applicability unavailable, including at a stop boundary.
+// All profile reads return independent copies and work with Report disabled.
+//
 // # Refusals
 //
 // Every refusal is an *Error. Its Kind is exactly one of the twelve Err

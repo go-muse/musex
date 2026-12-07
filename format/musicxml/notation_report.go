@@ -5,6 +5,9 @@ import "reflect"
 // notationKept identifies values transferred in full by the structural view.
 // A carrier alone does not make its musical payload available.
 func notationKept(parent, name string) bool {
+	if pitchReportValue(parent, name) {
+		return true
+	}
 	if labelRole(name) != 0 {
 		return true
 	}
@@ -44,7 +47,7 @@ func notationKept(parent, name string) bool {
 	return false
 }
 func notationAddressAttr(parent, name, attribute string) bool {
-	if noteRelationsReportAttr(parent, name, attribute) {
+	if pitchReportAttr(parent, name, attribute) || noteRelationsReportAttr(parent, name, attribute) {
 		return true
 	}
 	if name == "barline" && attribute == "location" {

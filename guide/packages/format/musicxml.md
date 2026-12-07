@@ -94,6 +94,50 @@ Key signatures keep their written values in both pitch modes and remain
 available for lookup without a score or tempo map. Supply the tonal context
 for chord analysis separately. [Chord degrees](../harmony.md#chord-degrees-in-a-tonal-context)
 
+## Source pitch, instruments, and string notation
+
+`Result.Notation` also retains the source declarations independently of their
+track projection. `Clefs`, `Keys`, and `Transposes` enumerate declarations;
+`PitchContextForNote` selects the clef, key, and transpose at a source note's
+own staff and musical position. `PitchContextAt` accepts a known source part,
+staff, measure, and whole-note offset. A resolved selection identifies its
+source occurrence; the declaration separately reports whether its local
+values can be interpreted. Optional fields preserve absence versus explicit
+`no`, zero, or a default value.
+
+```go
+context, err := imported.Notation.PitchContextForNote(sourceNote)
+if err != nil {
+    return err
+}
+if context.Clef.Status.Resolution == score.ResolutionResolved {
+    clef, err := imported.Notation.Clef(context.Clef.Node)
+    if err != nil {
+        return err
+    }
+    fmt.Println(clef.Values.Sign, clef.Values.Line)
+}
+```
+
+The accidental on `NoteMaterial` is the displayed sign; it does not change
+the authored pitch alteration. `ForParts` preserves extracted-part declarations.
+`OctaveShifts` preserves all markers, and `OctaveShiftSpans` pairs supported
+streams. Its applicability status remains unavailable even for paired ends:
+the pair does not establish which notes sound an octave away.
+
+`ScoreInstruments`, `NoteInstruments`, and `InstrumentStates` distinguish
+source instrument definitions, note references, initial MIDI assignments,
+and subsequent changes. `InstrumentAt` returns the addressed history and
+unplaced or unresolved declarations. It does not merge partial assignments
+into an effective MIDI device state.
+
+`StaffDetails`, `Scordaturas`, `Frames`, `TechnicalPositions`, `Fingerings`,
+and `Harmonics` retain local string notation and explicit harmonic roles.
+Staff-tuning lines and string numbers remain distinct. Capo describes the
+stated open tuning; no physical fret or retuning calculator is inferred.
+All returned DTOs are detached copies. These reads remain available with
+reporting disabled and without a tempo map.
+
 ## Pitch
 
 Transposing instruments are written at a different pitch than they sound. By default, every pitch is recalculated to sounding pitch by the transposition in effect for its staff; the written pitch can be kept instead. A part whose transposition cannot be applied exactly stays as written, and its part says so. Quarter tones and other fractional alterations become cent offsets by default, or fractional alterations when the caller asks for them. The settings of the instrument of a part check every pitch that goes to it.
