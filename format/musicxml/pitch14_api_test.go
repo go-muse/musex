@@ -43,7 +43,8 @@ func pitch14Queries(t *testing.T, n *musicxml.Notation) []rhythmQuery {
 	require.NoError(t, e)
 	sc, e := n.Scordaturas(scope)
 	require.NoError(t, e)
-	fs, e := n.Frames(scope)
+	frameScope := score.StructureScope{Part: part}
+	fs, e := n.Frames(frameScope)
 	require.NoError(t, e)
 	require.NotEmpty(t, cs)
 	require.NotEmpty(t, ts)
@@ -67,7 +68,7 @@ func pitch14Queries(t *testing.T, n *musicxml.Notation) []rhythmQuery {
 		{"states", func() (any, error) { return n.InstrumentStates(part) }}, {"state", func() (any, error) { return n.InstrumentState(ss[0].Node) }}, {"instrument context", func() (any, error) { return n.InstrumentAt(is[0].Node, at) }},
 		{"staff details", func() (any, error) { return n.StaffDetails(scope) }}, {"staff detail", func() (any, error) { return n.StaffDetail(ds[0].Node) }},
 		{"scordaturas", func() (any, error) { return n.Scordaturas(scope) }}, {"scordatura", func() (any, error) { return n.Scordatura(sc[0].Node) }},
-		{"frames", func() (any, error) { return n.Frames(scope) }}, {"frame", func() (any, error) { return n.Frame(fs[0].Node) }},
+		{"frames", func() (any, error) { return n.Frames(frameScope) }}, {"frame", func() (any, error) { return n.Frame(fs[0].Node) }},
 		{"positions", func() (any, error) { return n.TechnicalPositions(note) }}, {"fingers", func() (any, error) { return n.Fingerings(note) }}, {"frame fingers", func() (any, error) { return n.Fingerings(fs[0].Notes[0].Node) }}, {"harmonics", func() (any, error) { return n.Harmonics(note) }},
 		{"note context", func() (any, error) { return n.PitchContextForNote(note) }}, {"point context", func() (any, error) { return n.PitchContextAt(scope, at) }},
 	}

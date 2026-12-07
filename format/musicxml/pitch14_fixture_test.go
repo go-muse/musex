@@ -6,6 +6,7 @@ import (
 
 	"github.com/go-muse/musex/format/musicxml"
 
+	mx "github.com/go-muse/musicxml"
 	"github.com/stretchr/testify/require"
 )
 
@@ -13,7 +14,7 @@ func pitch14Clef(attrs, sign, body string) string {
 	return `<clef` + attrs + `><sign>` + sign + `</sign>` + body + `</clef>`
 }
 func pitch14Shift(typ, attrs, tail string) string {
-	return direction(`<octave-shift type="`+typ+`"`+attrs+`/>`, tail)
+	return direction(directionType(`<octave-shift type="`+typ+`"`+attrs+`/>`), tail)
 }
 func pitch14Technical(n xnote, body string) xnote {
 	return n.withNotations(`<technical>` + body + `</technical>`)
@@ -40,7 +41,7 @@ func pitch14Rich() xdoc {
 		pitch14Shift("down", "", `<staff>1</staff>`), pitch14NoteRef(a, `<instrument id="I1"/><instrument id="I2"/>`),
 		`<sound time-only="1,3"><instrument-change id="I2"><instrument-sound>strings.violin</instrument-sound><solo/><virtual-instrument/></instrument-change><midi-device port="0">device</midi-device><midi-instrument id="I2"><midi-channel>2</midi-channel><midi-name>Patch</midi-name><midi-bank>16384</midi-bank><midi-program>128</midi-program><midi-unpitched>128</midi-unpitched><volume>25.5</volume><pan>-45.25</pan><elevation>30.5</elevation></midi-instrument><offset>0</offset></sound>`,
 		pitch14Shift("continue", ` number="1" size="15"`, `<staff>1</staff>`),
-		direction(`<scordatura><accord string="1"><tuning-step>D</tuning-step><tuning-alter>0</tuning-alter><tuning-octave>4</tuning-octave></accord><accord><tuning-step>A</tuning-step><tuning-octave>3</tuning-octave></accord></scordatura>`, `<staff>1</staff>`),
+		direction(directionType(`<scordatura><accord string="1"><tuning-step>D</tuning-step><tuning-alter>0</tuning-alter><tuning-octave>4</tuning-octave></accord><accord><tuning-step>A</tuning-step><tuning-octave>3</tuning-octave></accord></scordatura>`), `<staff>1</staff>`),
 		pitch14Frame(""), pitched("C", 4, "1", "quarter").withAttrs(` id="b"`).withStaff("1"), pitch14Shift("stop", ` number="1" size="8"`, `<staff>1</staff>`)))
 	f.scoreParts = []string{scorePart("P1", "Part", pitch14Instrument("I1"), pitch14Instrument("I2"), `<midi-device>initial</midi-device><midi-instrument id="I1"><midi-channel>1</midi-channel><midi-program>1</midi-program></midi-instrument>`)}
 	return f
@@ -60,6 +61,9 @@ func TestPitch14FixtureDocumentsDecode(t *testing.T) {
 			}
 			doc := decodeText(t, text)
 			require.NotNil(t, doc)
+			shifts, scordaturas := pitch14DecodedDirectionCounts(t, doc)
+			require.Equal(t, 3, shifts, "fixture must retain the intended octave-shift payload")
+			require.Equal(t, 1, scordaturas, "fixture must retain the intended scordatura payload")
 			_, err := musicxml.Import(doc)
 			require.NoError(t, err)
 		})
@@ -104,4 +108,42 @@ func TestPitch14FixtureSourceOnlyPart(t *testing.T) {
 			require.NoError(t, e)
 		})
 	}
+}
+
+func pitch14DecodedDirectionCounts(t *testing.T, doc mx.Document) (int, int) {
+	t.Helper()
+	shifts, scordaturas := 0, 0
+	add := func(d *mx.Direction) {
+		if d == nil {
+			return
+		}
+		for _, dt := range d.DirectionType {
+			if dt.OctaveShift != nil {
+				shifts++
+			}
+			if dt.Scordatura != nil {
+				scordaturas++
+			}
+		}
+	}
+	if pw, ok := mx.AsScorePartwise(doc); ok {
+		for _, p := range pw.Part {
+			for _, m := range p.Measure {
+				for _, item := range m.Content {
+					add(item.Direction)
+				}
+			}
+		}
+	} else {
+		tw, ok := mx.AsScoreTimewise(doc)
+		require.True(t, ok)
+		for _, m := range tw.Measure {
+			for _, p := range m.Part {
+				for _, item := range p.Content {
+					add(item.Direction)
+				}
+			}
+		}
+	}
+	return shifts, scordaturas
 }
