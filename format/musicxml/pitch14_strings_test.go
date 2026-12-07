@@ -336,3 +336,26 @@ func TestPitch14ChordMemberPositionsNeverMoveToHead(t *testing.T) {
 		assert.NotEqual(t, hc.Staff, mc.Staff)
 	})
 }
+
+func TestPitch14BarreEdgesShareOneFretAndOpenStringStaysSeparate(t *testing.T) {
+	t.Parallel()
+	f := onePart(bar1(`<harmony><kind>other</kind><frame><frame-strings>6</frame-strings><frame-frets>4</frame-frets><frame-note><string>5</string><fret>2</fret><barre type="start"/></frame-note><frame-note><string>1</string><fret>2</fret><barre type="stop"/></frame-note><frame-note><string>6</string><fret>0</fret></frame-note></frame></harmony>`, c4w()))
+	pitch14Forms(t, f, func(t *testing.T, r *musicxml.Result) {
+		frames, e := r.Notation.Frames(score.StructureScope{})
+		require.NoError(t, e)
+		require.Len(t, frames, 1)
+		notes := frames[0].Notes
+		require.Len(t, notes, 3, "barre does not synthesize intermediate frame notes")
+		assert.Equal(t, uint64(5), notes[0].String)
+		assert.Equal(t, uint64(1), notes[1].String)
+		assert.Equal(t, uint64(2), notes[0].Fret)
+		assert.Equal(t, uint64(2), notes[1].Fret)
+		require.NotNil(t, notes[0].Barre)
+		require.NotNil(t, notes[1].Barre)
+		assert.Equal(t, "start", notes[0].Barre.Type)
+		assert.Equal(t, "stop", notes[1].Barre.Type)
+		assert.Equal(t, uint64(6), notes[2].String)
+		assert.Zero(t, notes[2].Fret)
+		assert.Nil(t, notes[2].Barre)
+	})
+}

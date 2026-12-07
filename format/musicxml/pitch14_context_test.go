@@ -134,32 +134,90 @@ func TestPitch14SourceOnlyPartAndUnknownNoteLocation(t *testing.T) {
 		assert.Equal(t, "pitch-selection-unavailable", ctx.Clef.Status.Reason)
 		assert.Empty(t, ctx.AdditionalClefs)
 		assert.Empty(t, ctx.ForParts)
+		declared, e := n.ForParts(part)
+		require.NoError(t, e)
+		require.Len(t, declared, 1)
+		assert.Equal(t, notationID(t, n, "unlocated-part"), declared[0].Node)
 	})
 }
 
 func TestPitch14KeyEmptyUnavailableRecoveryAndCommonOverride(t *testing.T) {
 	t.Parallel()
-	f := onePart(meas("1", attributes(divisions("1"), timeSig("4", "4"), `<staves>2</staves>`), c4("1", "quarter").withAttrs(` id="none"`), attributes(`<key><fifths>0</fifths></key>`), c4("1", "quarter").withStaff("2").withAttrs(` id="empty"`), attributes(`<key number="2"><key-step>F</key-step><key-alter>0.1</key-alter></key>`), c4("1", "quarter").withStaff("2").withAttrs(` id="unknown"`), attributes(`<key><fifths>-1</fifths></key>`), c4("1", "quarter").withStaff("2").withAttrs(` id="recovered"`)))
+	f := onePart(meas("1", attributes(divisions("1"), timeSig("4", "4"), `<staves>2</staves>`),
+		c4("1", "quarter").withStaff("1").withAttrs(` id="none"`),
+		attributes(`<key><fifths>0</fifths></key>`), c4("1", "quarter").withStaff("2").withAttrs(` id="empty"`),
+		attributes(`<key number="2"><key-step>F</key-step><key-alter>0.1</key-alter></key>`),
+		c4("1", "quarter").withStaff("2").withAttrs(` id="unknown"`), c4("1", "quarter").withChord().withStaff("1").withAttrs(` id="unknown-staff1"`),
+		attributes(`<key><fifths>-1</fifths></key>`), c4("1", "quarter").withStaff("2").withAttrs(` id="recovered"`), c4("1", "quarter").withChord().withStaff("1").withAttrs(` id="recovered-staff1"`)))
+	f.parts = append(f.parts, xpart{id: "P2", measures: []xmeasure{bar1(attributes(`<key><fifths>2</fifths></key>`), c4("2", "half"), c4("1", "quarter").withAttrs(` id="foreign-at-bad"`), c4("1", "quarter").withAttrs(` id="foreign-at-recovery"`))}})
 	graceMaterialForms(t, f, func(t *testing.T, doc mx.Document) {
 		in := notationAliasCarriers(t, doc)
 		in.attributes[2].Key[0].Content[1].KeyAlter = new(mx.Semitones(1e-300))
 	}, func(t *testing.T, r *musicxml.Result, _ bool) {
 		n := r.Notation
-		rows, e := n.Keys(score.StructureScope{})
+		rows, e := n.Keys(score.StructureScope{Part: notationID(t, n, "P1")})
 		require.NoError(t, e)
 		require.Len(t, rows, 3)
-		assert.NotNil(t, rows[0].Signature)
+		foreign, e := n.Keys(score.StructureScope{Part: notationID(t, n, "P2")})
+		require.NoError(t, e)
+		require.Len(t, foreign, 1)
+		require.NotNil(t, rows[0].Signature)
+		assert.Equal(t, new(0), rows[0].Signature.Fifths)
 		assert.Nil(t, rows[1].Signature)
 		pitch14Status(t, rows[1].Reading, score.ResolutionUnavailable, "key-reading-unavailable", rows[1].Node)
-		for i, id := range []string{"none", "empty", "unknown", "recovered"} {
-			ctx, e := n.PitchContextForNote(notationID(t, n, id))
+		require.NotNil(t, rows[2].Signature)
+		assert.Equal(t, new(-1), rows[2].Signature.Fifths)
+		require.NotNil(t, foreign[0].Signature)
+		assert.Equal(t, new(2), foreign[0].Signature.Fifths)
+		cases := []struct {
+			id     string
+			node   score.StructureID
+			fifths *int
+		}{
+			{"none", 0, nil}, {"empty", rows[0].Node, new(0)}, {"unknown", rows[1].Node, nil}, {"unknown-staff1", rows[0].Node, new(0)},
+			{"recovered", rows[2].Node, new(-1)}, {"recovered-staff1", rows[2].Node, new(-1)},
+			{"foreign-at-bad", foreign[0].Node, new(2)}, {"foreign-at-recovery", foreign[0].Node, new(2)},
+		}
+		for _, tt := range cases {
+			t.Run(tt.id, func(t *testing.T) {
+				ctx, e := n.PitchContextForNote(notationID(t, n, tt.id))
+				require.NoError(t, e)
+				require.NotNil(t, ctx.Point)
+				at, e := n.PitchContextAt(pitch14Scope(t, n, tt.id), *ctx.Point)
+				require.NoError(t, e)
+				for _, selection := range []musicxml.PitchSelection{ctx.Key, at.Key} {
+					assert.Equal(t, tt.node, selection.Node)
+					if tt.node == 0 {
+						pitch14Status(t, selection.Status, score.ResolutionMissing, "key-missing")
+						assert.Empty(t, selection.Candidates)
+					} else {
+						pitch14Status(t, selection.Status, score.ResolutionResolved, "")
+						assert.Equal(t, []score.StructureID{tt.node}, selection.Candidates)
+					}
+				}
+				if tt.node != 0 {
+					decl, e := n.Key(tt.node)
+					require.NoError(t, e)
+					if tt.fifths == nil {
+						assert.Nil(t, decl.Signature)
+					} else {
+						require.NotNil(t, decl.Signature)
+						assert.Equal(t, tt.fifths, decl.Signature.Fifths)
+					}
+				}
+			})
+		}
+		for _, tt := range []struct {
+			id   string
+			want []score.StructureID
+		}{{"unknown-staff1", []score.StructureID{rows[0].Node, rows[2].Node}}, {"unknown", []score.StructureID{rows[0].Node, rows[1].Node, rows[2].Node}}, {"foreign-at-bad", []score.StructureID{foreign[0].Node}}} {
+			scoped, e := n.Keys(pitch14Scope(t, n, tt.id))
 			require.NoError(t, e)
-			if i == 0 {
-				pitch14Status(t, ctx.Key.Status, score.ResolutionMissing, "key-missing")
-			} else {
-				assert.Equal(t, rows[i-1].Node, ctx.Key.Node)
-				pitch14Status(t, ctx.Key.Status, score.ResolutionResolved, "")
+			var ids []score.StructureID
+			for _, k := range scoped {
+				ids = append(ids, k.Node)
 			}
+			assert.Equal(t, tt.want, ids, tt.id)
 		}
 	})
 }
@@ -310,4 +368,37 @@ func TestPitch14OctaveBoundaryOrderCrossingAndIndependentStreams(t *testing.T) {
 			})
 		})
 	}
+}
+
+func TestPitch14ForPartsContextHistoryIgnoresExtractedStaffSelectors(t *testing.T) {
+	t.Parallel()
+	fp := func(id, number string) string {
+		return `<for-part id="` + id + `" number="` + number + `"><part-transpose><diatonic>1</diatonic><chromatic>2</chromatic></part-transpose></for-part>`
+	}
+	f := withConcertScore(onePart(meas("1", attributes(divisions("1"), timeSig("4", "4"), `<staves>2</staves>`, fp("first-part", "9"), fp("second-part", "2")),
+		c4("1", "quarter").withStaff("1").withAttrs(` id="first-note"`), c4("1", "quarter").withChord().withStaff("2").withAttrs(` id="first-other-staff"`),
+		attributes(fp("middle-part", "99")), c4("1", "quarter").withStaff("1").withAttrs(` id="middle-note"`), c4("1", "quarter").withChord().withStaff("2").withAttrs(` id="middle-other-staff"`),
+		attributes(fp("late-part", "1")), c4("2", "half").withStaff("1").withAttrs(` id="late-note"`), c4("2", "half").withChord().withStaff("2").withAttrs(` id="late-other-staff"`))))
+	f.parts = append(f.parts, xpart{id: "P2", measures: []xmeasure{bar1(attributes(fp("foreign-part", "1")), c4w().withAttrs(` id="foreign-note"`))}})
+	pitch14Forms(t, f, func(t *testing.T, r *musicxml.Result) {
+		n := r.Notation
+		early := []score.StructureID{notationID(t, n, "first-part"), notationID(t, n, "second-part")}
+		middle := append(append([]score.StructureID(nil), early...), notationID(t, n, "middle-part"))
+		late := append(append([]score.StructureID(nil), middle...), notationID(t, n, "late-part"))
+		for _, tt := range []struct {
+			id   string
+			want []score.StructureID
+		}{{"first-note", early}, {"first-other-staff", early}, {"middle-note", middle}, {"middle-other-staff", middle}, {"late-note", late}, {"late-other-staff", late}, {"foreign-note", []score.StructureID{notationID(t, n, "foreign-part")}}} {
+			t.Run(tt.id, func(t *testing.T) {
+				ctx, e := n.PitchContextForNote(notationID(t, n, tt.id))
+				require.NoError(t, e)
+				assert.Equal(t, tt.want, ctx.ForParts)
+				require.NotNil(t, ctx.Point)
+				at, e := n.PitchContextAt(pitch14Scope(t, n, tt.id), *ctx.Point)
+				require.NoError(t, e)
+				assert.Equal(t, tt.want, at.ForParts)
+				assert.Equal(t, "C4", noteText(material(t, n, tt.id).Note))
+			})
+		}
+	})
 }
