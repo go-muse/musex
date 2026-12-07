@@ -74,7 +74,7 @@ func pitch14SourceOnlyFixture() xdoc {
 
 func pitch14GraceOnlyFixture() xdoc {
 	f := pitch14Rich()
-	f.parts = append(f.parts, xpart{id: "grace-only", measures: []xmeasure{meas("1", attributes(`<time><beats>4</beats><beat-type>4</beat-type></time>`, `<key><fifths>0</fifths></key>`, pitch14Clef("", "G", "")), pitch14Technical(pitched("C", 4, "", "eighth").asGrace(`<grace/>`).withStaff("0").withAttrs(` id="only"`), `<string>1</string><fret>0</fret><harmonic/>`))}})
+	f.parts = append(f.parts, xpart{id: "grace-only", measures: []xmeasure{meas("1", attributes(`<time><beats>4</beats><beat-type>4</beat-type></time>`, `<key><fifths>0</fifths></key>`, pitch14Clef("", "G", ""), `<for-part id="unlocated-part" number="9"><part-transpose><chromatic>0</chromatic></part-transpose></for-part>`), pitch14Technical(pitched("C", 4, "", "eighth").asGrace(`<grace/>`).withStaff("0").withAttrs(` id="only"`), `<string>1</string><fret>0</fret><harmonic/>`))}})
 	f.scoreParts = append(f.scoreParts, scorePart("grace-only", "Grace only"))
 	return f
 }

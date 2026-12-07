@@ -136,9 +136,18 @@ func TestPitch14UnknownAccidentalFlagKeepsIndependentFlag(t *testing.T) {
 // C14-5..7: profile applicability is independent of requested projection mode.
 func TestPitch14TransposeModesAndReasons(t *testing.T) {
 	t.Parallel()
-	cases := []struct{ name, d, c, o, reason, written, sounding string }{
-		{"B flat", "-1", "-2", "", "", "C5", "B(-1)4"}, {"octave plus second", "-1", "-2", "-1", "", "C5", "B(-1)3"}, {"octave only", "", "-12", "", "", "C5", "C4"},
-		{"missing diatonic", "", "-2", "", "transpose-diatonic-unavailable", "C5", "C5"}, {"fractional", "1", "1.5", "", "transpose-chromatic-unavailable", "C5", "C5"}, {"inconsistent spelling", "-1", "-12", "", "transpose-spelling-unavailable", "C5", "C5"}}
+	cases := []struct {
+		name, d, c, o, reason, written, sounding string
+		raw                                      musicxml.TransposeValues
+	}{
+		{"B flat", "-1", "-2", "", "", "C5", "B(-1)4", musicxml.TransposeValues{Diatonic: new(int64(-1)), Chromatic: -2}},
+		{"octave plus second", "-1", "-2", "-1", "", "C5", "B(-1)3", musicxml.TransposeValues{Diatonic: new(int64(-1)), Chromatic: -2, OctaveChange: new(int64(-1))}},
+		{"octave only", "", "-12", "", "", "C5", "C4", musicxml.TransposeValues{Chromatic: -12}},
+		{"explicit zero", "0", "0", "0", "", "C5", "C5", musicxml.TransposeValues{Diatonic: new(int64(0)), Chromatic: 0, OctaveChange: new(int64(0))}},
+		{"missing diatonic", "", "-2", "", "transpose-diatonic-unavailable", "C5", "C5", musicxml.TransposeValues{Chromatic: -2}},
+		{"fractional", "1", "1.5", "", "transpose-chromatic-unavailable", "C5", "C5", musicxml.TransposeValues{Diatonic: new(int64(1)), Chromatic: 1.5}},
+		{"inconsistent spelling", "-1", "-12", "", "transpose-spelling-unavailable", "C5", "C5", musicxml.TransposeValues{Diatonic: new(int64(-1)), Chromatic: -12}},
+	}
 	for _, tt := range cases {
 		for _, mode := range []musicxml.PitchMode{musicxml.PitchWritten, musicxml.PitchSounding} {
 			t.Run(fmt.Sprintf("%s/%d", tt.name, mode), func(t *testing.T) {
@@ -150,6 +159,11 @@ func TestPitch14TransposeModesAndReasons(t *testing.T) {
 				require.NoError(t, e)
 				require.Len(t, rows, 1)
 				v := rows[0]
+				assert.Equal(t, tt.raw, v.Values)
+				direct, e := n.Transpose(v.Node)
+				require.NoError(t, e)
+				assert.Equal(t, v, direct)
+
 				assert.Nil(t, v.Number)
 				assert.Equal(t, score.StructureID(0), v.Scope.Staff)
 				if tt.reason == "" {
@@ -279,5 +293,37 @@ func TestPitch14RawNonfiniteTransposeIsNotRounded(t *testing.T) {
 			}
 			pitch14Status(t, rows[0].Applicability, score.ResolutionUnavailable, "transpose-chromatic-unavailable", rows[0].Node)
 		})
+	}
+}
+
+func TestPitch14ClefRawValuesAcrossBothProjectionModes(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		name, body string
+		raw        musicxml.ClefValues
+	}{
+		{"absent optional fields", "", musicxml.ClefValues{Sign: "G"}},
+		{"explicit zero", "<line>0</line><clef-octave-change>0</clef-octave-change>", musicxml.ClefValues{Sign: "G", Line: new(int64(0)), OctaveChange: new(int64(0))}},
+		{"line and octave difference", "<line>2</line><clef-octave-change>-1</clef-octave-change>", musicxml.ClefValues{Sign: "G", Line: new(int64(2)), OctaveChange: new(int64(-1))}},
+		{"positive octave difference", "<line>4</line><clef-octave-change>1</clef-octave-change>", musicxml.ClefValues{Sign: "G", Line: new(int64(4)), OctaveChange: new(int64(1))}},
+	}
+	for _, tt := range cases {
+		for _, mode := range []musicxml.PitchMode{musicxml.PitchWritten, musicxml.PitchSounding} {
+			for _, tw := range []bool{false, true} {
+				t.Run(fmt.Sprintf("%s/mode%d/timewise%t", tt.name, mode, tw), func(t *testing.T) {
+					t.Parallel()
+					f := onePart(bar1(attributes(pitch14Clef("", "G", tt.body)), c5("4", "whole").withAttrs(` id="a"`)))
+					n := notationImport(t, f, tw, musicxml.WithPitchMode(mode)).Notation
+					rows, e := n.Clefs(score.StructureScope{})
+					require.NoError(t, e)
+					require.Len(t, rows, 1)
+					assert.Equal(t, tt.raw, rows[0].Values)
+					one, e := n.Clef(rows[0].Node)
+					require.NoError(t, e)
+					assert.Equal(t, rows[0], one)
+					assert.Equal(t, "C5", noteText(material(t, n, "a").Note))
+				})
+			}
+		}
 	}
 }
