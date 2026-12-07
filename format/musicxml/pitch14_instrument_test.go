@@ -318,3 +318,49 @@ func TestPitch14MIDIRawOutOfRangeFieldsAreNotClamped(t *testing.T) {
 		assert.Equal(t, new(float64(-999)), m.Elevation)
 	})
 }
+
+func TestPitch14InstrumentAtExcludesOtherPartStatesIncludingUnresolved(t *testing.T) {
+	t.Parallel()
+	f := onePart(bar1(`<sound><midi-instrument id="I1"><midi-program>8</midi-program></midi-instrument><midi-instrument id="missing-local"><midi-program>9</midi-program></midi-instrument></sound>`, c4w().withAttrs(` id="local-point"`)))
+	f.parts = append(f.parts, xpart{id: "P2", measures: []xmeasure{bar1(`<sound><midi-instrument id="I2"><midi-program>20</midi-program></midi-instrument><midi-instrument id="missing-foreign"><midi-program>21</midi-program></midi-instrument></sound>`, c4w().withAttrs(` id="foreign-point"`))}})
+	f.scoreParts = []string{scorePart("P1", "Part", pitch14Instrument("I1"), `<midi-instrument id="I1"><midi-program>7</midi-program></midi-instrument>`), scorePart("P2", "Part", pitch14Instrument("I2"), `<midi-instrument id="missing-initial"><midi-program>19</midi-program></midi-instrument>`)}
+	pitch14Forms(t, f, func(t *testing.T, r *musicxml.Result) {
+		n := r.Notation
+		for _, tt := range []struct {
+			part, instrument, note string
+			initialResolved        bool
+		}{{"P1", "I1", "local-point", true}, {"P2", "I2", "foreign-point", false}} {
+			t.Run(tt.part, func(t *testing.T) {
+				part := notationID(t, n, tt.part)
+				instrument := notationID(t, n, tt.instrument)
+				states, e := n.InstrumentStates(part)
+				require.NoError(t, e)
+				require.Len(t, states, 3)
+				assert.True(t, states[0].Initial)
+				assert.False(t, states[1].Initial)
+				assert.False(t, states[2].Initial)
+				pitch14Status(t, states[1].Address, score.ResolutionResolved, "")
+				pitch14Status(t, states[2].Address, score.ResolutionMissing, "reference-missing", states[2].Node)
+				declarations := []score.StructureID{instrument}
+				var unresolved []score.StructureID
+				if tt.initialResolved {
+					pitch14Status(t, states[0].Address, score.ResolutionResolved, "")
+					declarations = append(declarations, states[0].Node)
+				} else {
+					pitch14Status(t, states[0].Address, score.ResolutionMissing, "reference-missing", states[0].Node)
+					unresolved = append(unresolved, states[0].Node)
+				}
+				declarations = append(declarations, states[1].Node)
+				unresolved = append(unresolved, states[2].Node)
+				point := material(t, n, tt.note).Time.Start
+				require.NotNil(t, point)
+				ctx, e := n.InstrumentAt(instrument, *point)
+				require.NoError(t, e)
+				assert.Equal(t, declarations, ctx.Declarations)
+				assert.Equal(t, unresolved, ctx.Unresolved)
+				assert.Empty(t, ctx.Unplaced)
+				pitch14Status(t, ctx.Composition, score.ResolutionUnavailable, "instrument-composition-not-supported", instrument, states[0].Node, states[1].Node, states[2].Node)
+			})
+		}
+	})
+}

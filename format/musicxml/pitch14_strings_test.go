@@ -359,3 +359,53 @@ func TestPitch14BarreEdgesShareOneFretAndOpenStringStaysSeparate(t *testing.T) {
 		assert.Nil(t, notes[2].Barre)
 	})
 }
+
+func TestPitch14TuningExcludesKnownFutureDeclarationsWithAnySelector(t *testing.T) {
+	t.Parallel()
+	f := onePart(meas("1", attributes(divisions("1"), timeSig("4", "4"), `<staves>2</staves>`, `<staff-details number="1"><capo>0</capo></staff-details>`),
+		c4("1", "quarter").withStaff("1").withAttrs(` id="before-changes"`),
+		attributes(`<staff-details number="1"><capo>2</capo></staff-details>`), c4("1", "quarter").withStaff("1").withAttrs(` id="known-change"`),
+		attributes(`<staff-details number="0"><capo>3</capo></staff-details>`), c4("1", "quarter").withStaff("1").withAttrs(` id="unknown-selector-change"`)))
+	pitch14Forms(t, f, func(t *testing.T, r *musicxml.Result) {
+		n := r.Notation
+		rows, e := n.StaffDetails(score.StructureScope{})
+		require.NoError(t, e)
+		require.Len(t, rows, 3)
+		for i, capo := range []uint64{0, 2, 3} {
+			assert.Equal(t, new(capo), rows[i].Capo)
+			require.NotNil(t, rows[i].Point)
+		}
+		pitch14Status(t, rows[0].ScopeReading, score.ResolutionResolved, "")
+		pitch14Status(t, rows[1].ScopeReading, score.ResolutionResolved, "")
+		pitch14Status(t, rows[2].ScopeReading, score.ResolutionUnavailable, "staff-unavailable", rows[2].Node)
+		assert.Equal(t, "0/1", rows[0].Point.Offset.String())
+		assert.Equal(t, "1/4", rows[1].Point.Offset.String())
+		assert.Equal(t, "1/2", rows[2].Point.Offset.String())
+		for _, tt := range []struct {
+			note                       string
+			details, unplaced, related []score.StructureID
+		}{
+			{"before-changes", []score.StructureID{rows[0].Node}, nil, []score.StructureID{rows[0].Node}},
+			{"known-change", []score.StructureID{rows[0].Node, rows[1].Node}, nil, []score.StructureID{rows[0].Node, rows[1].Node}},
+			{"unknown-selector-change", []score.StructureID{rows[0].Node, rows[1].Node}, []score.StructureID{rows[2].Node}, []score.StructureID{rows[0].Node, rows[1].Node, rows[2].Node}},
+		} {
+			t.Run(tt.note, func(t *testing.T) {
+				ctx, e := n.PitchContextForNote(notationID(t, n, tt.note))
+				require.NoError(t, e)
+				require.NotNil(t, ctx.Point)
+				at, e := n.PitchContextAt(pitch14Scope(t, n, tt.note), *ctx.Point)
+				require.NoError(t, e)
+				for _, tuning := range []musicxml.TuningContext{ctx.Tuning, at.Tuning} {
+					assert.Equal(t, tt.details, tuning.StaffDetails)
+					assert.Equal(t, len(tt.unplaced), len(tuning.Unplaced))
+					if len(tt.unplaced) > 0 {
+						assert.Equal(t, tt.unplaced, tuning.Unplaced)
+					}
+					assert.Empty(t, tuning.Scordaturas)
+					pitch14Status(t, tuning.Composition, score.ResolutionUnavailable, "tuning-composition-not-supported", tt.related...)
+					pitch14Status(t, tuning.LineToString, score.ResolutionUnavailable, "tuning-line-string-not-supported", tt.related...)
+				}
+			})
+		}
+	})
+}
