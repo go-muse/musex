@@ -56,7 +56,7 @@
 - [x] **30. [`track`](guide/packages/track.md)** — instrument-assigned parts with parallel voices in finite measure grids, atomic edits, tied sounds, explicit layout and transformations, measured clocks, and melodic-line conversion.
 - [x] **31. [`score`](guide/packages/score.md)** — immutable ensembles with a common start and tempo map, vertical slices, shared seconds, strict meter changes, and polymetric barlines.
 - [x] **35a. [`harmony`](guide/packages/harmony.md)** — chord readings, symbols, bass and inversion, and interval and component structures from sounding notes, plus harmonic progression and non-chord-tone analysis in an explicit context.
-- [x] **36. [`format/musicxml`](guide/packages/format/musicxml.md)** — MusicXML import into tracks, a common tempo map and a score through go-muse/musicxml, with authored harmony marks, comparison against sounding notes, a report by place, and typed refusals.
+- [x] **36. [`format/musicxml`](guide/packages/format/musicxml.md)** — MusicXML import into tracks, a common tempo map and a score through go-muse/musicxml, with authored harmony marks, comparison against sounding notes, source pitch and instrument notation (36.14), a report by place, and typed refusals.
 
 ## 4. Problem Solving
 

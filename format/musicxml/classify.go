@@ -7,6 +7,8 @@ package musicxml
 // which give no entries and whose descendants are not considered (П-30).
 // score/credit and note/notehead are not in the table: they are reported.
 var layoutElements = setOf(
+	Element{"staff-details", "line-detail"},
+	Element{"staff-details", "staff-size"},
 	Element{ParentMeasure, "print"},
 	Element{"note", "stem"},
 	Element{"note", "beam"},

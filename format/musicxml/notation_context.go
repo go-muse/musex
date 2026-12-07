@@ -174,7 +174,7 @@ func (b *notationBuilder) musical(e *sourceElement, parent score.StructureID, p 
 		b.staffGroup(e)
 	}
 	childScope := scopeParent
-	if e.name == "note" || e.name == "direction" || e.name == "harmony" {
+	if e.name == "note" || e.name == "direction" || e.name == "harmony" || e.name == "staff-details" || e.name == "scordatura" {
 		childScope = e
 	}
 	for _, c := range e.children {
