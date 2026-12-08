@@ -163,9 +163,21 @@ func performanceReadValue(e *sourceElement, name, t string, raw *PerformanceScal
 	if !numeric {
 		return &PerformanceValue{Kind: "text", Text: text}, formResolved()
 	}
-	rat, ok := new(big.Rat).SetString(text)
-	if !ok {
-		return bad("performance-number-invalid")
+	var rat *big.Rat
+	if raw.Kind == "text" {
+		var reason string
+		rat, reason = performanceDecimal(text, base != "xs:decimal")
+		if reason != "" {
+			return bad(reason)
+		}
+	} else {
+		// Numeric Go scalars have a bounded round-trip representation. In
+		// particular, its exponent is not an authored xs:decimal lexeme.
+		var ok bool
+		rat, ok = new(big.Rat).SetString(text)
+		if !ok {
+			return bad("performance-number-invalid")
+		}
 	}
 	if (base == "xs:positiveInteger" && rat.Sign() <= 0) || (base == "xs:nonNegativeInteger" && rat.Sign() < 0) || ((strings.Contains(base, "Integer") || base == "xs:integer") && !rat.IsInt()) {
 		return bad("performance-number-range")
@@ -219,8 +231,124 @@ func performanceReadValue(e *sourceElement, name, t string, raw *PerformanceScal
 	}
 	return &PerformanceValue{Kind: "number", Number: f, Unit: unit}, formResolved()
 }
+
+const performanceArithmeticBits = 65536
+
+// performanceDecimal validates authored decimal syntax before allocating big
+// numbers. Removing insignificant zeros makes the preflight depend on numeric
+// magnitude, not spelling length. The remaining coefficient and scale bounds
+// follow from the maximum reduced numerator/denominator and the sole possible
+// common prime (2 or 5) of a coefficient with no trailing decimal zeros.
+func performanceDecimal(text string, integer bool) (*big.Rat, string) {
+	start, dot, first, last := 0, -1, -1, -1
+	if len(text) > 0 && (text[0] == '+' || text[0] == '-') {
+		start = 1
+	}
+	digits := 0
+	for i := start; i < len(text); i++ {
+		c := text[i]
+		if c == '.' && !integer && dot < 0 {
+			dot = i
+			continue
+		}
+		if c < '0' || c > '9' {
+			return nil, "performance-number-invalid"
+		}
+		digits++
+		if c != '0' {
+			if first < 0 {
+				first = i
+			}
+			last = i
+		}
+	}
+	if digits == 0 {
+		return nil, "performance-number-invalid"
+	}
+	if first < 0 {
+		return new(big.Rat), ""
+	}
+	fractional := 0
+	if dot >= 0 {
+		fractional = len(text) - dot - 1
+	}
+	trailing := len(text) - last - 1
+	if dot > last {
+		trailing--
+	}
+	scale := fractional - trailing
+	significant := last - first + 1
+	if dot >= first && dot <= last {
+		significant--
+	}
+	limit := func() (*big.Rat, string) { return nil, "performance-arithmetic-limit" }
+	finalDigit := text[last]
+	if scale <= 0 {
+		if significant-scale > 19730 {
+			return limit()
+		}
+	} else {
+		switch {
+		case finalDigit%2 == 0:
+			// The reduced denominator still contains 5^scale.
+			if scale > 28227 || significant > 28227 {
+				return limit()
+			}
+		case finalDigit == '5':
+			// The reduced denominator still contains 2^scale.
+			if scale > performanceArithmeticBits || significant > performanceArithmeticBits+2 {
+				return limit()
+			}
+		default:
+			if scale > 19730 || significant > 19730 {
+				return limit()
+			}
+		}
+	}
+	coefficient, ok := new(big.Int).SetString(strings.ReplaceAll(text[first:last+1], ".", ""), 10)
+	if !ok {
+		return nil, "performance-number-invalid"
+	}
+	denominator := big.NewInt(1)
+	if scale <= 0 {
+		power := new(big.Int).Exp(big.NewInt(10), big.NewInt(int64(-scale)), nil)
+		coefficient.Mul(coefficient, power)
+	} else {
+		switch {
+		case finalDigit%2 == 0:
+			shift := min(uint(scale), coefficient.TrailingZeroBits())
+			coefficient.Rsh(coefficient, shift)
+			denominator.Exp(big.NewInt(5), big.NewInt(int64(scale)), nil)
+			if denominator.BitLen()+scale-int(shift) > performanceArithmeticBits {
+				return limit()
+			}
+			denominator.Lsh(denominator, uint(scale)-shift)
+		case finalDigit == '5':
+			// This intermediate power has a preflight bound of 2.4 times
+			// the result budget; cancellation is exact before the final test.
+			denominator.Exp(big.NewInt(5), big.NewInt(int64(scale)), nil)
+			common := new(big.Int).GCD(nil, nil, coefficient, denominator)
+			coefficient.Quo(coefficient, common)
+			denominator.Quo(denominator, common)
+			if denominator.BitLen()+scale > performanceArithmeticBits {
+				return limit()
+			}
+			denominator.Lsh(denominator, uint(scale))
+		default:
+			denominator.Exp(big.NewInt(10), big.NewInt(int64(scale)), nil)
+		}
+	}
+	if coefficient.BitLen() > performanceArithmeticBits || denominator.BitLen() > performanceArithmeticBits {
+		return limit()
+	}
+	if text[0] == '-' {
+		coefficient.Neg(coefficient)
+	}
+	return new(big.Rat).SetFrac(coefficient, denominator), ""
+}
+
 func performanceFraction(r *big.Rat) (*fraction.Fraction, string) {
-	if r.Num().BitLen() > 65536 || r.Denom().BitLen() > 65536 {
+	if r.Num().BitLen() > performanceArithmeticBits || r.Denom().BitLen() > performanceArithmeticBits {
 		return nil, "performance-arithmetic-limit"
 	}
 	f, err := fraction.FromBigRat(r)
