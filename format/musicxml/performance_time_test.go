@@ -1,6 +1,7 @@
 package musicxml_test
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/go-muse/musex/format/musicxml"
@@ -228,4 +229,62 @@ func TestPerformance15TieCanConnectAcrossRepeatBoundaryWithoutChangingSource(t *
 	after, e := r.Notation.NoteRelationsForNote(notationID(t, r.Notation, "first"))
 	require.NoError(t, e)
 	assert.Equal(t, source, after)
+}
+
+func TestPerformance15EveryNoteChildConjoinsItsParentCondition(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name, note, child   string
+		own, active, parent *bool
+	}{
+		{"false parent true child", "2", "1", new(true), new(false), new(false)},
+		{"false parent unknown child", "2", "", nil, new(false), new(false)},
+		{"unknown parent false child", "", "2", new(false), new(false), nil},
+		{"unknown parent true child", "", "1", new(true), nil, nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			f := form15Nine(tc.child)
+			for i, s := range f.parts[0].measures[0].content {
+				s = strings.ReplaceAll(s, `id="conditional" time-only="`+tc.child+`"`, `id="conditional" time-only="`+tc.note+`"`)
+				s = strings.ReplaceAll(s, `times="3"`, `times="1"`)
+				f.parts[0].measures[0].content[i] = s
+			}
+			r, form := form15Read(t, f, false)
+			_, d := form15Performance(t, r.Notation, musicxml.PerformanceOptions{})
+			p := form15Local(t, d)
+			require.True(t, p.Complete)
+			require.Len(t, p.Notes, 1)
+			note := p.Notes[0]
+			assert.Equal(t, tc.parent, note.Condition.Matches)
+			for _, kind := range []string{"lyric", "assess", "wait", "other-listen"} {
+				t.Run(kind, func(t *testing.T) {
+					c := form15Condition(t, form, kind)
+					assert.Equal(t, note.Note, c.Owner)
+					var visits []musicxml.ConditionVisit
+					for _, v := range p.Conditions {
+						if v.Evaluation.Carrier == c.Node {
+							visits = append(visits, v)
+						}
+					}
+					require.Len(t, visits, 1)
+					v := visits[0]
+					assert.Equal(t, note.Step, v.Step)
+					assert.Equal(t, new(uint64(1)), v.Evaluation.Pass)
+					assert.Equal(t, tc.own, v.Evaluation.Matches, "own predicate must survive parent suppression")
+					assert.Equal(t, tc.active, v.Evaluation.Active, "effective predicate is a three-valued conjunction")
+				})
+			}
+			// A neighboring note never becomes the owner of sound or listening-state.
+			for _, kind := range []string{"sound", "sync", "other-listening"} {
+				c := form15Condition(t, form, kind)
+				for _, v := range p.Conditions {
+					if v.Evaluation.Carrier == c.Node {
+						assert.Equal(t, tc.own, v.Evaluation.Matches)
+						assert.Equal(t, tc.own, v.Evaluation.Active)
+					}
+				}
+			}
+		})
+	}
 }
