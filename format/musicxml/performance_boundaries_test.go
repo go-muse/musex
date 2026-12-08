@@ -13,7 +13,7 @@ import (
 
 func TestPerformance15TimeOverflowKeepsFiniteOrder(t *testing.T) {
 	t.Parallel()
-	f := onePart(meas("1", attributes(divisions("0.25"), timeSig("4", "4")), form15Forward(), c4("4e76", "").withAttrs(` id="long"`), form15Backward(` times="2"`)))
+	f := onePart(meas("1", form15Forward(), attributes(divisions("0.25"), timeSig("4", "4")), c4("4e76", "").withAttrs(` id="long"`), form15Backward(` times="2"`)))
 	r, _ := form15Read(t, f, false)
 	_, d := form15Performance(t, r.Notation, musicxml.PerformanceOptions{Limits: musicxml.PerformanceLimits{MaxSteps: 8}})
 	p := form15Local(t, d)

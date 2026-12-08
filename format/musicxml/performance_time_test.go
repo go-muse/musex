@@ -145,7 +145,7 @@ func TestPerformance15NumericFineSeparatesOrderAndTiming(t *testing.T) {
 
 func TestPerformance15MultivoiceGridAndChordIdentity(t *testing.T) {
 	t.Parallel()
-	r, f := form15Read(t, onePart(meas("same", attributes(divisions("4"), timeSig("4", "4"), `<staves>2</staves>`), form15Forward(), c4("16", "whole").withAttrs(` id="a"`).withStaff("1"), c4("16", "whole").withAttrs(` id="b"`).withStaff("2").withChord(), backup("16"), form15Note("c").withVoice("2"), form15Backward(` times="2"`))), false)
+	r, f := form15Read(t, onePart(meas("same", form15Forward(), attributes(divisions("4"), timeSig("4", "4"), `<staves>2</staves>`), c4("16", "whole").withAttrs(` id="a"`).withStaff("1"), c4("16", "whole").withAttrs(` id="b"`).withStaff("2").withChord(), backup("16"), form15Note("c").withVoice("2"), form15Backward(` times="2"`))), false)
 	_, d := form15Performance(t, r.Notation, musicxml.PerformanceOptions{})
 	p := form15Local(t, d)
 	require.True(t, p.Complete)
@@ -166,7 +166,7 @@ func TestPerformance15MultivoiceGridAndChordIdentity(t *testing.T) {
 
 func TestPerformance15CueGraceAndUnpitchedRemainSourceVisits(t *testing.T) {
 	t.Parallel()
-	f := onePart(meas("1", attributes(divisions("4"), timeSig("2", "4")), form15Forward(), form15Note("grace").asGrace(`<grace/>`), form15Note("cue").asCue(), unpitchedNote("4", "quarter").withAttrs(` id="unpitched"`), form15Backward(` times="2"`)))
+	f := onePart(meas("1", form15Forward(), attributes(divisions("4"), timeSig("2", "4")), form15Note("grace").asGrace(`<grace/>`), form15Note("cue").asCue(), unpitchedNote("4", "quarter").withAttrs(` id="unpitched"`), form15Backward(` times="2"`)))
 	r, _ := form15Read(t, f, false)
 	_, d := form15Performance(t, r.Notation, musicxml.PerformanceOptions{})
 	p := form15Local(t, d)

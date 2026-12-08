@@ -20,7 +20,7 @@ func form15TwoParts(cut, secondRepeat bool) xdoc {
 	a := []xmeasure{meas("same", attributes(divisions("4"), timeSig("2", "4")), form15Note("a"), marker, form15Note("b"))}
 	b := []xmeasure{meas("same", attributes(divisions("4"), timeSig("2", "4")), c4("8", "half").withAttrs(` id="c"`))}
 	if secondRepeat {
-		b = []xmeasure{meas("same", attributes(divisions("4"), timeSig("2", "4")), form15Forward(), c4("8", "half").withAttrs(` id="c"`), form15Backward(` times="2"`))}
+		b = []xmeasure{meas("same", form15Forward(), attributes(divisions("4"), timeSig("2", "4")), c4("8", "half").withAttrs(` id="c"`), form15Backward(` times="2"`))}
 	}
 	return xdoc{parts: []xpart{{id: "P1", measures: a}, {id: "P2", measures: b}}}
 }

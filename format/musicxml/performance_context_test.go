@@ -276,7 +276,7 @@ func TestPerformance15ConditionalPartialInstrumentChangesRemainVisitHistory(t *t
 	// while applying the second only in repeat pass 2.
 	soundA := `<sound><midi-instrument id="I1"><midi-program>2</midi-program></midi-instrument></sound>`
 	soundB := `<sound time-only="2"><midi-instrument id="I1"><midi-bank>9</midi-bank></midi-instrument></sound>`
-	f := onePart(meas("1", attributes(divisions("4"), timeSig("2", "4")), form15Forward(), soundA, pitch14NoteRef(form15Note("early"), `<instrument id="I1"/>`), soundB, pitch14NoteRef(form15Note("late"), `<instrument id="I1"/>`), form15Backward(` times="2"`)))
+	f := onePart(meas("1", form15Forward(), attributes(divisions("4"), timeSig("2", "4")), soundA, pitch14NoteRef(form15Note("early"), `<instrument id="I1"/>`), soundB, pitch14NoteRef(form15Note("late"), `<instrument id="I1"/>`), form15Backward(` times="2"`)))
 	f.scoreParts = []string{scorePart("P1", "Part", pitch14Instrument("I1"))}
 	r, form := form15Read(t, f, false)
 	states, e := r.Notation.InstrumentStates(form.Part)

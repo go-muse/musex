@@ -16,7 +16,7 @@ import (
 // context change. Divisions is not a ContextChange (§36.10's closed table).
 // Each note fills that 4/4 grid, so an exit sound does not add an inner cut.
 func form15BudgetBar(number string, items ...any) xmeasure {
-	return meas(number, append([]any{attributes(divisions("4"))}, items...)...)
+	return form15Measure(number, attributes(divisions("4")), items...)
 }
 func form15BudgetNote(id string) xnote { return c4("16", "whole").withAttrs(` id="` + id + `"`) }
 
