@@ -127,7 +127,7 @@ func TestPerformance17VisibleAndPlaybackOffsetsAndUnavailableLocation(t *testing
 func TestPerformance17ExistingTechnicalIdentityAndSourceOnlyPart(t *testing.T) {
 	t.Parallel()
 	f := onePart(perf17Bar(form15Note("a").withNotations(`<technical><harmonic><artificial/><sounding-pitch/></harmonic><string>1</string><fret>0</fret><fingering>2</fingering><pluck>p</pluck></technical>`)))
-	f.scoreParts = append(f.scoreParts, scorePart("silent", "Silent", pitch14Instrument("silent-I"), `<midi-instrument id="silent-I"><midi-program>7</midi-program></midi-instrument>`))
+	f.scoreParts = []string{scorePart("P1", "Part"), scorePart("silent", "Silent", pitch14Instrument("silent-I"), `<midi-instrument id="silent-I"><midi-program>7</midi-program></midi-instrument>`)}
 	r, d := perf17Read(t, f, false)
 	n := r.Notation
 	note := notationID(t, n, "a")
@@ -176,4 +176,66 @@ func TestPerformance17StateDoesNotCrossPartsAndForeignSubjectsFail(t *testing.T)
 	assert.Equal(t, "performance-state-absent", perf17Slot(t, c.State, "pizzicato").Reading.Reason)
 	_, e = n.SourcePlayback(musicxml.PlaybackQuery{Part: d.Part, Note: other})
 	perf17Error(t, e, "note")
+}
+
+func TestPerformance17InstrumentSelectionDoesNotProveUnknownNoteAssignment(t *testing.T) {
+	t.Parallel()
+	f := onePart(form15Bar("1", form15Forward(), perf17Note("a", ` time-only="1"`, `<play id="I1"><ipa>ɑ</ipa></play>`), form15Backward(` times="2"`)))
+	f.scoreParts = []string{scorePart("P1", "Part", pitch14Instrument("I1"))}
+	r, d := perf17Read(t, f, false)
+	selection := musicxml.PlaybackSelection{Instrument: notationID(t, r.Notation, "I1")}
+	q := musicxml.PlaybackQuery{Part: d.Part, Note: notationID(t, r.Notation, "a"), Selection: selection, Pass: new(uint64(1))}
+	p, pd := form15Performance(t, r.Notation, musicxml.PerformanceOptions{})
+	visit := form15Local(t, pd).Notes[0].ID
+	for _, kind := range []string{"play", "ipa"} {
+		t.Run(kind, func(t *testing.T) {
+			decl := perf17Only(t, d, kind)
+			source, e := r.Notation.PerformanceApplies(decl.Node, q)
+			require.NoError(t, e)
+			replay, e := p.PerformanceApplies(decl.Node, visit, selection)
+			require.NoError(t, e)
+			for _, app := range []musicxml.PlaybackApplication{source, replay} {
+				assert.Equal(t, new(true), app.Reached)
+				assert.Nil(t, app.Scope)
+				assert.Nil(t, app.Active)
+				perf17Status(t, app.Reading, score.ResolutionUnavailable, "performance-scope-unavailable")
+			}
+		})
+	}
+}
+
+func TestPerformance17InstrumentAddressKeepsUnknownDirectionBinding(t *testing.T) {
+	t.Parallel()
+	f := onePart(perf17Bar(`<direction><direction-type><words>instruction</words></direction-type><staff>0</staff><sound><play id="I1"><mute>cup</mute></play></sound></direction>`, pitch14NoteRef(form15Note("a"), `<instrument id="I1"/>`)))
+	f.scoreParts = []string{scorePart("P1", "Part", pitch14Instrument("I1"))}
+	r, d := perf17Read(t, f, false)
+	directions, e := r.Notation.Directions()
+	require.NoError(t, e)
+	require.Len(t, directions, 1)
+	occurrence := notationOccurrence(t, notationStructure(t, r.Notation), directions[0].Node)
+	require.Equal(t, score.OriginUnavailable, occurrence.Staff.Origin)
+	selection := musicxml.PlaybackSelection{Instrument: notationID(t, r.Notation, "I1")}
+	q := musicxml.PlaybackQuery{Part: d.Part, Note: notationID(t, r.Notation, "a"), Selection: selection}
+	p, pd := form15Performance(t, r.Notation, musicxml.PerformanceOptions{})
+	visit := form15Local(t, pd).Notes[0].ID
+	for _, kind := range []string{"play", "mute"} {
+		t.Run(kind, func(t *testing.T) {
+			decl := perf17Only(t, d, kind)
+			assert.Equal(t, []score.StructureID{selection.Instrument}, decl.Address.Instruments)
+			assert.NotEqual(t, score.ResolutionResolved, decl.Address.Reading.Resolution)
+			source, e := r.Notation.PerformanceApplies(decl.Node, q)
+			require.NoError(t, e)
+			replay, e := p.PerformanceApplies(decl.Node, visit, selection)
+			require.NoError(t, e)
+			for _, app := range []musicxml.PlaybackApplication{source, replay} {
+				if app.Scope != nil || app.Active != nil {
+					perf17LogDTO(t, "UnknownDirectionApplication", app)
+				}
+				assert.Nil(t, app.Scope)
+				assert.Nil(t, app.Active)
+				assert.NotEqual(t, score.ResolutionResolved, app.Address.Reading.Resolution)
+				perf17Status(t, app.Reading, score.ResolutionUnavailable, "performance-scope-unavailable")
+			}
+		})
+	}
 }

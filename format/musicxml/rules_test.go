@@ -424,9 +424,7 @@ func TestNotesAndDurations(t *testing.T) {
 			events: [][]ev{{at("0/1", "C4", "v:1/4"), at("1/4", "E4", "v:1/4"), at("1/2", "C4", "w:2")}},
 			entries: []musicxml.Entry{
 				conv("measure/note", musicxml.ConversionTremoloValue, v1("0")),
-				loss("ornaments/tremolo", v1("0"), 0),
 				conv("measure/note", musicxml.ConversionTremoloValue, v1("1/4")),
-				loss("ornaments/tremolo", v1("1/4"), 0),
 			},
 		},
 		{
@@ -437,16 +435,12 @@ func TestNotesAndDurations(t *testing.T) {
 			}},
 		},
 		{
-			name: "untransferred note attributes remain losses; time-only is retained",
+			name: "performance note attributes and time-only are retained",
 			doc:  docNoteAttrs(),
 			events: [][]ev{{
 				at("0/1", "C4", "w:4"), at("1/4", "C4", "w:4"), at("1/2", "C4", "w:4"), at("3/4", "C4", "w:4"),
 			}},
-			entries: []musicxml.Entry{
-				loss("measure/note", v1("0"), 0, attr("attack")),
-				loss("measure/note", v1("1/4"), 0, attr("pizzicato")),
-				loss("measure/note", v1("1/2"), 0, attr("dynamics")),
-			},
+			entries: nil,
 		},
 		{
 			name:    "measure rest that is not alone becomes an ordinary rest",

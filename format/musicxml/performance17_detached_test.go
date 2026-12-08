@@ -2,6 +2,7 @@ package musicxml_test
 
 import (
 	"reflect"
+	"strings"
 	"sync"
 	"testing"
 
@@ -85,7 +86,7 @@ func TestPerformance17ValidSelectorsStillRejectKnownIncompatibility(t *testing.T
 }
 func TestPerformance17DirectAndVisitAnswersDoNotAliasTheirSnapshot(t *testing.T) {
 	t.Parallel()
-	f := onePart(form15Bar("1", form15Forward(), `<sound pizzicato="yes" time-only="1"><play id="I1"><mute>cup</mute></play><offset>0</offset></sound>`, perf17Note("a", ` end-dynamics="50" time-only="1"`, `<play id="I1"><ipa>ɑ</ipa></play><listen><assess type="no" player="R1" time-only="1"/></listen>`), form15Backward(` times="2"`)))
+	f := onePart(form15Bar("1", form15Forward(), `<sound pizzicato="yes" time-only="1"><play id="I1"><mute>cup</mute></play><offset>0</offset></sound>`, strings.Replace(perf17Note("a", ` end-dynamics="50" time-only="1"`, `<play id="I1"><ipa>ɑ</ipa></play><listen><assess type="no" player="R1" time-only="1"/></listen>`), "<voice>", `<instrument id="I1"/><voice>`, 1), form15Backward(` times="2"`)))
 	f.scoreParts = []string{scorePart("P1", "Part", pitch14Instrument("I1"), `<player id="R1"><player-name>One</player-name></player>`)}
 	r, d := perf17Read(t, f, false)
 	n := r.Notation
@@ -137,6 +138,9 @@ func TestPerformance17DirectAndVisitAnswersDoNotAliasTheirSnapshot(t *testing.T)
 	copy, e := p.PlaybackForVisit(visit, selection)
 	require.NoError(t, e)
 	assess := perf17Only(t, d, "assess")
+	if perf17Slot(t, copy.Local, "play.ipa").Value == nil {
+		perf17LogDTO(t, "PlaybackContext", copy)
+	}
 	perf17MutateRichContext(t, &copy, assess.Node)
 	sourceQuery := musicxml.PlaybackQuery{Part: d.Part, Note: local.Notes[0].Note, Selection: selection, Pass: new(uint64(1))}
 	sourceBefore, e := n.SourcePlayback(sourceQuery)

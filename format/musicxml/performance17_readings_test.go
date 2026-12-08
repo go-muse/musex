@@ -75,7 +75,7 @@ func TestPerformance17EveryStructuredScalarHasItsOwnReading(t *testing.T) {
 		})
 	}
 	for _, tc := range []struct{ name, xml, kind, field, schema, role, kindValue, text string }{
-		{"with bar", `<technical><bend><bend-alter>1</bend-alter><with-bar>bar</with-bar></bend></technical>`, "with-bar", "#text", "xs:string", "xs:string", "text", "bar"},
+		{"with bar", `<technical><bend><bend-alter>1</bend-alter><with-bar>bar</with-bar></bend></technical>`, "with-bar", "#text", "xs:string", "sign-text", "text", "bar"},
 		{"hole type", `<technical><hole><hole-type>covered</hole-type><hole-closed>half</hole-closed><hole-shape>oval</hole-shape></hole></technical>`, "hole-type", "#text", "xs:string", "xs:string", "text", "covered"},
 		{"hole shape", `<technical><hole><hole-closed>half</hole-closed><hole-shape>oval</hole-shape></hole></technical>`, "hole-shape", "#text", "xs:string", "xs:string", "text", "oval"},
 		{"other play text", `<sound><play><other-play type="author">custom</other-play></play></sound>`, "other-play", "#text", "xs:string", "sign-text", "text", "custom"},
@@ -272,11 +272,14 @@ func TestPerformance17ReferencesConditionsAndInstrumentTextFields(t *testing.T) 
 		perf17Text(t, v.Value, "text", "I1")
 	}
 	for _, tc := range []struct{ kind, text string }{{"instrument-sound", "strings.violin"}, {"virtual-library", "library"}, {"virtual-name", "patch"}} {
-		v := perf17Field(t, perf17Only(t, d, tc.kind), "#text")
-		require.NotNil(t, v.Raw)
-		assert.Equal(t, tc.text, v.Raw.Text)
-		assert.Equal(t, "xs:string", v.SchemaType)
-		perf17Text(t, v.Value, "text", tc.text)
+		t.Run(tc.kind, func(t *testing.T) {
+			v := perf17Field(t, perf17Only(t, d, tc.kind), "#text")
+			require.NotNil(t, v.Raw)
+			assert.Equal(t, tc.text, v.Raw.Text)
+			assert.Equal(t, "xs:string", v.SchemaType)
+			assert.Equal(t, "xs:string", v.Role)
+			perf17Text(t, v.Value, "text", tc.text)
+		})
 	}
 	assess := perf17Only(t, d, "assess")
 	player := perf17Field(t, assess, "@player")

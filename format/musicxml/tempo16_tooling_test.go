@@ -117,10 +117,7 @@ func TestTempo16AllSourceComponentsAndNormalFields(t *testing.T) {
 			}
 			assert.Empty(t, r.Report.ByElement(element(metronomeElement)))
 			assert.Empty(t, r.Report.ByElement(element("metronome-note/metronome-tuplet")))
-			soundLoss := r.Report.ByElement(element(directionSound))
-			require.Len(t, soundLoss, 1)
-			assert.Equal(t, []musicxml.Component{attr("dynamics")}, soundLoss[0].Components)
-			assert.Zero(t, soundLoss[0].Reason)
+			assert.Empty(t, r.Report.ByElement(element(directionSound)), "sound dynamics is retained")
 		})
 	}
 }

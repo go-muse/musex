@@ -211,7 +211,7 @@ func TestPerformance17ContinuationAndSharedBoundary(t *testing.T) {
 			assert.Len(t, l.Markers, len(types))
 		})
 	}
-	f := onePart(perf17Bar(perf17Direction(`<wedge type="crescendo"/>`), form15Note("a"), perf17Direction(`<wedge type="stop"/><wedge type="crescendo"/><wedge type="continue"/>`), form15Note("b"), perf17Direction(`<wedge type="stop"/>`)))
+	f := onePart(perf17Bar(perf17Direction(`<wedge type="crescendo"/>`), form15Note("a"), perf17Direction(`<wedge type="stop"/>`), perf17Direction(`<wedge type="crescendo"/>`), perf17Direction(`<wedge type="continue"/>`), form15Note("b"), perf17Direction(`<wedge type="stop"/>`)))
 	_, d := perf17Read(t, f, false)
 	require.Len(t, d.Links, 3)
 	var pairs []score.StructureID
@@ -232,7 +232,7 @@ func TestPerformance17ContinuationAndSharedBoundary(t *testing.T) {
 }
 func TestPerformance17LinkPartitionsAndFiniteCollisionGroup(t *testing.T) {
 	t.Parallel()
-	_, d := perf17Read(t, onePart(perf17Bar(perf17Direction(`<wedge type="crescendo" number="1"/><wedge type="diminuendo" number="2"/>`), form15Note("a"), perf17Direction(`<wedge type="stop" number="1"/><wedge type="stop" number="2"/>`))), false)
+	_, d := perf17Read(t, onePart(perf17Bar(perf17Direction(`<wedge type="crescendo" number="1"/>`), perf17Direction(`<wedge type="diminuendo" number="2"/>`), form15Note("a"), perf17Direction(`<wedge type="stop" number="1"/>`), perf17Direction(`<wedge type="stop" number="2"/>`))), false)
 	require.Len(t, d.Links, 2)
 	for _, l := range d.Links {
 		tempo16Resolved(t, l.Endpoints)

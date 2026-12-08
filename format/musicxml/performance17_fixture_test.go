@@ -1,6 +1,7 @@
 package musicxml_test
 
 import (
+	"encoding/json/v2"
 	"strings"
 	"testing"
 
@@ -187,4 +188,13 @@ func perf17CheckIdentity(t *testing.T, n *musicxml.Notation, d musicxml.Performa
 			assert.Equal(t, v.Node, c.Parent)
 		}
 	}
+}
+
+// perf17LogDTO keeps failed public reads addressable without exposing
+// private implementation details in the diagnostic output.
+func perf17LogDTO[T any](t *testing.T, name string, value T) {
+	t.Helper()
+	data, err := json.Marshal(value)
+	require.NoError(t, err)
+	t.Logf("%s: %s", name, data)
 }
