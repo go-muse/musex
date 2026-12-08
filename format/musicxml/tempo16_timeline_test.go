@@ -204,7 +204,7 @@ func TestTempo16GradualLawEndpointsAndFailures(t *testing.T) {
 	}{{"no law", "ritardando", `<sound tempo="60"/>`, 0, "tempo-law-missing", true}, {"linear", "ritardando", `<sound tempo="60"/>`, tempomap.LinearSpeed, "", true}, {"equal endpoints", "ritardando", `<sound tempo="120"/>`, tempomap.LinearSpeed, "", true}, {"wrong direction", "ritardando", `<sound tempo="180"/>`, tempomap.LinearSpeed, "tempo-gradual-direction-conflict", true}, {"no end", "ritardando", "", tempomap.LinearSpeed, "tempo-gradual-end-unavailable", false}, {"another gradual", "ritardando", tempo16Words("accelerando"), tempomap.LinearSpeed, "tempo-gradual-end-unavailable", false}, {"conflict blocks later target", "ritardando", `<sound tempo="60"/><sound tempo="90"/>`, tempomap.LinearSpeed, "", false}} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			r, d := tempo16Read(t, onePart(tempo16Bar("1", tempo16Words(tc.word), c4w(), tc.end), tempo16Bar("2", c4w())), false)
+			r, d := tempo16Read(t, onePart(tempo16Bar("1", tempo16Words(tc.word), c4("16", "whole"), tc.end), tempo16Bar("2", c4("16", "whole"))), false)
 			o := tempo16Options(d.Part)
 			o.Initial = quarterTempo(120)
 			if tc.law != 0 {

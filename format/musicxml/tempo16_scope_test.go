@@ -95,7 +95,7 @@ func TestTempo16CommonScopeRequiresActualAxesAndRetainsConflicts(t *testing.T) {
 }
 func TestTempo16LocalStaffAndVoiceAreNotWildcards(t *testing.T) {
 	t.Parallel()
-	fixture := onePart(meas("1", attributes(divisions("4"), timeSig("4", "4"), `<staves>2</staves>`), `<direction><direction-type><metronome><beat-unit>quarter</beat-unit><per-minute>60</per-minute></metronome></direction-type><voice>1</voice><staff>1</staff></direction>`, c4w().withStaff("1"), backup("16"), c4w().withVoice("2").withStaff("2")))
+	fixture := onePart(meas("1", attributes(divisions("4"), timeSig("4", "4"), `<staves>2</staves>`), `<direction><direction-type><metronome><beat-unit>quarter</beat-unit><per-minute>60</per-minute></metronome></direction-type><voice>1</voice><staff>1</staff></direction>`, c4("16", "whole").withStaff("1"), backup("16"), c4("16", "whole").withVoice("2").withStaff("2")))
 	r, d := tempo16Read(t, fixture, false)
 	require.Len(t, d.Declarations, 1)
 	decl := d.Declarations[0]

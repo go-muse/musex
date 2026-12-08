@@ -15,10 +15,10 @@ import (
 
 func tempo16Phases() xdoc {
 	return onePart(
-		tempo16Bar("1", tempo16Words("ritardando"), c4w().withAttrs(` id="n1"`), `<sound tempo="60"/>`),
-		tempo16Bar("2", `<sound tempo="90"/>`, c4w().withAttrs(` id="n2"`)),
-		tempo16Bar("3", tempo16Words("ritardando"), c4w().withAttrs(` id="n3"`), `<sound tempo="45"/>`),
-		tempo16Bar("4", `<sound tempo="120"/>`, c4w().withAttrs(` id="n4"`)))
+		tempo16Bar("1", tempo16Words("ritardando"), c4("16", "whole").withAttrs(` id="n1"`), `<sound tempo="60"/>`),
+		tempo16Bar("2", `<sound tempo="90"/>`, c4("16", "whole").withAttrs(` id="n2"`)),
+		tempo16Bar("3", tempo16Words("ritardando"), c4("16", "whole").withAttrs(` id="n3"`), `<sound tempo="45"/>`),
+		tempo16Bar("4", `<sound tempo="120"/>`, c4("16", "whole").withAttrs(` id="n4"`)))
 }
 func tempo16PhaseOptions(d musicxml.TempoData) musicxml.TempoOptions {
 	o := tempo16Options(d.Part)
@@ -101,7 +101,7 @@ func TestTempo16PhasesKeepLeftLimitsAndRoundWholeQuery(t *testing.T) {
 }
 func TestTempo16ExactEndpointWithUnknownRoleIsStillNumeric(t *testing.T) {
 	t.Parallel()
-	r, d := tempo16Read(t, onePart(tempo16Bar("1", tempo16Words("ritardando"), c4w(), `<sound tempo="60"/>`), tempo16Bar("2", c4w()), tempo16Bar("3", tempo16Words("a tempo"), c4w())), false)
+	r, d := tempo16Read(t, onePart(tempo16Bar("1", tempo16Words("ritardando"), c4("16", "whole"), `<sound tempo="60"/>`), tempo16Bar("2", c4("16", "whole")), tempo16Bar("3", tempo16Words("a tempo"), c4("16", "whole"))), false)
 	o := tempo16Options(d.Part)
 	o.AbsoluteRole = ""
 	o.Initial = quarterTempo(120)
