@@ -12,14 +12,13 @@ import (
 )
 
 // reportOrderEntries are the entries of docReportOrder: the header, the
-// part level, then the block of the note: the lost attribute, the
-// conversions in the order of П-32 (including the gap before the note,
+// part level, then the block of the note: the conversions in the order of П-32
+// (including the gap before the note,
 // placed at the start of the gap) and the record of its child (П-31).
 func reportOrderEntries() []musicxml.Entry {
 	return []musicxml.Entry{
 		loss("score/work", headerPlace(), 0),
 		loss("score/credit", headerPlace(), 0),
-		loss("measure/note", v1("1/4"), 0, attr("attack")),
 		conv("measure/note", musicxml.ConversionGapRest, v1("0")),
 		conv("measure/note", musicxml.ConversionWrittenMismatch, v1("1/4")),
 		conv("measure/note", musicxml.ConversionHiddenNote, v1("1/4")),
@@ -77,12 +76,12 @@ func TestReportReading(t *testing.T) {
 	}{
 		{"Entries", r.Entries(), all},
 		{"Header", r.Header(), pick(0, 1)},
-		{"ByPart 1", r.ByPart(1), pick(2, 3, 4, 5, 6)},
-		{"ByKind loss", r.ByKind(musicxml.EntryLoss), pick(0, 1, 2, 6)},
-		{"ByKind conversion", r.ByKind(musicxml.EntryConversion), pick(3, 4, 5)},
-		{"ByElement measure/note", r.ByElement(note), pick(2, 3, 4, 5)},
-		{"ByConversion gap", r.ByConversion(musicxml.ConversionGapRest), pick(3)},
-		{"ByReason none", r.ByReason(0), pick(0, 1, 2, 6)},
+		{"ByPart 1", r.ByPart(1), pick(2, 3, 4, 5)},
+		{"ByKind loss", r.ByKind(musicxml.EntryLoss), pick(0, 1, 5)},
+		{"ByKind conversion", r.ByKind(musicxml.EntryConversion), pick(2, 3, 4)},
+		{"ByElement measure/note", r.ByElement(note), pick(2, 3, 4)},
+		{"ByConversion gap", r.ByConversion(musicxml.ConversionGapRest), pick(2)},
+		{"ByReason none", r.ByReason(0), pick(0, 1, 5)},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -105,12 +104,12 @@ func TestReportReading(t *testing.T) {
 		assert.Equal(t, []musicxml.ElementTotal{
 			{Element: element("score/work"), Count: 1},
 			{Element: element("score/credit"), Count: 1},
-			{Element: note, Count: 4},
+			{Element: note, Count: 3},
 			{Element: element("note/lyric"), Count: 1},
 		}, r.Totals())
-		assert.Equal(t, 4, r.Total(note))
+		assert.Equal(t, 3, r.Total(note))
 		assert.Equal(t, 0, r.Total(element("note/tie")))
-		assert.Equal(t, 7, r.Len())
+		assert.Equal(t, 6, r.Len())
 	})
 	t.Run("summary entries count their occurrences", func(t *testing.T) {
 		t.Parallel()
@@ -122,7 +121,7 @@ func TestReportReading(t *testing.T) {
 	})
 	t.Run("returned slices are copies", func(t *testing.T) {
 		t.Parallel()
-		entries := r.ByElement(note)
+		entries := r.ByElement(element("note/lyric"))
 		require.NotEmpty(t, entries)
 		require.NotEmpty(t, entries[0].Components)
 		entries[0].Components[0] = attr("changed")

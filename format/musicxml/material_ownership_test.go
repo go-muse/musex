@@ -389,7 +389,7 @@ func TestMaterialReportKeepsUnsupportedPartsOnFormerlySkippedBranches(t *testing
 					}
 				}
 				assert.True(t, lyric)
-				assert.True(t, attribute)
+				assert.False(t, attribute, "note attack is retained")
 			}
 		})
 	}

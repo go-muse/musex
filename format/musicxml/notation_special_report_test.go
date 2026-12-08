@@ -104,15 +104,15 @@ func TestNotationReportSpecialAndDeferredLosses(t *testing.T) {
 		anchor        bool
 	}
 	cases := []specialCase{
-		{"measure sound without tempo", "sound", onePart(bar1(`<sound dynamics="60"/>`, c4w())), []musicxml.Entry{loss(measureSound, m1("0"), 0, attr("dynamics"))}, false},
-		{"direction sound without tempo", "sound", onePart(bar1(`<direction><direction-type><words id="words">text</words></direction-type><sound dynamics="60"/></direction>`, c4w())), []musicxml.Entry{loss("direction-type/words", m1("0"), 0, musicxml.Component{Text: true}), loss(directionSound, m1("0"), 0, attr("dynamics"))}, false},
+		{"measure sound without tempo", "sound", onePart(bar1(`<sound dynamics="60"/>`, c4w())), nil, false},
+		{"direction sound without tempo", "sound", onePart(bar1(`<direction><direction-type><words id="words">text</words></direction-type><sound dynamics="60"/></direction>`, c4w())), []musicxml.Entry{loss("direction-type/words", m1("0"), 0, musicxml.Component{Text: true})}, false},
 		{"zero sound tempo", "sound", onePart(bar1(`<sound tempo="0"/>`, c4w())), nil, false},
-		{"zero sound combines residual attributes once", "sound", onePart(bar1(`<sound tempo="0" dynamics="60"><offset>0</offset></sound>`, c4w())), []musicxml.Entry{loss(measureSound, m1("0"), 0, attr("dynamics"))}, false},
+		{"zero sound combines residual attributes once", "sound", onePart(bar1(`<sound tempo="0" dynamics="60"><offset>0</offset></sound>`, c4w())), nil, false},
 		{"zero direction sound tempo", "sound", onePart(bar1(`<direction><direction-type><metronome><beat-unit>quarter</beat-unit><per-minute>120</per-minute></metronome></direction-type><sound tempo="0"/></direction>`, c4w())), nil, false},
 		{"no initial sound tempo", "sound", onePart(bar1(c4w()), meas("2", `<sound tempo="60"/>`, c4w())), nil, false},
 		{"unselected sound tempo", "sound", onePart(bar1(`<sound tempo="120"/><sound tempo="90"/>`, c4w())), nil, false},
-		{"unselected sound combines residual attributes once", "sound", onePart(bar1(`<sound tempo="120"/><sound tempo="90" dynamics="60"/>`, c4w())), []musicxml.Entry{loss(measureSound, m1("0"), 0, attr("dynamics"))}, false},
-		{"applied tempo excludes transferred tempo and offset", "sound", onePart(bar1(`<sound tempo="120" dynamics="60"><offset>0</offset></sound>`, c4w())), []musicxml.Entry{loss(measureSound, m1("0"), 0, attr("dynamics"))}, false},
+		{"unselected sound combines residual attributes once", "sound", onePart(bar1(`<sound tempo="120"/><sound tempo="90" dynamics="60"/>`, c4w())), nil, false},
+		{"applied tempo excludes transferred tempo and offset", "sound", onePart(bar1(`<sound tempo="120" dynamics="60"><offset>0</offset></sound>`, c4w())), nil, false},
 		{"senza misura", "time", onePart(bar1(attributes(`<time><senza-misura/></time>`), c4w())), nil, false},
 		{"time selector retained", "time", docTimeNumber(), nil, false},
 		{"time inside last measure", "time", onePart(bar1(c4("2", "half"), attributes(timeSig("3", "4")), c4("2", "half"))), nil, false},

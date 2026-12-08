@@ -211,7 +211,6 @@ func testKP20(t *testing.T) {
 	m2 := barPlace(2, "2", 2, "0")
 	assertEntries(t, []musicxml.Entry{
 		loss("note/lyric", v1("0"), 0, child("syllabic"), child("text")),
-		loss("direction-type/dynamics", m2, 0),
 		loss("direction-type/words", m2, 0),
 	}, res.Report)
 }

@@ -200,19 +200,14 @@ func TestMaterialUnprojectedMixedGraceKeepsExactUnsupportedLosses(t *testing.T) 
 					return
 				}
 				assert.NotZero(t, notationID(t, r.Notation, "unsupported-lyric"))
-				attack := r.Report.ByElement(element("measure/note"))
-				if assert.Len(t, attack, 1) {
-					assert.Equal(t, musicxml.EntryLoss, attack[0].Kind)
-					assert.Equal(t, []musicxml.Component{attr("attack")}, attack[0].Components)
-					assert.Equal(t, 1, attack[0].Count)
-				}
+				assert.Empty(t, r.Report.ByElement(element("measure/note")), "note attack is retained")
 				lyric := r.Report.ByElement(element("note/lyric"))
 				if assert.Len(t, lyric, 1) {
 					assert.Equal(t, musicxml.EntryLoss, lyric[0].Kind)
 					assert.Equal(t, []musicxml.Component{child("syllabic"), child("text")}, lyric[0].Components)
 					assert.Equal(t, 1, lyric[0].Count)
 				}
-				assert.Len(t, r.Report.ByKind(musicxml.EntryLoss), 2, "unsupported fields remain precise losses without a fabricated note/grace loss")
+				assert.Len(t, r.Report.ByKind(musicxml.EntryLoss), 1, "only the unsupported lyric remains a precise loss")
 			})
 		})
 	}

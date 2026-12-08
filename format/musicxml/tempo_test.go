@@ -355,15 +355,13 @@ func TestTempoControlExamples(t *testing.T) {
 			times: []noteTime{startsAt(0, "1", 2, 1)},
 		},
 		{
-			name:    "КП-11в19 case 1: the dynamics of a transferred sound are a loss of parts",
-			xd:      kp11v19(1),
-			tmap:    tempoMap(tq(120)),
-			entries: []musicxml.Entry{loss(measureSound, m1("0"), 0, attr("dynamics"))},
+			name: "КП-11в19 case 1: the dynamics of a transferred sound are retained",
+			xd:   kp11v19(1),
+			tmap: tempoMap(tq(120)),
 		},
 		{
-			name:    "КП-11в19 case 2: sound retains its source and loses dynamics",
-			xd:      kp11v19(2),
-			entries: []musicxml.Entry{loss(measureSound, m1("0"), 0, attr("dynamics"))},
+			name: "КП-11в19 case 2: sound retains its source and dynamics",
+			xd:   kp11v19(2),
 		},
 		{
 			name:  "КП-11в20 a decimal tempo",
@@ -675,10 +673,9 @@ func TestMetronomeAndNumbers(t *testing.T) {
 			entries: nil,
 		},
 		tempoCase{
-			name:    "a sound in a direction without tempo is lost without a reason",
-			xd:      onePart(bar1(direction(metro("quarter", 0, "60"), soundEl(` dynamics="80"`)), c4w())),
-			tmap:    tempoMap(tq(60)),
-			entries: []musicxml.Entry{loss(directionSound, m1("0"), 0, attr("dynamics"))},
+			name: "a sound in a direction without tempo retains dynamics",
+			xd:   onePart(bar1(direction(metro("quarter", 0, "60"), soundEl(` dynamics="80"`)), c4w())),
+			tmap: tempoMap(tq(60)),
 		},
 		tempoCase{
 			name:    "navigation, tempo, and recognized Lento text are retained",
@@ -926,21 +923,19 @@ func TestTempoReport(t *testing.T) {
 	moved := musicxml.ConversionTempoMovedToStart
 	runTempoCases(t, []tempoCase{
 		{
-			name: "the loss of parts comes before the conversion of one element",
+			name: "retained dynamics leaves the sound conversion intact",
 			xd: onePart(bar1(direction(metro("quarter", 0, "120"),
 				soundEl(` tempo="120" dynamics="80"`, offsetEl("-1"))), c4w())),
 			tmap: tempoMap(tq(120)),
 			entries: []musicxml.Entry{
-				loss(directionSound, m1("0"), 0, attr("dynamics")),
 				conv(directionSound, moved, m1("0")),
 			},
 		},
 		{
-			name: "the loss of parts of a measure sound comes before its conversion",
+			name: "retained measure sound dynamics leaves its conversion intact",
 			xd:   onePart(bar1(soundEl(` tempo="120" dynamics="80"`, offsetEl("-1")), c4w())),
 			tmap: tempoMap(tq(120)),
 			entries: []musicxml.Entry{
-				loss(measureSound, m1("0"), 0, attr("dynamics")),
 				conv(measureSound, moved, m1("0")),
 			},
 		},
@@ -984,9 +979,7 @@ func TestTempoReport(t *testing.T) {
 				direction(metro("quarter", 0, "60"), metro("quarter", 0, "c. 90"), metro("quarter", 0, "0"),
 					metro("quarter", 1, "40"), tempoSound("60")),
 				tempoSound("0"), tempoSound("72"), soundEl(` dynamics="80"`), noteD("4", "whole"))),
-			entries: []musicxml.Entry{
-				loss(measureSound, m2p("0"), 0, attr("dynamics")),
-			},
+			entries: nil,
 		},
 		{
 			name:    "an indication of a later measure moved before the common start gives the initial tempo",

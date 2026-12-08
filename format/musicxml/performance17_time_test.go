@@ -206,9 +206,18 @@ func TestPerformance17SwingRequiresMetricGridAndSameEffectiveDeclaration(t *test
 
 func TestPerformance17UnknownDivisionsNeverMeansZeroCorrection(t *testing.T) {
 	t.Parallel()
-	r, d := perf17Read(t, onePart(meas("1", attributes(timeSig("4", "4")), perf17Note("a", ` attack="1" release="-1"`, ""))), false)
+	r, d := perf17Read(t, onePart(meas("1", attributes(timeSig("4", "4")), c4("", "eighth").asGrace(`<grace/>`).withAttrs(` id="a" attack="1" release="-1"`))), false)
 	note := perf17Only(t, d, "note")
-	perf17Number(t, perf17Field(t, note, "@attack").Value, 1, 1, "divisions")
+	for _, tc := range []struct {
+		field  string
+		number int
+	}{{"@attack", 1}, {"@release", -1}} {
+		t.Run(tc.field, func(t *testing.T) {
+			field := perf17Field(t, note, tc.field)
+			perf17RawNumber(t, field.Raw, float64(tc.number))
+			perf17Number(t, field.Value, tc.number, 1, "divisions")
+		})
+	}
 	v, e := r.Notation.NotePerformanceTime(note.Node)
 	require.NoError(t, e)
 	assert.Nil(t, v.Attack)
