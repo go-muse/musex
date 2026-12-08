@@ -106,12 +106,12 @@ func TestNotationReportSpecialAndDeferredLosses(t *testing.T) {
 	cases := []specialCase{
 		{"measure sound without tempo", "sound", onePart(bar1(`<sound dynamics="60"/>`, c4w())), []musicxml.Entry{loss(measureSound, m1("0"), 0, attr("dynamics"))}, false},
 		{"direction sound without tempo", "sound", onePart(bar1(`<direction><direction-type><words id="words">text</words></direction-type><sound dynamics="60"/></direction>`, c4w())), []musicxml.Entry{loss("direction-type/words", m1("0"), 0, musicxml.Component{Text: true}), loss(directionSound, m1("0"), 0, attr("dynamics"))}, false},
-		{"zero sound tempo", "sound", onePart(bar1(`<sound tempo="0"/>`, c4w())), []musicxml.Entry{loss(measureSound, m1("0"), musicxml.ReasonZeroTempo, attr("tempo"))}, false},
-		{"zero sound combines residual attributes once", "sound", onePart(bar1(`<sound tempo="0" dynamics="60"><offset>0</offset></sound>`, c4w())), []musicxml.Entry{loss(measureSound, m1("0"), musicxml.ReasonZeroTempo, attr("tempo"), attr("dynamics"))}, false},
-		{"zero direction sound tempo", "sound", onePart(bar1(`<direction><direction-type><metronome><beat-unit>quarter</beat-unit><per-minute>120</per-minute></metronome></direction-type><sound tempo="0"/></direction>`, c4w())), []musicxml.Entry{loss(directionSound, m1("0"), musicxml.ReasonZeroTempo, attr("tempo"))}, false},
-		{"no initial sound tempo", "sound", onePart(bar1(c4w()), meas("2", `<sound tempo="60"/>`, c4w())), []musicxml.Entry{loss(measureSound, m2("0"), musicxml.ReasonNoInitialTempo, attr("tempo"))}, false},
-		{"unselected sound tempo", "sound", onePart(bar1(`<sound tempo="120"/><sound tempo="90"/>`, c4w())), []musicxml.Entry{loss(measureSound, m1("0"), musicxml.ReasonOtherTempoSamePosition, attr("tempo"))}, false},
-		{"unselected sound combines residual attributes once", "sound", onePart(bar1(`<sound tempo="120"/><sound tempo="90" dynamics="60"/>`, c4w())), []musicxml.Entry{loss(measureSound, m1("0"), musicxml.ReasonOtherTempoSamePosition, attr("tempo"), attr("dynamics"))}, false},
+		{"zero sound tempo", "sound", onePart(bar1(`<sound tempo="0"/>`, c4w())), nil, false},
+		{"zero sound combines residual attributes once", "sound", onePart(bar1(`<sound tempo="0" dynamics="60"><offset>0</offset></sound>`, c4w())), []musicxml.Entry{loss(measureSound, m1("0"), 0, attr("dynamics"))}, false},
+		{"zero direction sound tempo", "sound", onePart(bar1(`<direction><direction-type><metronome><beat-unit>quarter</beat-unit><per-minute>120</per-minute></metronome></direction-type><sound tempo="0"/></direction>`, c4w())), nil, false},
+		{"no initial sound tempo", "sound", onePart(bar1(c4w()), meas("2", `<sound tempo="60"/>`, c4w())), nil, false},
+		{"unselected sound tempo", "sound", onePart(bar1(`<sound tempo="120"/><sound tempo="90"/>`, c4w())), nil, false},
+		{"unselected sound combines residual attributes once", "sound", onePart(bar1(`<sound tempo="120"/><sound tempo="90" dynamics="60"/>`, c4w())), []musicxml.Entry{loss(measureSound, m1("0"), 0, attr("dynamics"))}, false},
 		{"applied tempo excludes transferred tempo and offset", "sound", onePart(bar1(`<sound tempo="120" dynamics="60"><offset>0</offset></sound>`, c4w())), []musicxml.Entry{loss(measureSound, m1("0"), 0, attr("dynamics"))}, false},
 		{"senza misura", "time", onePart(bar1(attributes(`<time><senza-misura/></time>`), c4w())), nil, false},
 		{"time selector retained", "time", docTimeNumber(), nil, false},
@@ -126,19 +126,14 @@ func TestNotationReportSpecialAndDeferredLosses(t *testing.T) {
 			}
 			return `<bookmark id="mark" element="` + element + `" position="1"/>`
 		}
-		parts := func(real ...musicxml.Component) []musicxml.Component {
-			if anchored {
-				return real
-			}
-			return nil
-		}
+
 		for _, typ := range []string{"continue", "let-ring"} {
 			cases = append(cases, specialCase{"tied " + typ + fmt.Sprint(anchored), "tied", onePart(bar1(prefix("tied"), c4w().withAttrs(` id="parent"`).withNotations(`<tied type="`+typ+`"/>`))), nil, anchored})
 		}
 		cases = append(cases,
-			specialCase{"zero metronome" + fmt.Sprint(anchored), "metronome", onePart(bar1(prefix("metronome"), direction(metronome("", beatUnit("quarter"), perMinute("0"))), c4w())), []musicxml.Entry{loss(metronomeElement, m1("0"), musicxml.ReasonZeroTempo, parts(child("beat-unit"), child("per-minute"))...)}, anchored},
-			specialCase{"late metronome without initial tempo" + fmt.Sprint(anchored), "metronome", onePart(bar1(c4w()), meas("2", prefix("metronome"), direction(metronome("", beatUnit("quarter"), perMinute("60"))), c4w())), []musicxml.Entry{loss(metronomeElement, m2("0"), musicxml.ReasonNoInitialTempo, parts(child("beat-unit"), child("per-minute"))...)}, anchored},
-			specialCase{"unselected metronome" + fmt.Sprint(anchored), "metronome", onePart(bar1(tempoSound("120"), prefix("metronome"), direction(metronome("", beatUnit("quarter"), perMinute("90"))), c4w())), []musicxml.Entry{loss(metronomeElement, m1("0"), musicxml.ReasonOtherTempoSamePosition, parts(child("beat-unit"), child("per-minute"))...)}, anchored},
+			specialCase{"zero metronome" + fmt.Sprint(anchored), "metronome", onePart(bar1(prefix("metronome"), direction(metronome("", beatUnit("quarter"), perMinute("0"))), c4w())), nil, anchored},
+			specialCase{"late metronome without initial tempo" + fmt.Sprint(anchored), "metronome", onePart(bar1(c4w()), meas("2", prefix("metronome"), direction(metronome("", beatUnit("quarter"), perMinute("60"))), c4w())), nil, anchored},
+			specialCase{"unselected metronome" + fmt.Sprint(anchored), "metronome", onePart(bar1(tempoSound("120"), prefix("metronome"), direction(metronome("", beatUnit("quarter"), perMinute("90"))), c4w())), nil, anchored},
 			// 36.15 keeps lyric's own carrier even with no time-only or anchor.
 			specialCase{"unsupported lyric" + fmt.Sprint(anchored), "lyric", onePart(bar1(prefix("lyric"), c4w().withAttrs(` id="parent"`).withLyric("la"))), []musicxml.Entry{loss("note/lyric", v1("0"), 0, child("syllabic"), child("text"))}, anchored},
 			specialCase{"unresolved tie" + fmt.Sprint(anchored), "tie", onePart(bar1(prefix("tie"), c4w().withAttrs(` id="parent"`).withTie("start"))), nil, anchored},
