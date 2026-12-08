@@ -717,6 +717,7 @@ linters:
             - github.com/go-muse/musex/spelling$
             - github.com/go-muse/musex/system$
             - github.com/go-muse/musex/tempo$
+            - github.com/go-muse/musex/tempo/term$
             - github.com/go-muse/musex/tempomap$
             - github.com/go-muse/musex/track$
             - github.com/go-muse/musex/tuplet$
