@@ -289,3 +289,78 @@ func TestTempo16IncompletePerformanceHasOnlyProvenFrontier(t *testing.T) {
 	assert.ErrorIs(t, e, musicxml.ErrTempo)
 	assert.False(t, tempo16Projection(t, tl).Reading.Resolution == score.ResolutionResolved)
 }
+
+func TestTempo16LocalTimeSurvivesGlobalAxisOverflow(t *testing.T) {
+	t.Parallel()
+	for _, tw := range []bool{false, true} {
+		t.Run(fmt.Sprint(tw), func(t *testing.T) {
+			t.Parallel()
+			r, d := tempo16Read(t, tempo16OverflowFixture(), tw)
+			f := tempo16Form(t, r.Notation)
+			require.Len(t, f.Measures, 3)
+			for _, measure := range f.Measures {
+				require.NotNil(t, measure.Length)
+				tempo16Resolved(t, measure.Timing)
+			}
+			tempo16Fraction(t, f.Measures[1].Length, 1, 4)
+			tempo16Fraction(t, f.Measures[2].Length, 1, 4)
+			perf, pd := form15Performance(t, r.Notation, musicxml.PerformanceOptions{})
+			local := form15Local(t, pd)
+			require.True(t, local.Complete)
+			tempo16Resolved(t, local.Order)
+			assert.Nil(t, local.Duration)
+			tempo16Unavailable(t, local.Timing, "form-time-overflow")
+			require.Len(t, local.Steps, 102)
+			require.Len(t, local.Notes, 2)
+			form15Route(t, r.Notation, local, "late-a", "late-b")
+			late := local.Steps[100:]
+			for i, step := range late {
+				assert.Equal(t, tempo16Boundary(f, i+1, "start", nil), step.From)
+				assert.Equal(t, tempo16Boundary(f, i+1, "end", nil), step.To)
+				assert.Nil(t, step.Start)
+				assert.Nil(t, step.End)
+			}
+			tl, e := perf.Tempo(tempo16Options(d.Part))
+			require.NoError(t, e)
+			data, e := tl.Data()
+			require.NoError(t, e)
+			assert.True(t, data.Complete)
+			tempo16Resolved(t, data.Order)
+			assert.Nil(t, data.Duration)
+			tempo16Unavailable(t, data.Timing, "form-time-overflow")
+			require.Len(t, data.Events, 1)
+			assert.Equal(t, d.Declarations[0].Node, data.Events[0].Node)
+			assert.Nil(t, data.Events[0].Position)
+			from := musicxml.TempoPoint{Step: late[0].ID, Boundary: late[0].From}
+			middle := musicxml.TempoPoint{Step: late[1].ID, Boundary: late[1].From}
+			to := musicxml.TempoPoint{Step: late[1].ID, Boundary: late[1].To}
+			for _, point := range []musicxml.TempoPoint{from, middle, to} {
+				tempo16Current(t, tempo16State(t, tl, point), 120)
+				start, e := tl.Start(point, 6, rounding.HalfEven)
+				require.NoError(t, e)
+				assert.False(t, start.Value.IsSet(), "unknown global start is not zero")
+				tempo16Unavailable(t, start.Reading, "")
+				assert.NotEmpty(t, start.Reading.Reason)
+			}
+			// These exact differences use known local quarter lengths, even
+			// though none of the late absolute coordinates can be represented.
+			tempo16Between(t, tl, from, middle, "1/2", false)
+			tempo16Between(t, tl, middle, to, "1/2", false)
+			tempo16Between(t, tl, from, to, "1/1", false)
+			for _, note := range local.Notes {
+				assert.Nil(t, note.Start)
+				assert.Nil(t, note.End)
+				visit, e := tl.Visit(note.ID, 6, rounding.HalfEven)
+				require.NoError(t, e)
+				tempo16Current(t, visit.State, 120)
+				assert.False(t, visit.Start.Value.IsSet())
+				assert.False(t, visit.End.Value.IsSet())
+			}
+			projection := tempo16Projection(t, tl)
+			assert.Nil(t, projection.Duration)
+			assert.Empty(t, projection.Intervals, "late locally known time has no absolute interval")
+			assert.False(t, projection.Map.IsSet())
+			tempo16Unavailable(t, projection.Coverage, "")
+		})
+	}
+}

@@ -3,6 +3,7 @@ package musicxml_test
 import (
 	"fmt"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/go-muse/musex/common/fraction"
@@ -32,6 +33,18 @@ func tempo16Tuplet(typ, actual, normal, extra string) string {
 }
 func tempo16Bar(number string, items ...any) xmeasure {
 	return meas(number, append([]any{attributes(divisions("4"), timeSig("4", "4"))}, items...)...)
+}
+
+// Every source measure fits Fraction. Repeating the first 100 times makes
+// only the accumulated performance coordinate exceed Fraction's range.
+func tempo16OverflowFixture() xdoc {
+	return onePart(
+		form15Measure("1", attributes(divisions("1"), timeSig("4", "4")), form15Forward(),
+			`<forward><duration>4`+strings.Repeat("0", 75)+`</duration></forward>`,
+			form15Backward(` times="100"`)),
+		form15Bar("2", `<sound tempo="120"/>`, form15Note("late-a")),
+		form15Bar("3", form15Note("late-b")),
+	)
 }
 func tempo16Read(t *testing.T, f xdoc, tw bool, options ...musicxml.Option) (*musicxml.Result, musicxml.TempoData) {
 	t.Helper()

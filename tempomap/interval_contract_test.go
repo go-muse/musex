@@ -262,8 +262,8 @@ func TestSumIntervals16ExactReductionAndZeroPlaces(t *testing.T) {
 	rest := duration.MustPositionFromFraction(fraction.FromInt(1).MustSub(tiny.MustFraction()))
 	v, e := tempomap.SumIntervals([]tempomap.PositionInterval{interval16(m, pos(0, 1), tiny), interval16(m, pos(0, 1), rest)}, 1000, rounding.HalfEven)
 	require.NoError(t, e)
-	// Each exact time has denominator 2*M, outside Fraction's range. Only
-	// the final rational sum may be converted: 1/(2*M)+(M-1)/(2*M)=1/2.
+	// The first exact time has irreducible denominator 2*M, outside Fraction's
+	// range. Convert only after summing: 1/(2*M)+(M-1)/(2*M)=1/2.
 	checkSecondsResult(t, v, "1/2", false, 0, "0/1")
 	for _, tc := range []struct {
 		mode        rounding.Mode
