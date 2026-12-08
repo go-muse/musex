@@ -8,7 +8,7 @@ import (
 )
 
 // cuts are finalized before any part consumes the shared calculation budget.
-func performanceAxes(n *Notation, forms []FormData) map[score.StructureID][][]FormBoundary {
+func performanceAxes(n *Notation, forms []FormData, inputs []RepeatInput) map[score.StructureID][][]FormBoundary {
 	out := make(map[score.StructureID][][]FormBoundary)
 	aligned := true
 	for i, f := range forms {
@@ -48,6 +48,15 @@ func performanceAxes(n *Notation, forms []FormData) map[score.StructureID][][]Fo
 		}
 		for _, v := range f.Navigation {
 			add(v.Position)
+		}
+		for _, in := range inputs {
+			for _, b := range []*FormBoundary{in.Start, in.Exit} {
+				if b != nil {
+					if i, ok := a.measures[b.Measure]; ok {
+						cuts[i] = append(cuts[i], *b)
+					}
+				}
+			}
 		}
 		out[f.Part] = cuts
 	}

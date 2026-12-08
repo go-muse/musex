@@ -174,7 +174,7 @@ func finishDecision(a formAxis, r *performanceRegion, input *RepeatInput, index 
 		return
 	}
 	if len(r.alternatives) > 0 {
-		seen := make(map[uint64]bool)
+		seen := make(map[uint64]int)
 		valid := true
 		for i, e := range r.alternatives {
 			if e.start.Reading.Resolution != score.ResolutionResolved {
@@ -184,10 +184,13 @@ func finishDecision(a formAxis, r *performanceRegion, input *RepeatInput, index 
 				if p > *d.Total {
 					valid = false
 				}
-				if seen[p] {
+				if owner, ok := seen[p]; ok {
+					if owner != i {
+						valid = false
+					}
 					continue
 				}
-				seen[p] = true
+				seen[p] = i
 				if p < *d.Total && e.backward == 0 {
 					valid = false
 				}
@@ -209,6 +212,7 @@ func formTarget(f FormData, kind, name string) (*FormBoundary, FormStatus) {
 	var target *FormBoundary
 	var ids []score.StructureID
 	unknown := false
+	conflict := false
 	for _, v := range f.Navigation {
 		if v.Kind != kind || v.Value == nil || *v.Value != name {
 			continue
@@ -222,9 +226,12 @@ func formTarget(f FormData, kind, name string) (*FormBoundary, FormStatus) {
 			continue
 		}
 		if target != nil && a.compare(*target, *v.Position.Boundary) != 0 {
-			return nil, formUnavailable("form-target-ambiguous", ids...)
+			conflict = true
 		}
 		target = v.Position.Boundary
+	}
+	if conflict {
+		return nil, formUnavailable("form-target-ambiguous", ids...)
 	}
 	if unknown {
 		return nil, formUnavailable("form-position-unavailable", ids...)

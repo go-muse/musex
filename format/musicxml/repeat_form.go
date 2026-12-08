@@ -8,35 +8,41 @@ import (
 	"github.com/go-muse/musex/score"
 )
 
+// FormStatus describes one independently established property and its source evidence.
 type FormStatus struct {
 	Resolution score.StructureResolution
 	Reason     string
 	Related    []score.StructureID
 }
 
+// FormBoundary addresses a start, end, or exact point of a source measure.
 type FormBoundary struct {
 	Measure score.StructureID
 	Edge    string             // "start", "end", "point"
 	Offset  *fraction.Fraction // Set only for point boundaries.
 }
 
+// FormPosition keeps a structural source point separate from its effective form boundary.
 type FormPosition struct {
 	Source   *score.StructurePoint
 	Boundary *FormBoundary
 	Reading  FormStatus
 }
 
+// FormMeasure retains the checked source-grid length independently of note projections.
 type FormMeasure struct {
 	Node   score.StructureID
 	Length *fraction.Fraction
 	Timing FormStatus
 }
 
+// PerformanceError identifies an invalid calculation parameter or query.
 type PerformanceError struct {
 	Field string
 	Node  score.StructureID
 }
 
+// FormCarrier retains one barline, sound, or listening occurrence.
 type FormCarrier struct {
 	Node      score.StructureID
 	Kind      string // barline, sound, listening
@@ -45,6 +51,7 @@ type FormCarrier struct {
 	Position  FormPosition
 }
 
+// RepeatMark retains one authored repeat without inventing a repetition count.
 type RepeatMark struct {
 	Node, Barline score.StructureID
 	Direction     string
@@ -55,6 +62,7 @@ type RepeatMark struct {
 	Reading       FormStatus
 }
 
+// EndingMark retains one authored ending marker and its own number predicate.
 type EndingMark struct {
 	Node, Barline score.StructureID
 	Number, Type  string
@@ -64,6 +72,7 @@ type EndingMark struct {
 	Reading       FormStatus
 }
 
+// NavigationMark retains a visible sign or one navigation attribute on its exact carrier.
 type NavigationMark struct {
 	Node, Owner score.StructureID
 	Carrier     string
@@ -73,6 +82,7 @@ type NavigationMark struct {
 	Position    FormPosition
 }
 
+// PassCondition retains one carrier's optional time-only predicate.
 type PassCondition struct {
 	Node, Owner score.StructureID
 	Carrier     string
@@ -82,6 +92,7 @@ type PassCondition struct {
 	Reading     FormStatus
 }
 
+// RepeatStyleMark retains a measure-repeat or beat-repeat display declaration.
 type RepeatStyleMark struct {
 	Node, Owner  score.StructureID
 	Kind, Type   string
@@ -98,6 +109,7 @@ type RepeatStyleMark struct {
 	Position     FormPosition
 }
 
+// RepeatStyleRegion relates a display interval to written notes without copying a sample.
 type RepeatStyleRegion struct {
 	Key, Start, Stop                 score.StructureID
 	Kind                             string
@@ -111,6 +123,7 @@ type RepeatStyleRegion struct {
 	Sample                           FormStatus
 }
 
+// FormData is the detached source form of one part, including unprojected sources.
 type FormData struct {
 	Part         score.StructureID
 	Measures     []FormMeasure
@@ -123,6 +136,7 @@ type FormData struct {
 	StyleRegions []RepeatStyleRegion
 }
 
+// RepeatInput supplies missing boundaries or a positive total for one backward marker.
 type RepeatInput struct {
 	Backward score.StructureID
 	Start    *FormBoundary
@@ -130,18 +144,21 @@ type RepeatInput struct {
 	Total    *uint64
 }
 
+// PerformanceLimits bounds calculation resources; zero selects a finite default.
 type PerformanceLimits struct {
 	MaxSteps       uint64
 	MaxVisits      uint64
 	MaxTransitions uint64
 }
 
+// PerformanceOptions selects source parts, explicit repeat inputs, and resource limits.
 type PerformanceOptions struct {
 	Parts   []score.StructureID
 	Repeats []RepeatInput
 	Limits  PerformanceLimits
 }
 
+// RepeatDecision records repeat boundaries, count, and their source or parameter provenance.
 type RepeatDecision struct {
 	Backward                          score.StructureID
 	Start, Exit                       *FormBoundary
@@ -151,12 +168,14 @@ type RepeatDecision struct {
 	Reading                           FormStatus
 }
 
+// PerformancePass identifies the local repeat or jump-profile pass.
 type PerformancePass struct {
 	Scope score.StructureID
 	Kind  string // "repeat" or "jump-profile"
 	Pass  uint64
 }
 
+// PerformanceStep is one visited source interval with its independent performance time.
 type PerformanceStep struct {
 	ID         uint64
 	From, To   FormBoundary
@@ -167,6 +186,7 @@ type PerformanceStep struct {
 	Via        []score.StructureID
 }
 
+// PassEvaluation distinguishes a carrier's predicate match from its effective activation.
 type PassEvaluation struct {
 	Carrier score.StructureID
 	Scope   score.StructureID
@@ -177,11 +197,13 @@ type PassEvaluation struct {
 	Reading FormStatus
 }
 
+// ConditionVisit records one predicate evaluation on a visited step.
 type ConditionVisit struct {
 	Step       uint64
 	Evaluation PassEvaluation
 }
 
+// NoteVisit identifies one visit to a written note, including inactive material.
 type NoteVisit struct {
 	ID, Step    uint64
 	Note        score.StructureID
@@ -192,16 +214,20 @@ type NoteVisit struct {
 	Condition   PassEvaluation
 }
 
+// VisitMarker addresses a source marker on one specific note visit.
 type VisitMarker struct {
 	Visit  uint64
 	Marker score.StructureID
 }
+
+// PerformanceTie retains a uniquely established visit pair or its unresolved candidates.
 type PerformanceTie struct {
 	Candidates  []VisitMarker
 	Start, Stop *VisitMarker
 	Reading     FormStatus
 }
 
+// ContextVisit records a reached declaration without composing an effective state.
 type ContextVisit struct {
 	Step              uint64
 	Node, Owner       score.StructureID
@@ -213,6 +239,7 @@ type ContextVisit struct {
 	Condition         *PassEvaluation
 }
 
+// PartPerformance contains one part's proven route prefix and independent property readings.
 type PartPerformance struct {
 	Part                               score.StructureID
 	Decisions                          []RepeatDecision
@@ -227,7 +254,10 @@ type PartPerformance struct {
 	Duration                           *fraction.Fraction
 }
 
+// CommonStep maps already calculated steps across parts with proven matching routes.
 type CommonStep struct{ Steps []uint64 }
+
+// PerformanceData is the detached result of a bounded calculation.
 type PerformanceData struct {
 	Parts     []PartPerformance
 	Inputs    []RepeatInput
@@ -236,6 +266,7 @@ type PerformanceData struct {
 	Limits    PerformanceLimits
 }
 
+// VisitContext separates source readings, encountered history, and proven applications.
 type VisitContext struct {
 	SourcePitch       PitchContext
 	SourceChanges     []score.ContextChange

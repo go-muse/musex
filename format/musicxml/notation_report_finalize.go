@@ -128,7 +128,7 @@ func (b *notationBuilder) remainingEntries(base Entry, e *sourceElement, selecte
 		return nil
 	}
 	base.Element = Element{parent, e.name}
-	if (e.name == "lyric" && fieldText(e, "TimeOnly") == nil || !b.reportRetained[e]) && selected == nil && !containers[Element{parent, e.name}] {
+	if !b.reportRetained[e] && selected == nil && !containers[Element{parent, e.name}] {
 		b.consumeReportTree(e)
 		base.Components = nil
 		return []Entry{base}
