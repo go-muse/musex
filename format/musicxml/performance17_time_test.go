@@ -218,3 +218,107 @@ func TestPerformance17UnknownDivisionsNeverMeansZeroCorrection(t *testing.T) {
 	assert.NotEqual(t, score.ResolutionResolved, v.AttackReading.Resolution)
 	assert.NotEmpty(t, v.AttackReading.Reason)
 }
+
+func TestPerformance17VisitTimesUsePerformanceAxisAndKeepOwnRestrictions(t *testing.T) {
+	t.Parallel()
+	for _, tie := range []string{"", "start", "stop"} {
+		t.Run("tie="+tie, func(t *testing.T) {
+			t.Parallel()
+			note := form15Note("a").withAttrs(` attack="-1" release="2"`)
+			if tie != "" {
+				note = note.withTie(tie)
+			}
+			r, _ := perf17Read(t, onePart(form15Bar("1", form15Forward(), note, form15Backward(` times="2"`))), false)
+			p, pd := form15Performance(t, r.Notation, musicxml.PerformanceOptions{})
+			local := form15Local(t, pd)
+			require.Len(t, local.Notes, 2)
+			materialBefore := material(t, r.Notation, "a")
+			for i, v := range local.Notes {
+				got, e := p.NotePerformanceTime(v.ID)
+				require.NoError(t, e)
+				assert.Equal(t, v.ID, got.Visit)
+				assert.Equal(t, v.Note, got.Note)
+				tempo16Fraction(t, got.WrittenStart, i, 4)
+				tempo16Fraction(t, got.WrittenEnd, i+1, 4)
+				tempo16Fraction(t, got.Attack, -1, 16)
+				tempo16Fraction(t, got.Release, 1, 8)
+				if tie == "stop" {
+					assert.Nil(t, got.Start)
+					assert.Equal(t, "performance-tie-parameter", got.AttackReading.Reason)
+				} else {
+					tempo16Fraction(t, got.Start, 4*i-1, 16)
+					tempo16Resolved(t, got.AttackReading)
+				}
+				if tie == "start" {
+					assert.Nil(t, got.End)
+					assert.Equal(t, "performance-tie-parameter", got.ReleaseReading.Reason)
+				} else {
+					tempo16Fraction(t, got.End, 2*i+3, 8)
+					tempo16Resolved(t, got.ReleaseReading)
+				}
+			}
+			assert.Equal(t, materialBefore, material(t, r.Notation, "a"))
+			after, e := p.Data()
+			require.NoError(t, e)
+			assert.Equal(t, pd, after)
+		})
+	}
+}
+func TestPerformance17SwingPairGuardsAndSixteenths(t *testing.T) {
+	t.Parallel()
+	ratio := `<sound><swing><first>2</first><second>1</second></swing></sound>`
+	for _, tc := range []struct {
+		name   string
+		bar    xmeasure
+		reason string
+	}{
+		{"grouped meter", meas("1", attributes(divisions("4"), timeSig("3+2", "8")), ratio, c4("2", "eighth").withAttrs(` id="a"`), c4("2", "eighth").withAttrs(` id="b"`), rest("6", "quarter")), "performance-swing-metric-unavailable"},
+		{"unresolved interchangeable meter", meas("1", attributes(divisions("4"), `<time><beats>4</beats><beat-type>4</beat-type><interchangeable><time-relation>equals</time-relation><beats>3</beats><beat-type>8</beat-type></interchangeable></time>`), ratio, c4("2", "eighth").withAttrs(` id="a"`), c4("2", "eighth").withAttrs(` id="b"`), rest("12", "half")), "performance-swing-metric-unavailable"},
+		{"time modification", perf17Bar(ratio, c4("2", "eighth").withAttrs(` id="a"`).withTuplet(3, 2, ""), c4("2", "eighth").withAttrs(` id="b"`), rest("12", "half")), "performance-swing-inapplicable"},
+		{"different voices", perf17Bar(ratio, c4("2", "eighth").withAttrs(` id="a"`), c4("2", "eighth").withAttrs(` id="b"`).withVoice("2"), rest("12", "half")), "performance-swing-inapplicable"},
+		{"intermediate onset", perf17Bar(ratio, c4("2", "eighth").withAttrs(` id="a"`), backup("1"), c4("", "16th").asGrace(`<grace/>`).withAttrs(` id="between"`), `<forward><duration>1</duration></forward>`, c4("2", "eighth").withAttrs(` id="b"`), rest("12", "half")), "performance-swing-inapplicable"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			r, d := perf17Read(t, onePart(tc.bar), false)
+			decl := perf17Only(t, d, "swing")
+			v, e := r.Notation.SwingPair(decl.Node, notationID(t, r.Notation, "a"), notationID(t, r.Notation, "b"))
+			require.NoError(t, e)
+			assert.Equal(t, tc.reason, v.Reading.Reason)
+			tempo16Fraction(t, v.FirstShare, 2, 3)
+			tempo16Fraction(t, v.SecondShare, 1, 3)
+		})
+	}
+	for _, sixteenth := range []bool{false, true} {
+		t.Run(map[bool]string{false: "eighth chord peers", true: "sixteenth chord peers"}[sixteenth], func(t *testing.T) {
+			t.Parallel()
+			typ, dur, tail := "eighth", "2", "12"
+			sound := ratio
+			endDen := 4
+			firstDen := 6
+			if sixteenth {
+				typ, dur, tail = "16th", "1", "14"
+				sound = `<sound><swing><first>2</first><second>1</second><swing-type>16th</swing-type></swing></sound>`
+				endDen = 8
+				firstDen = 12
+			}
+			f := onePart(perf17Bar(sound, c4(dur, typ).withAttrs(` id="a"`), pitched("E", 4, dur, typ).withChord().withAttrs(` id="a-peer"`), c4(dur, typ).withAttrs(` id="b"`), pitched("G", 4, dur, typ).withChord().withAttrs(` id="b-peer"`), rest(tail, "half")))
+			r, d := perf17Read(t, f, false)
+			v, e := r.Notation.SwingPair(perf17Only(t, d, "swing").Node, notationID(t, r.Notation, "a"), notationID(t, r.Notation, "b"))
+			require.NoError(t, e)
+			tempo16Resolved(t, v.Reading)
+			tempo16Fraction(t, v.FirstTime.End, 1, firstDen)
+			tempo16Fraction(t, v.SecondTime.Start, 1, firstDen)
+			tempo16Fraction(t, v.SecondTime.End, 1, endDen)
+			assert.Equal(t, notationID(t, r.Notation, "a"), v.FirstTime.Note)
+			assert.Equal(t, notationID(t, r.Notation, "b"), v.SecondTime.Note)
+		})
+	}
+}
+
+func TestPerformance17DoesNotBypassMandatoryMissingMeterRefusal(t *testing.T) {
+	t.Parallel()
+	f := onePart(meas("1", attributes(divisions("4"), `<time><senza-misura/></time>`), `<sound><swing><first>2</first><second>1</second></swing></sound>`, c4("2", "eighth"), c4("2", "eighth")))
+	_, e := musicxml.Import(decodeText(t, f.partwise()))
+	assert.ErrorIs(t, e, musicxml.ErrNoMeter)
+}

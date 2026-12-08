@@ -183,19 +183,29 @@ func TestPerformance17PanPriorityHasOnlyItsOwnSoundBoundary(t *testing.T) {
 			q := musicxml.PlaybackQuery{Part: d.Part, Note: notationID(t, r.Notation, note), Selection: musicxml.PlaybackSelection{Instrument: notationID(t, r.Notation, inst)}}
 			c, e := r.Notation.SourcePlayback(q)
 			require.NoError(t, e)
-			s := perf17Slot(t, c.Effective, "pan")
-			if note == "b" && inst == "I1" {
-				assert.Nil(t, s.Value)
-				assert.Equal(t, "performance-value-conflict", s.Reading.Reason)
-			} else {
-				want := 0
-				if inst == "I1" {
-					want = 90
+			for _, parameter := range []string{"pan", "elevation"} {
+				slot := perf17Slot(t, c.Effective, parameter)
+				if note == "b" && inst == "I1" {
+					assert.Nil(t, slot.Value)
+					assert.Equal(t, "performance-value-conflict", slot.Reading.Reason)
+				} else {
+					want := 0
+					if inst == "I1" {
+						if parameter == "pan" {
+							want = 90
+						} else {
+							want = 30
+						}
+					}
+					if note == "b" {
+						if parameter == "pan" {
+							want = 30
+						} else {
+							want = 10
+						}
+					}
+					perf17Number(t, slot.Value, want, 1, "degrees")
 				}
-				if note == "b" {
-					want = 30
-				}
-				perf17Number(t, s.Value, want, 1, "degrees")
 			}
 		}
 	}
@@ -208,9 +218,11 @@ func TestPerformance17PanPriorityHasOnlyItsOwnSoundBoundary(t *testing.T) {
 			require.NoError(t, e)
 			source, e := r.Notation.SourcePlayback(musicxml.PlaybackQuery{Part: d.Part, Note: v.Note, Selection: c.Selection})
 			require.NoError(t, e)
-			a, b := perf17Slot(t, source.Effective, "pan"), perf17Slot(t, c.Effective, "pan")
-			assert.Equal(t, a.Value, b.Value)
-			assert.Equal(t, a.Reading, b.Reading, "visit %d", i)
+			for _, parameter := range []string{"pan", "elevation"} {
+				a, b := perf17Slot(t, source.Effective, parameter), perf17Slot(t, c.Effective, parameter)
+				assert.Equal(t, a.Value, b.Value)
+				assert.Equal(t, a.Reading, b.Reading, "visit %d", i)
+			}
 		}
 	}
 }

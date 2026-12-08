@@ -18,7 +18,11 @@ func perf17Marker(family, typ, attrs string) string {
 		body = `<tremolo type="` + typ + `"` + attrs + `>2</tremolo>`
 	}
 	if family == "principal-voice" {
-		body = `<principal-voice type="` + typ + `" symbol="plain"` + attrs + `/>`
+		symbol := "plain"
+		if typ == "start" {
+			symbol = "Hauptstimme"
+		}
+		body = `<principal-voice type="` + typ + `" symbol="` + symbol + `"` + attrs + `/>`
 	}
 	return body
 }
@@ -49,6 +53,23 @@ func TestPerformance17EveryLinkFamilyAndDeclaredMembership(t *testing.T) {
 				require.Len(t, d.Links, 1)
 				link := d.Links[0]
 				assert.Equal(t, family, link.Kind)
+				markers := perf17Kinds(d, family)
+				require.Len(t, markers, 2)
+				assert.Equal(t, markers[0].Node, link.Start)
+				assert.Equal(t, markers[1].Node, link.Stop)
+				assert.Equal(t, []score.StructureID{markers[0].Node, markers[1].Node}, link.Markers)
+				members := form15IDs(t, r.Notation, "a", "b")
+				if family == "wedge" || family == "pedal" || family == "principal-voice" {
+					directions := notationSources(t, r.Notation, "direction")
+					require.Len(t, directions, 2)
+					members = []score.StructureID{directions[0].Node, directions[1].Node}
+				}
+				assert.Equal(t, members, link.DeclaredMembers)
+				if family == "principal-voice" {
+					perf17Text(t, perf17Field(t, markers[0], "@symbol").Value, "token", "Hauptstimme")
+					perf17Text(t, perf17Field(t, markers[1], "@symbol").Value, "token", "plain")
+				}
+
 				tempo16Resolved(t, link.Endpoints)
 				tempo16Resolved(t, link.Continuation)
 				assert.NotZero(t, link.Start)
@@ -92,14 +113,33 @@ func TestPerformance17NumberedReuseReverseXMLAndCrossStaff(t *testing.T) {
 			if family == "wedge" || family == "pedal" {
 				items = []any{form15Note("lead"), marker("stop", ""), backup("4"), marker(perf17Start(family), ""), form15Note("a").withVoice("2").withStaff("2"), perf17LinkNote(family, perf17Start(family), "", "reuse-a"), perf17LinkNote(family, "stop", "", "reuse-b")}
 			} else {
-				items = []any{form15Note("lead"), perf17Note("stop", "", marker("stop", "")), backup("8"), strings.TrimSuffix(form15Note("start").withVoice("2").withStaff("2").String(), "</note>") + marker(perf17Start(family), "") + `</note>`, perf17LinkNote(family, perf17Start(family), "", "reuse-a"), perf17LinkNote(family, "stop", "", "reuse-b")}
+				items = []any{form15Note("lead"), perf17Note("stop", "", marker("stop", "")), backup("8"), strings.TrimSuffix(form15Note("start").withVoice("2").withStaff("2").String(), "</note>") + marker(perf17Start(family), "") + `</note>`, `<forward><duration>4</duration></forward>`, perf17LinkNote(family, perf17Start(family), "", "reuse-a"), perf17LinkNote(family, "stop", "", "reuse-b")}
 			}
 			f := onePart(meas("1", append([]any{attributes(divisions("4"), timeSig("4", "4"), `<staves>2</staves>`)}, items...)...))
-			_, d := perf17Read(t, f, false)
+			r, d := perf17Read(t, f, false)
 			require.Len(t, d.Links, 2)
 			for _, l := range d.Links {
 				tempo16Resolved(t, l.Endpoints)
 			}
+			markers := perf17Kinds(d, family)
+			require.Len(t, markers, 4)
+			assert.Equal(t, markers[0].Node, d.Links[0].Key)
+			assert.Equal(t, markers[1].Node, d.Links[0].Start)
+			assert.Equal(t, markers[0].Node, d.Links[0].Stop)
+			assert.Equal(t, []score.StructureID{markers[0].Node, markers[1].Node}, d.Links[0].Markers)
+			assert.Equal(t, markers[2].Node, d.Links[1].Start)
+			assert.Equal(t, markers[3].Node, d.Links[1].Stop)
+			assert.Equal(t, []score.StructureID{markers[2].Node, markers[3].Node}, d.Links[1].Markers)
+			if family == "wedge" || family == "pedal" {
+				directions := notationSources(t, r.Notation, "direction")
+				require.Len(t, directions, 4)
+				assert.Equal(t, []score.StructureID{directions[0].Node, directions[1].Node}, d.Links[0].DeclaredMembers)
+				assert.Equal(t, []score.StructureID{directions[2].Node, directions[3].Node}, d.Links[1].DeclaredMembers)
+			} else {
+				assert.Equal(t, form15IDs(t, r.Notation, "stop", "start"), d.Links[0].DeclaredMembers)
+				assert.Equal(t, form15IDs(t, r.Notation, "reuse-a", "reuse-b"), d.Links[1].DeclaredMembers)
+			}
+
 		})
 	}
 }
@@ -241,10 +281,20 @@ func TestPerformance17UnknownTimeAndBarlineCannotManufactureEndpoints(t *testing
 		t.Run("multiple unnumbered/"+family, func(t *testing.T) {
 			t.Parallel()
 			_, d := perf17Read(t, onePart(perf17Bar(perf17LinkNote(family, "start", "", "a"), perf17LinkNote(family, "stop", "", "b"), perf17LinkNote(family, "start", "", "c"), perf17LinkNote(family, "stop", "", "d"))), false)
-			for _, l := range d.Links {
-				assert.NotEqual(t, score.ResolutionResolved, l.Endpoints.Resolution)
-				assert.Nil(t, l.Number)
+			require.Len(t, d.Links, 1)
+			markers := perf17Kinds(d, family)
+			require.Len(t, markers, 4)
+			var ids []score.StructureID
+			for _, m := range markers {
+				ids = append(ids, m.Node)
 			}
+			link := d.Links[0]
+			assert.Nil(t, link.Number)
+			assert.Equal(t, ids, link.Markers)
+			assert.Zero(t, link.Start)
+			assert.Zero(t, link.Stop)
+			assert.Equal(t, score.ResolutionAmbiguous, link.Endpoints.Resolution)
+
 		})
 	}
 }
@@ -274,5 +324,22 @@ func TestPerformance17NumberedLinksCrossMeasuresAndDistinctSimultaneousNotes(t *
 			require.Len(t, d.Links, 1)
 			tempo16Resolved(t, d.Links[0].Endpoints)
 		})
+	}
+}
+
+func TestPerformance17PedalLineBreakWithoutEndpointsRemainsUnpaired(t *testing.T) {
+	t.Parallel()
+	_, d := perf17Read(t, onePart(perf17Bar(perf17Direction(`<pedal type="discontinue" line="yes"/>`), form15Note("a"), perf17Direction(`<pedal type="resume" line="yes"/>`))), false)
+	markers := perf17Kinds(d, "pedal")
+	require.Len(t, markers, 2)
+	require.Len(t, d.Links, 2)
+	for i, l := range d.Links {
+		assert.Equal(t, markers[i].Node, l.Key)
+		assert.Equal(t, []score.StructureID{markers[i].Node}, l.Markers)
+		assert.Empty(t, l.CandidateKeys)
+		assert.Zero(t, l.Start)
+		assert.Zero(t, l.Stop)
+		assert.Equal(t, "performance-link-end-missing", l.Endpoints.Reason)
+		perf17Text(t, perf17Field(t, markers[i], "@type").Value, "token", []string{"discontinue", "resume"}[i])
 	}
 }
