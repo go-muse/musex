@@ -306,8 +306,36 @@ func TestTempo16ReadingLookupAndEmptyPart(t *testing.T) {
 			assert.False(t, unknown.Exact.IsSet())
 			require.Len(t, unknown.Sides, 1)
 			require.Len(t, unknown.Sides[0].Values, 1)
-			tempo16Unavailable(t, unknown.Sides[0].Values[0].Reading, "tempo-unit-unknown")
-			assert.Contains(t, unknown.Sides[0].Values[0].Reading.Related, unknown.Sides[0].Values[0].Node)
+			unit := unknown.Sides[0].Values[0]
+			assert.False(t, unit.Written.IsSet())
+			assert.Nil(t, unit.Value)
+			assert.Nil(t, unknown.Sides[0].Value)
+			tempo16Unavailable(t, unit.Reading, "tempo-unit-unknown")
+			notes := tempo16Components(d.Declarations[1].Metronome.Content, "metronome-note")
+			require.Len(t, notes, 1)
+			assert.Equal(t, notes[0].Node, unit.Node)
+			leaves := tempo16Components(d.Declarations[1].Metronome.Content, "metronome-type")
+			require.Len(t, leaves, 1)
+			assert.Equal(t, new("mystery"), leaves[0].Text)
+			source, found, e := r.Notation.Source(leaves[0].Node)
+			require.NoError(t, e)
+			require.True(t, found)
+			require.NotEmpty(t, source.Path)
+			assert.Equal(t, "metronome-type", source.Path[len(source.Path)-1].Element)
+			sources, e := r.Notation.Sources()
+			require.NoError(t, e)
+			previous := -1
+			for _, related := range unit.Reading.Related {
+				index := -1
+				for i, candidate := range sources {
+					if candidate.Node == related {
+						index = i
+						break
+					}
+				}
+				assert.Greater(t, index, previous, "Related contains existing distinct IDs in source order")
+				previous = index
+			}
 			empty, e := r.Notation.Tempos(notationID(t, r.Notation, "silent"))
 			require.NoError(t, e)
 			assert.Equal(t, notationID(t, r.Notation, "silent"), empty.Part)
