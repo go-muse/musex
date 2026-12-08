@@ -184,3 +184,41 @@ func TestPerformance17AmbiguousEndpointDiagnosticsKeepLinearReferences(t *testin
 		})
 	}
 }
+
+func TestPerformance17StringPedalDecimalsRetainExactReducedValues(t *testing.T) {
+	t.Parallel()
+	for _, attribute := range []string{"damper-pedal", "soft-pedal", "sostenuto-pedal"} {
+		for _, tc := range []struct {
+			name, raw, reason      string
+			numerator, denominator int
+		}{
+			{"fifth", "0.2", "", 1, 5},
+			{"eighth", "0.125", "", 1, 8},
+			{"three tenths", "0.3", "", 3, 10},
+			{"signed redundant zeroes", "+000.5000", "", 1, 2},
+			{"long fractional zeroes", "0.5" + strings.Repeat("0", 22000), "", 1, 2},
+			{"long leading zeroes", strings.Repeat("0", 22000) + "50", "", 50, 1},
+			{"fraction representation limit", "0." + strings.Repeat("0", 80) + "2", "performance-number-unrepresentable", 0, 0},
+		} {
+			t.Run(attribute+"/"+tc.name, func(t *testing.T) {
+				t.Parallel()
+				r, data := perf17Read(t, onePart(perf17Bar(`<sound `+attribute+`="`+tc.raw+`"/>`, form15Note("a"))), false)
+				decl, err := r.Notation.PerformanceDeclaration(perf17Only(t, data, "sound").Node)
+				require.NoError(t, err)
+				field := perf17Field(t, decl, "@"+attribute)
+				require.NotNil(t, field.Raw)
+				assert.Equal(t, "text", field.Raw.Kind)
+				assert.Equal(t, tc.raw, field.Raw.Text)
+				assert.Equal(t, "explicit", field.Basis)
+				assert.Equal(t, "yes-no-number", field.SchemaType)
+				if tc.reason != "" {
+					assert.Nil(t, field.Value)
+					perf17Status(t, field.Reading, score.ResolutionUnavailable, tc.reason)
+				} else {
+					perf17Number(t, field.Value, tc.numerator, tc.denominator, "percent")
+					tempo16Resolved(t, field.Reading)
+				}
+			})
+		}
+	}
+}
