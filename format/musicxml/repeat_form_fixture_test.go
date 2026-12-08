@@ -2,6 +2,7 @@ package musicxml_test
 
 import (
 	"fmt"
+	"strings"
 	"testing"
 
 	"github.com/go-muse/musex/common/fraction"
@@ -14,8 +15,17 @@ import (
 
 // All expected routes below come from C15 and architecture §§3–8, not from
 // the adapter's implementation. IDs are always recovered from source data.
+// A leading left-barline fragment in a positive fixture precedes attributes.
+// Deliberately conflicting order is built explicitly with meas, not here.
+func form15Measure(number, attrs string, items ...any) xmeasure {
+	data := stringify(items...)
+	if len(data) > 0 && strings.HasPrefix(data[0], `<barline location="left"`) {
+		return measureN(number, append([]string{data[0], attrs}, data[1:]...)...)
+	}
+	return measureN(number, append([]string{attrs}, data...)...)
+}
 func form15Bar(number string, items ...any) xmeasure {
-	return meas(number, append([]any{attributes(divisions("4"), timeSig("1", "4"))}, items...)...)
+	return form15Measure(number, attributes(divisions("4"), timeSig("1", "4")), items...)
 }
 func form15Note(id string) xnote { return c4("4", "quarter").withAttrs(` id="` + id + `"`) }
 func form15Forward() string {

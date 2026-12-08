@@ -255,3 +255,40 @@ func TestForm15ReportOnlyTransferredComponentsAreKept(t *testing.T) {
 	c, _ := form15Read(t, cosmetic, false)
 	assert.True(t, a.Notation.Equal(c.Notation))
 }
+
+func TestForm15AttributesBeforeLeftBarlineRemainAConflict(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct{ name, left string }{
+		{"repeat", form15Forward()},
+		{"named segno", `<barline location="left" segno="S"><segno/></barline>`},
+	} {
+		for _, tw := range []bool{false, true} {
+			t.Run(tc.name+fmt.Sprint(tw), func(t *testing.T) {
+				t.Parallel()
+				// This intentionally bypasses the positive fixture builder: attributes
+				// is musical data even at zero offset and cannot precede a left barline.
+				f := onePart(meas("1", attributes(divisions("4"), timeSig("1", "4")), tc.left, form15Note("a")))
+				r, form := form15Read(t, f, tw)
+				require.Len(t, form.Carriers, 1)
+				position := form.Carriers[0].Position
+				require.NotNil(t, position.Source)
+				assert.Nil(t, position.Boundary)
+				form15Status(t, position.Reading, score.ResolutionUnavailable, "form-position-conflict")
+				bars, e := r.Notation.Barlines(score.StructureScope{Part: form.Part})
+				require.NoError(t, e)
+				require.Len(t, bars, 1)
+				assert.Equal(t, form.Carriers[0].Node, bars[0].Node)
+				assert.Equal(t, new("left"), bars[0].Location)
+				if tc.name == "repeat" {
+					require.Len(t, form.Repeats, 1)
+					assert.Nil(t, form.Repeats[0].Position.Boundary)
+				} else {
+					require.Len(t, form.Navigation, 2)
+					for _, nav := range form.Navigation {
+						assert.Nil(t, nav.Position.Boundary)
+					}
+				}
+			})
+		}
+	}
+}
