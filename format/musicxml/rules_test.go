@@ -323,8 +323,8 @@ func TestMeasurePlaces(t *testing.T) {
 // TestPartLevelOrderAndContainers checks the order of the part level
 // (remaining entries of score-part, then the summary conversion of notes
 // without voice) and the containers of П-31:
-// part-group at the header level and barline, whose attributes that are
-// not layout give one loss of parts before the entries of their children.
+// part-group at the header level and musical barline names/signs retained
+// by 36.15. Saved fields no longer produce loss entries.
 func TestPartLevelOrderAndContainers(t *testing.T) {
 	t.Parallel()
 
@@ -342,10 +342,8 @@ func TestPartLevelOrderAndContainers(t *testing.T) {
 			name:   "part-group and barline as containers",
 			doc:    docContainers(),
 			events: [][]ev{{at("0/1", "C4", "w:1")}},
-			entries: []musicxml.Entry{
-				loss("measure/barline", m1("1"), 0, attr("segno")),
-				loss("barline/segno", m1("1"), 0),
-			},
+			// 36.15 preserves the playback name and its visible child.
+			entries: nil,
 		},
 	})
 }
@@ -520,8 +518,6 @@ func TestNotesThatAreNotEvents(t *testing.T) {
 func TestNotYetImportedAndRepeats(t *testing.T) {
 	t.Parallel()
 
-	m3 := barPlace(3, "3", 3, "0")
-	m4 := barPlace(4, "4", 4, "0")
 	runResultCases(t, []resultCase{
 		{
 			name:   "a metric modulation of a metronome is not yet imported; the sound tempo and fermatas are, arpeggiate of a single note is retained",
@@ -542,17 +538,8 @@ func TestNotYetImportedAndRepeats(t *testing.T) {
 			events: [][]ev{{
 				at("0/1", "C4", "w:1"), at("1/1", "C4", "w:1"), at("2/1", "C4", "w:1"), at("3/1", "C4", "w:1"),
 			}},
-			entries: []musicxml.Entry{
-				loss("barline/repeat", m1("0"), 0),
-				loss("barline/ending", m1("1"), 0),
-				loss("barline/repeat", m1("1"), 0),
-				loss("direction-type/segno", m2("0"), 0),
-				loss("direction-type/coda", m2("0"), 0),
-				loss("barline/segno", m2("1"), 0),
-				loss("barline/coda", m2("1"), 0),
-				loss("measure-style/measure-repeat", m3, 0),
-				loss("measure-style/beat-repeat", m4, 0),
-			},
+			// Source form is retained; the legacy event projection stays linear.
+			entries: nil,
 		},
 		{
 			name: "staff-tuning and capo retained inside staff-details",
