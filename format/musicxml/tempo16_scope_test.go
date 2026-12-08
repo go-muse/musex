@@ -148,24 +148,58 @@ func TestTempo16SingleNumericalMapAndLegacyProjectionAreSeparate(t *testing.T) {
 	require.NoError(t, e)
 }
 
-func TestTempo16InstrumentRestrictionIsExplicit(t *testing.T) {
+func TestTempo16InstrumentChildrenDoNotRestrictTempo(t *testing.T) {
 	t.Parallel()
-	fixture := onePart(tempo16Bar("1", `<direction><direction-type><metronome><beat-unit>quarter</beat-unit><per-minute>60</per-minute></metronome></direction-type><instrument id="I1"/></direction>`,
-		`<note><pitch><step>C</step><octave>4</octave></pitch><duration>16</duration><instrument id="I1"/><voice>1</voice><type>whole</type></note>`, backup("16"),
-		`<note><pitch><step>E</step><octave>4</octave></pitch><duration>16</duration><instrument id="I2"/><voice>2</voice><type>whole</type></note>`))
-	fixture.scoreParts = []string{scorePart("P1", "Part", `<score-instrument id="I1"><instrument-name>One</instrument-name></score-instrument>`, `<score-instrument id="I2"><instrument-name>Two</instrument-name></score-instrument>`)}
-	r, d := tempo16Read(t, fixture, false)
-	require.Len(t, d.Declarations, 1)
-	i1, i2 := notationID(t, r.Notation, "I1"), notationID(t, r.Notation, "I2")
-	assert.Equal(t, []score.StructureID{i1}, d.Declarations[0].Instruments)
 	for _, tc := range []struct {
-		id   score.StructureID
-		want int
-	}{{i1, 60}, {i2, 120}} {
-		o := tempo16Options(d.Part)
-		o.Initial = quarterTempo(120)
-		o.Scope.Instrument = tc.id
-		tl, _ := tempo16Timeline(t, r.Notation, o)
-		tempo16Current(t, tempo16State(t, tl, tempo16Point(tempo16Form(t, r.Notation), 0, "start")), tc.want)
+		name, midi, note string
+	}{
+		{"known child references", "I1", "I1"},
+		{"unknown MIDI child", "missing-midi", "I1"},
+		{"unknown note instrument", "I1", "missing-note"},
+	} {
+		for _, tw := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s/%t", tc.name, tw), func(t *testing.T) {
+				t.Parallel()
+				// These are independent carriers. MIDI children of sound and
+				// instrument references of notes do not address any tempo carrier.
+				declarations := `<direction><direction-type><metronome><beat-unit>quarter</beat-unit><per-minute>120</per-minute></metronome></direction-type><direction-type><words>Allegro</words></direction-type><sound tempo="120"><midi-instrument id="` + tc.midi + `"><midi-channel>1</midi-channel></midi-instrument></sound></direction>`
+				fixture := onePart(tempo16Bar("1", declarations,
+					`<note><pitch><step>C</step><octave>4</octave></pitch><duration>16</duration><instrument id="`+tc.note+`"/><voice>1</voice><type>whole</type></note>`, backup("16"),
+					`<note><pitch><step>E</step><octave>4</octave></pitch><duration>16</duration><instrument id="I2"/><voice>2</voice><type>whole</type></note>`))
+				fixture.scoreParts = []string{scorePart("P1", "Part", `<score-instrument id="I1"><instrument-name>One</instrument-name></score-instrument>`, `<score-instrument id="I2"><instrument-name>Two</instrument-name></score-instrument>`)}
+				r, d := tempo16Read(t, fixture, tw)
+				require.Len(t, d.Declarations, 3)
+				require.Len(t, d.Readings, 3)
+				assert.Len(t, notationSources(t, r.Notation, "midi-instrument"), 1)
+				assert.Len(t, notationSources(t, r.Notation, "instrument"), 2)
+				kinds := make([]string, len(d.Declarations))
+				for i, declaration := range d.Declarations {
+					kinds[i] = declaration.Kind
+					assert.Equal(t, declaration.Node, d.Readings[i].Node)
+					assert.Nil(t, declaration.Instruments, "no intrinsic instrument restriction")
+					tempo16Resolved(t, declaration.Address)
+				}
+				assert.ElementsMatch(t, []string{"sound", "metronome", "words"}, kinds)
+				f := tempo16Form(t, r.Notation)
+				for _, selected := range d.Declarations {
+					for _, instrument := range []string{"I1", "I2"} {
+						t.Run(selected.Kind+"/"+instrument, func(t *testing.T) {
+							o := tempo16Options(d.Part)
+							o.Initial = quarterTempo(60)
+							o.Scope.Instrument = notationID(t, r.Notation, instrument)
+							for _, declaration := range d.Declarations {
+								if declaration.Node != selected.Node {
+									o.Inputs = append(o.Inputs, musicxml.TempoInput{Node: declaration.Node, Role: "ignore", Basis: "test each tempo carrier independently"})
+								} else if declaration.Kind == "words" {
+									o.Inputs = append(o.Inputs, musicxml.TempoInput{Node: declaration.Node, Number: "caller", Value: quarterTempo(120), Basis: "explicit caller speed for Allegro"})
+								}
+							}
+							tl, _ := tempo16Timeline(t, r.Notation, o)
+							tempo16Current(t, tempo16State(t, tl, tempo16Point(f, 0, "start")), 120)
+						})
+					}
+				}
+			})
+		}
 	}
 }
