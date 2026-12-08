@@ -184,7 +184,7 @@ func TestPerformance15UnplacedControllingCommandsKeepOnlyTheProvenPrefix(t *test
 				sourceNotes, e := r.Notation.Notes(score.StructureScope{Part: form.Part})
 				require.NoError(t, e)
 				assert.Len(t, sourceNotes, 2, "unvisited source note b is retained")
-				_, d := form15Performance(t, r.Notation, musicxml.PerformanceOptions{})
+				performance, d := form15Performance(t, r.Notation, musicxml.PerformanceOptions{})
 				p := form15Local(t, d)
 				assert.False(t, p.Complete)
 				form15Status(t, p.Order, score.ResolutionUnavailable, tc.reason)
@@ -192,7 +192,40 @@ func TestPerformance15UnplacedControllingCommandsKeepOnlyTheProvenPrefix(t *test
 				if tc.backward {
 					assert.Equal(t, []score.StructureID{form.Repeats[1].Barline, node}, p.Unplaced, "parent and child have distinct unknown Positions")
 				} else {
-					assert.Equal(t, []score.StructureID{node}, p.Unplaced)
+					// Direction owns both its offset and a separate ContextChange;
+					// Form.Carriers is not the complete list of context sources.
+					directions := notationSources(t, r.Notation, "direction")
+					require.Len(t, directions, 1)
+					declaration, change := declarationChange(t, r.Notation, "direction")
+					assert.Equal(t, directions[0].Node, declaration.Node)
+					assert.Equal(t, directions[0].Node, change.Node)
+					require.NotNil(t, change.Point)
+					assert.Equal(t, form.Measures[1].Node, change.Point.Measure)
+					form15Fraction(t, new(change.Point.Offset), 1, 2)
+					_, soundChange := declarationChange(t, r.Notation, "sound")
+					assert.Equal(t, node, soundChange.Node)
+					require.NotNil(t, soundChange.Point)
+					assert.Equal(t, change.Point.Measure, soundChange.Point.Measure)
+					form15Fraction(t, new(soundChange.Point.Offset), 1, 2)
+					assert.Equal(t, []score.StructureID{change.Node, node}, p.Unplaced)
+					assert.Empty(t, form15ContextByNode(p.Context, change.Node))
+					for _, c := range p.Conditions {
+						assert.NotEqual(t, change.Node, c.Evaluation.Carrier, "direction does not inherit the sound condition")
+					}
+					require.Len(t, p.Notes, 1)
+					context, e := performance.Context(p.Notes[0].ID)
+					require.NoError(t, e)
+					assert.Empty(t, form15ContextByNode(context.Encountered, change.Node))
+					assert.Empty(t, form15ContextByNode(context.Applied, change.Node))
+					// A visit's Unplaced query also filters source position.
+					// Inclusion at the earlier a is not asserted unconditionally.
+					for _, row := range form15ContextByNode(context.Unplaced, change.Node) {
+						assert.Equal(t, "direction", row.Kind)
+						assert.Equal(t, change.Node, row.Owner)
+						assert.Zero(t, row.Step)
+						assert.Nil(t, row.Condition)
+						form15Status(t, row.Location, score.ResolutionUnavailable, "form-position-unavailable")
+					}
 				}
 				assert.NotContains(t, p.Unplaced, notationID(t, r.Notation, "b"))
 				assert.Empty(t, form15ContextByNode(p.Context, node))
