@@ -86,6 +86,29 @@ func (w *performanceWalk) passAt(b FormBoundary) []PerformancePass {
 	}
 	return nil
 }
+
+// Notes on a repeat's exit are outside its half-open body. Exit carriers use
+// passAt instead, preserving the incoming phase's counter at that boundary.
+func (w *performanceWalk) outgoingPassAt(at FormBoundary) []PerformancePass {
+	ps := w.passAt(at)
+	if len(ps) == 0 || ps[0].Kind != "repeat" {
+		return ps
+	}
+	for _, r := range w.regions {
+		if r.decision.Backward == ps[0].Scope && r.decision.Exit != nil && w.axis.compare(at, *r.decision.Exit) == 0 {
+			return nil
+		}
+	}
+	return ps
+}
+func (w *performanceWalk) evaluateNote(c PassCondition, at FormBoundary) PassEvaluation {
+	ps := w.outgoingPassAt(at)
+	if len(ps) > 0 {
+		p := ps[len(ps)-1]
+		return evaluateCondition(c, new(p.Pass), p.Kind, p.Scope)
+	}
+	return evaluateCondition(c, nil, "absent", 0)
+}
 func (w *performanceWalk) evaluate(c PassCondition, at FormBoundary) PassEvaluation {
 	ps := w.passAt(at)
 	if len(ps) > 0 {
@@ -274,6 +297,18 @@ func (w *performanceWalk) exit(at FormBoundary, entry bool) performanceExit {
 	var commands []performanceExit
 	makeUnavailable := func(reason string, ids ...score.StructureID) {
 		commands = append(commands, performanceExit{kind: "unavailable", via: ids, status: formUnavailable(reason, ids...)})
+	}
+	// A malformed marker is still a reached command even when it cannot
+	// participate in any backward region. It must not silently become next.
+	var invalid []score.StructureID
+	for _, r := range w.f.Repeats {
+		if r.Reading.Reason == "form-command-invalid" && r.Position.Boundary != nil && r.Position.Boundary.Measure == at.Measure && w.axis.compare(*r.Position.Boundary, at) == 0 && (entry || !w.axis.isStart(at)) {
+			invalid = append(invalid, r.Node)
+		}
+	}
+	if len(invalid) > 0 {
+		ids := w.n.state.pitchIDs(invalid)
+		return performanceExit{kind: "unavailable", via: ids, status: formUnavailable("form-command-invalid", ids...)}
 	}
 	// Ending selection is evaluated only when its source start is reached.
 	for _, r := range w.regions {
@@ -475,7 +510,7 @@ func (w *performanceWalk) batch(from, to FormBoundary, entry, positive bool) per
 		case "note":
 			m := w.n.state.notes[event.index]
 			c, _ := w.n.state.formCondition(m.Node)
-			condition := w.evaluate(c, event.at)
+			condition := w.evaluateNote(c, event.at)
 			v := NoteVisit{Note: m.Node, Occurrence: notationCopy(w.n.state.rhythmOccurrences[m.Node]), Projections: slices.Clone(w.n.state.projectionIndex[m.Node]), Condition: condition, Timing: formResolved()}
 			v.Start = w.noteTime(from, m.Time.Start.Offset)
 			if v.Start != nil && m.Time.Length.IsValid() && !m.Grace {
@@ -490,7 +525,7 @@ func (w *performanceWalk) batch(from, to FormBoundary, entry, positive bool) per
 			b.notes = append(b.notes, v)
 			b.prefixes = append(b.prefixes, len(w.result.Context)+len(b.context))
 			for _, own := range w.conditionsByOwner[m.Node] {
-				e := w.evaluate(own, event.at)
+				e := w.evaluateNote(own, event.at)
 				if own.Node != m.Node {
 					e.Active = triAnd(e.Matches, condition.Active)
 				}
@@ -540,7 +575,7 @@ func (w *performanceWalk) emit(from, to FormBoundary, exit performanceExit, b pe
 	}
 	budget.steps++
 	budget.visits += uint64(len(b.nodes))
-	s := PerformanceStep{ID: budget.steps, From: from, To: to, Passes: w.passAt(from), Start: notationCopy(w.clock), Timing: formResolved(), Transition: exit.kind, Via: w.n.state.pitchIDs(exit.via)}
+	s := PerformanceStep{ID: budget.steps, From: from, To: to, Passes: w.outgoingPassAt(from), Start: notationCopy(w.clock), Timing: formResolved(), Transition: exit.kind, Via: w.n.state.pitchIDs(exit.via)}
 	x, z := w.axis.offset(from), w.axis.offset(to)
 	if x != nil && z != nil && w.clock != nil {
 		d, err := z.Sub(*x)
