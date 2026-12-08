@@ -31,6 +31,7 @@ type performanceWalk struct {
 	endingEntries     map[performanceBoundaryKey][]performanceEndingEntry
 	navigationExits   map[performanceBoundaryKey][]NavigationMark
 	invalidRepeats    map[performanceBoundaryKey][]score.StructureID
+	unplacedControls  map[score.StructureID][]NavigationMark
 	counterEpoch      uint64
 	passIntervals     []performancePassInterval
 	events            map[score.StructureID][]performanceSourceEvent
@@ -88,12 +89,8 @@ func (w *performanceWalk) limit() {
 	w.budget.exhausted = true
 	w.fail(formUnavailable("form-resource-limit"))
 }
-func (w *performanceWalk) sourceCompare(x, y FormBoundary) int {
-	if c := w.axis.compare(x, y); c != 0 {
-		return c
-	}
-	return cmp.Compare(w.axis.measures[x.Measure], w.axis.measures[y.Measure])
-}
+func (w *performanceWalk) sourceCompare(x, y FormBoundary) int { return w.axis.sideCompare(x, y) }
+
 func (w *performanceWalk) preparePassIntervals() {
 	for i, r := range w.regions {
 		end := r.decision.Exit
@@ -197,6 +194,21 @@ func (w *performanceWalk) findUnplaced() {
 			add(c.Node)
 		}
 	}
+	for _, r := range w.f.Repeats {
+		if r.Position.Boundary == nil {
+			add(r.Node)
+		}
+	}
+	for _, e := range w.f.Endings {
+		if e.Position.Boundary == nil {
+			add(e.Node)
+		}
+	}
+	for _, v := range w.f.Navigation {
+		if v.Position.Boundary == nil {
+			add(v.Node)
+		}
+	}
 	for _, c := range w.n.state.formContexts {
 		if c.Value.Scope.Part == w.f.Part && !c.Initial && c.Position.Boundary == nil {
 			add(c.Value.Node)
@@ -230,6 +242,10 @@ func (w *performanceWalk) run() PartPerformance {
 	cursor := FormBoundary{Measure: w.f.Measures[0].Node, Edge: "start"}
 	entry := true
 	for {
+		if status := w.unplacedOrder(cursor.Measure); status.Resolution != score.ResolutionResolved {
+			w.fail(status)
+			break
+		}
 		if w.budget.transitions >= w.budget.limits.MaxTransitions {
 			w.limit()
 			break
@@ -410,9 +426,18 @@ func (w *performanceWalk) exit(at FormBoundary, entry bool) performanceExit {
 			continue
 		}
 		value := *v.Value
+		if (v.Kind == "dacapo" || v.Kind == "forward-repeat") && value == "no" {
+			continue
+		}
 		if v.Kind == "forward-repeat" {
-			if value != "yes" && value != "no" {
+			if value != "yes" {
 				makeUnavailable("form-command-invalid", v.Node)
+				continue
+			}
+			c, _ := w.n.state.formCondition(v.Node)
+			ev := w.evaluate(c, at)
+			if ev.Active == nil {
+				commands = append(commands, performanceExit{kind: "unavailable", via: []score.StructureID{v.Node}, status: ev.Reading})
 			}
 			continue
 		}
@@ -470,16 +495,20 @@ func (w *performanceWalk) exit(at FormBoundary, entry bool) performanceExit {
 			}
 		case "tocoda":
 			x.target, x.status = formTarget(w.f, "coda", value)
-			if w.jump == nil || w.jump.command.Position.Boundary == nil || x.target != nil && w.axis.compare(*x.target, *w.jump.command.Position.Boundary) < 0 {
+			if w.jump == nil || w.jump.command.Position.Boundary == nil || x.target != nil && w.sourceCompare(*x.target, *w.jump.command.Position.Boundary) <= 0 {
 				x.status = formUnavailable("form-repeat-complex", v.Node)
 			}
 		case "fine":
 			if value != "yes" {
-				f, err := fraction.Parse(value)
-				if err != nil || f.Sign() < 0 {
+				if !formDecimalToken(value) {
 					x.status = formUnavailable("form-command-invalid", v.Node)
 				} else {
-					x.fineNumeric = true
+					f, err := fraction.Parse(value)
+					if err != nil || f.Sign() < 0 {
+						x.status = formUnavailable("form-command-invalid", v.Node)
+					} else {
+						x.fineNumeric = true
+					}
 				}
 			}
 		}
@@ -726,4 +755,28 @@ func (w *performanceWalk) terminalNotes(at FormBoundary) bool {
 		}
 	}
 	return false
+}
+
+// Fine's token is a decimal, not fraction.Parse's rational or mixed grammar.
+func formDecimalToken(value string) bool {
+	if value == "" {
+		return false
+	}
+	if value[0] == '+' {
+		value = value[1:]
+	}
+	digits, dots := 0, 0
+	for _, c := range value {
+		if c == '.' {
+			dots++
+			if dots > 1 {
+				return false
+			}
+		} else if c >= '0' && c <= '9' {
+			digits++
+		} else {
+			return false
+		}
+	}
+	return digits > 0
 }
