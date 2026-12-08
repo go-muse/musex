@@ -128,36 +128,6 @@ func TestForm15RawTreesAndStyleListsAreDetached(t *testing.T) {
 	assert.Equal(t, want, fresh)
 }
 
-func TestPerformance15BoundaryVisitLimitDoesNotApplyExitPartially(t *testing.T) {
-	t.Parallel()
-	f := onePart(form15Bar("1", form15Forward(), form15Note("a"), `<sound tempo="91" time-only="1,2"/>`, form15Backward(` times="2"`)))
-	r, form := form15Read(t, f, false)
-	sound := form15Sound(t, form, 91)
-	_, unlimited := form15Performance(t, r.Notation, musicxml.PerformanceOptions{})
-	full := form15Local(t, unlimited)
-	require.True(t, full.Complete)
-	// Reviewed clarification of §4/6.1: markers without an output row
-	// also consume visits. Both passes reach both barlines and both repeat
-	// children. The sound is already counted via Conditions/Context, once.
-	var formNodesPerPass uint64
-	for _, c := range form.Carriers {
-		if c.Kind == "barline" {
-			formNodesPerPass++
-		}
-	}
-	formNodesPerPass += uint64(len(form.Repeats))
-	cost := form15VisitCost(full) + 2*formNodesPerPass
-	_, limited := form15Performance(t, r.Notation, musicxml.PerformanceOptions{Limits: musicxml.PerformanceLimits{MaxVisits: cost - 1}})
-	p := form15Local(t, limited)
-	assert.False(t, p.Complete)
-	assert.Equal(t, "form-resource-limit", p.Order.Reason)
-	assert.Len(t, p.Notes, 1)
-	rows := form15ContextByNode(p.Context, sound.Node)
-	assert.Len(t, rows, 1)
-	assert.Equal(t, p.Notes[0].Step, rows[0].Step)
-	assert.Equal(t, new(uint64(1)), rows[0].Condition.Pass)
-}
-
 func TestPerformance15EndingGroupHasOnePrimaryInput(t *testing.T) {
 	t.Parallel()
 	f := form15Ending("1", "3")

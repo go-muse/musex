@@ -149,7 +149,7 @@ func TestPerformance15EqualityIncludesSourceProvenanceAndEffectiveLimits(t *test
 		name string
 		a, b xdoc
 	}{
-		{"ending text", form15Ending("1", "2"), form15Ending("1", "3")},
+		{"ending number", form15Ending("1", "2"), form15Ending("1", "3")},
 		{"condition presence", onePart(form15Bar("1", form15Note("x"))), onePart(form15Bar("1", form15Note("x").withAttrs(` time-only=""`)))},
 		{"after jump", form15Repeat(` times="3" after-jump="no"`), form15Repeat(` times="3" after-jump="yes"`)},
 		{"tempo", onePart(form15Bar("1", `<sound tempo="60"/>`, form15Note("x"))), onePart(form15Bar("1", `<sound tempo="61"/>`, form15Note("x")))},

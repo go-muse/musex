@@ -177,7 +177,9 @@ func TestPerformance15ContextAddressIsIndependentOfLocationAndNoteAssignment(t *
 			form15Status(t, row.Location, score.ResolutionResolved, "")
 			applied := form15ContextByNode(ctx.Applied, row.Node)
 			assert.Equal(t, tc.applied, len(applied) == 1)
-			if tc.name != "different instrument" {
+			if tc.name == "different instrument" || tc.name == "empty device target set" {
+				assert.Empty(t, form15ContextByNode(ctx.Encountered, row.Node))
+			} else {
 				assert.Len(t, form15ContextByNode(ctx.Encountered, row.Node), 1)
 			}
 			if tc.name == "unknown note assignment" {
@@ -265,4 +267,137 @@ func TestPerformance15NineConditionVisitsRetainParentPredicate(t *testing.T) {
 	for _, c := range f.Conditions {
 		assert.Equal(t, 3, counts[c.Node], fmt.Sprint(c.Carrier))
 	}
+}
+
+func TestPerformance15ConditionalPartialInstrumentChangesRemainVisitHistory(t *testing.T) {
+	t.Parallel()
+	// Program and bank are separate partial declarations. Source InstrumentAt
+	// includes both at the late note; replay must retain the first declaration
+	// while applying the second only in repeat pass 2.
+	soundA := `<sound><midi-instrument id="I1"><midi-program>2</midi-program></midi-instrument></sound>`
+	soundB := `<sound time-only="2"><midi-instrument id="I1"><midi-bank>9</midi-bank></midi-instrument></sound>`
+	f := onePart(meas("1", attributes(divisions("4"), timeSig("2", "4")), form15Forward(), soundA, pitch14NoteRef(form15Note("early"), `<instrument id="I1"/>`), soundB, pitch14NoteRef(form15Note("late"), `<instrument id="I1"/>`), form15Backward(` times="2"`)))
+	f.scoreParts = []string{scorePart("P1", "Part", pitch14Instrument("I1"))}
+	r, form := form15Read(t, f, false)
+	states, e := r.Notation.InstrumentStates(form.Part)
+	require.NoError(t, e)
+	require.Len(t, states, 2)
+	a, b := states[0], states[1]
+	require.NotNil(t, a.MIDI)
+	require.NotNil(t, b.MIDI)
+	assert.Equal(t, new(uint64(2)), a.MIDI.Program)
+	assert.Nil(t, a.MIDI.Bank)
+	assert.Equal(t, new(uint64(9)), b.MIDI.Bank)
+	assert.Nil(t, b.MIDI.Program)
+	assert.Nil(t, a.TimeOnly)
+	assert.Equal(t, new("2"), b.TimeOnly)
+	defs, e := r.Notation.ScoreInstruments(form.Part)
+	require.NoError(t, e)
+	require.Len(t, defs, 1)
+	inst := defs[0].Node
+	sourceStructure, e := notationStructure(t, r.Notation).Data()
+	require.NoError(t, e)
+	p, d := form15Performance(t, r.Notation, musicxml.PerformanceOptions{})
+	local := form15Local(t, d)
+	require.True(t, local.Complete)
+	form15Route(t, r.Notation, local, "early", "late", "early", "late")
+	require.Len(t, local.Steps, 2)
+	for _, state := range []musicxml.InstrumentState{a, b} {
+		rows := form15ContextByNode(local.Context, state.Node)
+		require.Len(t, rows, 2)
+		parents := form15ContextByNode(local.Context, state.Owner)
+		require.Len(t, parents, 2)
+		for i, row := range rows {
+			assert.Equal(t, state.Owner, row.Owner)
+			assert.Equal(t, "instrument-state", row.Kind)
+			assert.Equal(t, local.Steps[i].ID, row.Step)
+			assert.Equal(t, []score.StructureID{inst}, row.Instruments)
+			require.NotNil(t, row.Condition)
+			require.NotNil(t, parents[i].Condition)
+			assert.Equal(t, state.Owner, row.Condition.Carrier)
+			assert.Equal(t, parents[i].Condition, row.Condition, "instrument-state inherits its sound's complete evaluation")
+			assert.Equal(t, new(uint64(i+1)), row.Condition.Pass)
+			assert.Equal(t, form.Repeats[1].Node, row.Condition.Scope)
+			assert.Equal(t, "repeat", row.Condition.Basis)
+			assert.Equal(t, new(state.Node == a.Node || i == 1), row.Condition.Active)
+			form15Status(t, row.Address, score.ResolutionResolved, "")
+			form15Status(t, row.Location, score.ResolutionResolved, "")
+		}
+	}
+	expectedHistory := [][]score.StructureID{{a.Node}, {a.Node, b.Node}, {a.Node, b.Node, a.Node}, {a.Node, b.Node, a.Node, b.Node}}
+	expectedApplied := [][]score.StructureID{{a.Node}, {a.Node}, {a.Node, a.Node}, {a.Node, a.Node, b.Node}}
+	for i, visit := range local.Notes {
+		ctx, e := p.Context(visit.ID)
+		require.NoError(t, e)
+		var encountered, applied []score.StructureID
+		for _, row := range ctx.Encountered {
+			if row.Node == a.Node || row.Node == b.Node {
+				encountered = append(encountered, row.Node)
+			}
+		}
+		for _, row := range ctx.Applied {
+			if row.Node == a.Node || row.Node == b.Node {
+				applied = append(applied, row.Node)
+			}
+		}
+		assert.Equal(t, expectedHistory[i], encountered)
+		assert.Equal(t, expectedApplied[i], applied)
+		source, ok, e := r.Notation.Note(visit.Note)
+		require.NoError(t, e)
+		require.True(t, ok)
+		require.NotNil(t, source.Time.Start)
+		raw, e := r.Notation.InstrumentAt(inst, *source.Time.Start)
+		require.NoError(t, e)
+		assert.Equal(t, []musicxml.InstrumentContext{raw}, ctx.SourceInstruments)
+		if i%2 == 0 {
+			assert.Equal(t, []score.StructureID{inst, a.Node}, raw.Declarations)
+		} else {
+			assert.Equal(t, []score.StructureID{inst, a.Node, b.Node}, raw.Declarations)
+		}
+		var wantChanges []score.ContextChange
+		require.NotNil(t, visit.Occurrence.Point)
+		at := *visit.Occurrence.Point
+		for _, change := range sourceStructure.Context {
+			if change.Scope.Part != form.Part || change.Point.Measure != at.Measure {
+				continue
+			}
+			if change.Scope.Voice != 0 && change.Scope.Voice != visit.Occurrence.Voice.Target {
+				continue
+			}
+			if change.Scope.Staff != 0 && change.Scope.Staff != visit.Occurrence.Staff.Target {
+				continue
+			}
+			if change.Point.Offset.Less(at.Offset) || (change.Point.Offset.Equal(at.Offset) && change.Point.Order <= at.Order) {
+				wantChanges = append(wantChanges, change)
+			}
+		}
+		assert.Equal(t, wantChanges, ctx.SourceChanges, "source history is keyed by source note, not replay prefix")
+		// Mutate nested returned values, then compare with an independently read
+		// context to catch shared backing storage below SourceInstruments.
+		before, e := p.Context(visit.ID)
+		require.NoError(t, e)
+		require.NotEmpty(t, ctx.SourceChanges)
+		ctx.SourceChanges[0].Point.Measure = 0
+		require.NotEmpty(t, ctx.SourceInstruments)
+		ctx.SourceInstruments[0].Declarations[0] = 0
+		if len(ctx.SourceInstruments[0].Composition.Related) > 0 {
+			ctx.SourceInstruments[0].Composition.Related[0] = 0
+		}
+		for j := range ctx.Encountered {
+			if ctx.Encountered[j].Node == a.Node {
+				require.NotEmpty(t, ctx.Encountered[j].Instruments)
+				require.NotNil(t, ctx.Encountered[j].Condition)
+				require.NotNil(t, ctx.Encountered[j].Condition.Active)
+				ctx.Encountered[j].Instruments[0] = 0
+				*ctx.Encountered[j].Condition.Active = false
+				break
+			}
+		}
+		again, e := p.Context(visit.ID)
+		require.NoError(t, e)
+		assert.Equal(t, before, again)
+	}
+	after, e := r.Notation.InstrumentStates(form.Part)
+	require.NoError(t, e)
+	assert.Equal(t, states, after, "route conditions cannot rewrite source declarations")
 }

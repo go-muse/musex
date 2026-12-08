@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/go-muse/musex/format/musicxml"
+	"github.com/go-muse/musex/meter"
 	"github.com/go-muse/musex/score"
 
 	"github.com/stretchr/testify/assert"
@@ -141,8 +142,8 @@ func TestPerformance15ResourceDefaultsHugeTotalAndAtomicChord(t *testing.T) {
 	_, defaulted := form15Performance(t, notationImport(t, form15Repeat(` times="1"`), false).Notation, musicxml.PerformanceOptions{})
 	assert.Equal(t, musicxml.PerformanceLimits{MaxSteps: 10000, MaxVisits: 100000, MaxTransitions: 20000}, defaulted.Limits)
 	assert.Equal(t, new(^uint64(0)), f.Repeats[1].Times)
-	chord := onePart(form15Bar("1", form15Note("a"), form15Note("b").withChord()))
-	cr, _ := form15Read(t, chord, false)
+	chord := onePart(form15BudgetBar("1", form15BudgetNote("a"), form15BudgetNote("b").withChord()))
+	cr, _ := form15Read(t, chord, false, musicxml.WithFallbackMeter(meter.FourFour()))
 	_, cd := form15Performance(t, cr.Notation, musicxml.PerformanceOptions{Limits: musicxml.PerformanceLimits{MaxVisits: 1}})
 	q := form15Local(t, cd)
 	assert.False(t, q.Complete)
@@ -150,10 +151,17 @@ func TestPerformance15ResourceDefaultsHugeTotalAndAtomicChord(t *testing.T) {
 	assert.Nil(t, q.Notes)
 	assert.Equal(t, "form-resource-limit", q.Order.Reason)
 	// The same node presented in both Notes and Conditions consumes one
-	// visit; measure how many distinct carriers the public contract exposes.
+	// visit; the expected cost is fixed by the two-note fixture.
 	_, full := form15Performance(t, cr.Notation, musicxml.PerformanceOptions{})
 	qp := form15Local(t, full)
-	cost := form15VisitCost(qp)
+	require.Len(t, qp.Notes, 2)
+	// The fixture has exactly two source notes, no time declaration,
+	// instrument definition, sound, or form marker. Two is the oracle;
+	// the unlimited result cannot lower it by accidentally losing a note.
+	require.Equal(t, form15IDs(t, cr.Notation, "a", "b"), []score.StructureID{qp.Notes[0].Note, qp.Notes[1].Note})
+	assert.Empty(t, qp.Context)
+	cost := uint64(2)
+	assert.Equal(t, cost, form15VisitCost(qp))
 	_, exact := form15Performance(t, cr.Notation, musicxml.PerformanceOptions{Limits: musicxml.PerformanceLimits{MaxVisits: cost}})
 	assert.True(t, form15Local(t, exact).Complete)
 	assert.Len(t, form15Local(t, exact).Notes, 2)
