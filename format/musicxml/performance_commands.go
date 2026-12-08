@@ -28,6 +28,7 @@ func (w *performanceWalk) boundaryKey(at FormBoundary) performanceBoundaryKey {
 	return key
 }
 func (w *performanceWalk) prepareCommands() {
+	w.unplacedControls = make(map[score.StructureID][]NavigationMark)
 	w.regionLookup = make(map[score.StructureID]int)
 	w.repeatExits = make(map[performanceBoundaryKey][]performanceRepeatExit)
 	w.endingEntries = make(map[performanceBoundaryKey][]performanceEndingEntry)
@@ -36,6 +37,9 @@ func (w *performanceWalk) prepareCommands() {
 	repeats := make(map[score.StructureID]RepeatMark)
 	for _, r := range w.f.Repeats {
 		repeats[r.Node] = r
+		if r.Position.Boundary == nil {
+			w.addUnplacedControl(NavigationMark{Node: r.Node, Kind: "repeat", Position: r.Position})
+		}
 		if r.Reading.Reason == "form-command-invalid" && r.Position.Boundary != nil {
 			key := w.boundaryKey(*r.Position.Boundary)
 			w.invalidRepeats[key] = append(w.invalidRepeats[key], r.Node)
@@ -59,10 +63,68 @@ func (w *performanceWalk) prepareCommands() {
 		}
 	}
 	for _, v := range w.f.Navigation {
-		if v.Position.Boundary == nil || !slices.Contains([]string{"dacapo", "dalsegno", "tocoda", "fine", "forward-repeat"}, v.Kind) {
+		if !slices.Contains([]string{"dacapo", "dalsegno", "tocoda", "fine", "forward-repeat"}, v.Kind) {
+			continue
+		}
+		if v.Position.Boundary == nil {
+			w.addUnplacedControl(v)
 			continue
 		}
 		key := w.boundaryKey(*v.Position.Boundary)
 		w.navigationExits[key] = append(w.navigationExits[key], v)
 	}
+}
+
+func (w *performanceWalk) addUnplacedControl(v NavigationMark) {
+	measure := score.StructureID(0)
+	if v.Position.Source != nil {
+		measure = v.Position.Source.Measure
+	}
+	if measure == 0 {
+		for id := v.Node; id != 0; {
+			nd, found, err := w.n.state.structure.Node(id)
+			if err != nil || !found {
+				break
+			}
+			if nd.Kind == score.StructureMeasure {
+				measure = id
+				break
+			}
+			id = nd.Parent
+		}
+	}
+	if measure == 0 && len(w.f.Measures) > 0 {
+		measure = w.f.Measures[0].Node
+	}
+	w.unplacedControls[measure] = append(w.unplacedControls[measure], v)
+}
+func (w *performanceWalk) unplacedOrder(measure score.StructureID) FormStatus {
+	var ids []score.StructureID
+	reason := ""
+	for _, v := range w.unplacedControls[measure] {
+		if v.Value != nil && (v.Kind == "dacapo" || v.Kind == "forward-repeat") && *v.Value == "no" {
+			continue
+		}
+		c, hasCondition := w.n.state.formCondition(v.Node)
+		if hasCondition && c.Raw == nil {
+			if (v.Kind == "fine" || v.Kind == "tocoda") && w.jumpPass == 1 {
+				continue
+			}
+			if (v.Kind == "dacapo" || v.Kind == "dalsegno") && w.jumpPass > 1 {
+				continue
+			}
+		}
+		if reason == "" {
+			reason = v.Position.Reading.Reason
+			if reason == "" {
+				reason = "form-position-unavailable"
+			}
+		}
+		ids = append(ids, v.Node)
+		ids = append(ids, v.Position.Reading.Related...)
+	}
+	if len(ids) > 0 {
+		return formUnavailable(reason, w.n.state.pitchIDs(ids)...)
+	}
+	return formResolved()
 }

@@ -78,6 +78,9 @@ func (st *notationState) formCondition(id score.StructureID) (PassCondition, boo
 
 func evaluateCondition(c PassCondition, pass *uint64, basis string, scope score.StructureID) PassEvaluation {
 	e := PassEvaluation{Carrier: c.Node, Scope: scope, Pass: pass, Basis: basis, Reading: c.Reading}
+	if c.Raw != nil && pass == nil && basis != "parameter" {
+		e.Basis = "unavailable"
+	}
 	if c.Reading.Resolution != score.ResolutionResolved {
 		return e
 	}
@@ -425,6 +428,15 @@ func (a formAxis) compare(x, y FormBoundary) int {
 	}
 	return cmp.Compare(rank(x), rank(y))
 }
+
+// sideCompare preserves distinct right/left source phases at a shared
+// musical boundary. XML order within one phase does not make it earlier.
+func (a formAxis) sideCompare(x, y FormBoundary) int {
+	if c := a.compare(x, y); c != 0 {
+		return c
+	}
+	return cmp.Compare(a.measures[x.Measure], a.measures[y.Measure])
+}
 func (a formAxis) isStart(b FormBoundary) bool {
 	o := a.offset(b)
 	return b.Edge == "start" || o != nil && o.Sign() == 0
@@ -464,6 +476,9 @@ func (b *notationBuilder) formEndingMembership(f *FormData) {
 	for _, v := range f.Endings {
 		if v.Type == "start" {
 			starts = append(starts, v)
+			continue
+		}
+		if v.Type != "stop" && v.Type != "discontinue" {
 			continue
 		}
 		if len(starts) == 0 {

@@ -35,6 +35,9 @@ func formEndings(f FormData) []performanceEnding {
 			open = append(open, v)
 			continue
 		}
+		if v.Type != "stop" && v.Type != "discontinue" {
+			continue
+		}
 		if len(open) == 1 && v.Position.Boundary != nil && open[0].Position.Boundary != nil {
 			e := performanceEnding{start: open[0], stop: v}
 			for _, r := range f.Repeats {
@@ -60,8 +63,12 @@ func performanceRegions(f FormData) []performanceRegion {
 	var forwards []RepeatMark
 	var out []performanceRegion
 	repeats := slices.Clone(f.Repeats)
+	conditions := make(map[score.StructureID]PassCondition)
+	for _, c := range f.Conditions {
+		conditions[c.Node] = c
+	}
 	for _, nav := range f.Navigation {
-		if nav.Kind == "forward-repeat" && nav.Value != nil && *nav.Value == "yes" {
+		if nav.Kind == "forward-repeat" && nav.Value != nil && *nav.Value == "yes" && conditions[nav.Node].Raw == nil {
 			repeats = append(repeats, RepeatMark{Node: nav.Node, Direction: "forward", Position: nav.Position, Reading: formResolved()})
 		}
 	}
@@ -125,18 +132,7 @@ func performanceRegions(f FormData) []performanceRegion {
 		out = append(out, v)
 		forwards = nil
 	}
-	// A forward inside an already open interval is never a simple sequential pair.
-	for i := range out {
-		for j := i + 1; j < len(out); j++ {
-			x, y := &out[i], &out[j]
-			if x.decision.Start != nil && y.decision.Start != nil && x.decision.Exit != nil && a.compare(*y.decision.Start, *x.decision.Start) >= 0 && a.compare(*y.decision.Start, *x.decision.Exit) < 0 {
-				x.complex = true
-				y.complex = true
-				x.decision.Reading = formUnavailable("form-repeat-complex", x.backward.Node)
-				y.decision.Reading = formUnavailable("form-repeat-complex", y.backward.Node)
-			}
-		}
-	}
+	markRegionOverlaps(a, out)
 	return out
 }
 func finishDecision(a formAxis, r *performanceRegion, input *RepeatInput, index int) {
@@ -273,8 +269,44 @@ func performanceJumpProfile(f FormData) *performanceJump {
 	if j.target == nil && j.status.Resolution == score.ResolutionResolved {
 		j.status = formUnavailable("form-position-unavailable", v.Node)
 	}
-	if j.target != nil && v.Position.Boundary != nil && a.compare(*j.target, *v.Position.Boundary) > 0 {
+	if v.Kind == "dalsegno" && j.target != nil && v.Position.Boundary != nil && a.sideCompare(*j.target, *v.Position.Boundary) >= 0 {
 		j.status = formUnavailable("form-repeat-complex", v.Node)
 	}
 	return j
+}
+
+// Ordered interval components establish overlap without comparing every pair.
+func markRegionOverlaps(a formAxis, regions []performanceRegion) {
+	var indices []int
+	for i, r := range regions {
+		if r.decision.Start != nil && r.decision.Exit != nil {
+			indices = append(indices, i)
+		}
+	}
+	slices.SortStableFunc(indices, func(i, j int) int { return a.compare(*regions[i].decision.Start, *regions[j].decision.Start) })
+	var group []int
+	var end *FormBoundary
+	finish := func() {
+		if len(group) < 2 {
+			return
+		}
+		for _, i := range group {
+			r := &regions[i]
+			r.complex = true
+			r.decision.Reading = formUnavailable("form-repeat-complex", r.backward.Node)
+		}
+	}
+	for _, i := range indices {
+		r := regions[i]
+		if end != nil && a.compare(*r.decision.Start, *end) >= 0 {
+			finish()
+			group = nil
+			end = nil
+		}
+		group = append(group, i)
+		if end == nil || a.compare(*r.decision.Exit, *end) > 0 {
+			end = r.decision.Exit
+		}
+	}
+	finish()
 }
