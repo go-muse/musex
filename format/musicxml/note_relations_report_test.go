@@ -48,7 +48,7 @@ func TestNoteRelationRetainedDataReportHasOnlyRealResidualLosses(t *testing.T) {
 			lyric := r.Report.ByElement(element("note/lyric"))
 			require.Len(t, lyric, 1)
 			assert.Equal(t, musicxml.EntryLoss, lyric[0].Kind)
-			assert.Empty(t, lyric[0].Components, "an unaddressed lyric remains a whole-element loss")
+			assert.Equal(t, []musicxml.Component{child("syllabic"), child("text")}, lyric[0].Components, "36.15 retains the lyric carrier without requiring an anchor")
 			other := r.Report.ByElement(element("notations/other-notation"))
 			require.Len(t, other, 1)
 			assert.Equal(t, musicxml.EntryLoss, other[0].Kind)

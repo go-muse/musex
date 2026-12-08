@@ -23,7 +23,7 @@ func reportOrderEntries() []musicxml.Entry {
 		conv("measure/note", musicxml.ConversionGapRest, v1("0")),
 		conv("measure/note", musicxml.ConversionWrittenMismatch, v1("1/4")),
 		conv("measure/note", musicxml.ConversionHiddenNote, v1("1/4")),
-		loss("note/lyric", v1("1/4"), 0),
+		loss("note/lyric", v1("1/4"), 0, child("syllabic"), child("text")),
 	}
 }
 

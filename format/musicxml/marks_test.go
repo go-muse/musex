@@ -507,7 +507,6 @@ func markControlCases() []markCase {
 			events:      [][]ev{{at("0/1", "C4", "w:1"), at("1/1", "D4", "w:1")}},
 			checkBars:   true,
 			fermataBars: []int{1},
-			entries:     []musicxml.Entry{loss("barline/repeat", m1("1"), 0)},
 		},
 		{
 			name:        "КП-26б23 fermata at the left barline of measure 2",

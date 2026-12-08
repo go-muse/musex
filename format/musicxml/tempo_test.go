@@ -440,11 +440,10 @@ func TestTempoControlExamples(t *testing.T) {
 			entries: []musicxml.Entry{loss(metronomeElement, m1("0"), musicxml.ReasonNotYetImported)},
 		},
 		{
-			name:    "КП-11в28 time-only is a loss of parts",
-			xd:      kp11v28(),
-			tmap:    tempoMap(tq(120)),
-			times:   []noteTime{endsAt(0, "0", 2, 1)},
-			entries: []musicxml.Entry{loss(measureSound, m1("0"), 0, attr("time-only"))},
+			name:  "КП-11в28 time-only is retained independently of the tempo projection",
+			xd:    kp11v28(),
+			tmap:  tempoMap(tq(120)),
+			times: []noteTime{endsAt(0, "0", 2, 1)},
 		},
 		{
 			name:  "КП-11в29 the metronome of another part designates the tempo moved to the start",
@@ -682,12 +681,11 @@ func TestMetronomeAndNumbers(t *testing.T) {
 			entries: []musicxml.Entry{loss(directionSound, m1("0"), 0, attr("dynamics"))},
 		},
 		tempoCase{
-			name: "a transferred sound in a direction with other attributes gives one loss of parts",
+			name: "navigation on a transferred sound is retained; direction words remain a loss",
 			xd:   onePart(bar1(direction(wordsType("Lento"), soundEl(` tempo="50" dacapo="yes"`)), c4w())),
 			tmap: tempoMap(tq(50)),
 			entries: []musicxml.Entry{
 				loss("direction-type/words", m1("0"), 0),
-				loss(directionSound, m1("0"), 0, attr("dacapo")),
 			},
 		},
 	)
@@ -802,10 +800,9 @@ func TestTempoKindsAndPositions(t *testing.T) {
 			times: []noteTime{lasts(0, "1", 3, 1, 7, 1)},
 		},
 		{
-			name:    "time-only does not change the position",
-			xd:      onePart(bar1(tempoSound("120"), c4w()), meas("2", soundEl(` tempo="60" time-only="1"`), noteD("4", "whole"))),
-			tmap:    tempoMap(tq(120), chg("1", tq(60))),
-			entries: []musicxml.Entry{loss(measureSound, m2p("0"), 0, attr("time-only"))},
+			name: "time-only does not change the position",
+			xd:   onePart(bar1(tempoSound("120"), c4w()), meas("2", soundEl(` tempo="60" time-only="1"`), noteD("4", "whole"))),
+			tmap: tempoMap(tq(120), chg("1", tq(60))),
 		},
 	})
 }
@@ -969,7 +966,7 @@ func TestTempoReport(t *testing.T) {
 				loss("direction-type/words", m1("0"), 0),
 				loss(measureSound, m1("0"), other, attr("tempo")),
 				loss("direction-type/words", m1("0"), 0),
-				loss("note/lyric", v1("0"), 0),
+				loss("note/lyric", v1("0"), 0, child("syllabic"), child("text")),
 				loss("direction-type/words", p2(m1("0")), 0),
 				loss(metronomeElement, p2(m1("0")), other),
 			},
