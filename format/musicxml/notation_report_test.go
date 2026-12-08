@@ -140,6 +140,7 @@ func assertCanonicalReportComponents(t *testing.T, components []musicxml.Compone
 	}
 }
 
+// Unknown prose keeps these generic loss tests independent of tempo words36.16.
 func TestNotationReportPartialCarriers(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -154,10 +155,10 @@ func TestNotationReportPartialCarriers(t *testing.T) {
 		{"MIDI device port before text", `<midi-device id="I" port="2">Device</midi-device>`, "", musicxml.Entry{}},
 		{"clef real fields", "", attributes(`<clef id="clef"><sign>G</sign><line>2</line></clef>`), musicxml.Entry{}},
 		{"clef optional zero", "", attributes(`<clef id="clef"><sign>G</sign><line>2</line><clef-octave-change>0</clef-octave-change></clef>`), musicxml.Entry{}},
-		{"words own ID", "", `<direction><direction-type><words id="words">Allegro</words></direction-type></direction>`, loss("direction-type/words", m1("0"), 0, musicxml.Component{Text: true})},
+		{"words own ID", "", `<direction><direction-type><words id="words">Unrecognized prose</words></direction-type></direction>`, loss("direction-type/words", m1("0"), 0, musicxml.Component{Text: true})},
 		{"words own ID empty", "", `<direction><direction-type><words id="words"/></direction-type></direction>`, loss("direction-type/words", m1("0"), 0, musicxml.Component{Text: true})},
 		{"words own ID whitespace", "", `<direction><direction-type><words id="words"> </words></direction-type></direction>`, loss("direction-type/words", m1("0"), 0, musicxml.Component{Text: true})},
-		{"words only parent retained", "", `<direction id="direction"><direction-type><words>Allegro</words></direction-type></direction>`, loss("direction-type/words", m1("0"), 0)},
+		{"words only parent retained", "", `<direction id="direction"><direction-type><words>Unrecognized prose</words></direction-type></direction>`, loss("direction-type/words", m1("0"), 0)},
 		{"empty words only parent retained", "", `<direction id="direction"><direction-type><words/></direction-type></direction>`, loss("direction-type/words", m1("0"), 0)},
 		{"cue material retained", "", c4w().String() + c4w().withChord().asCue().withAttrs(` id="note"`).String(), musicxml.Entry{}},
 	}
@@ -224,9 +225,9 @@ func TestNotationReportTextEqualityAndOwnership(t *testing.T) {
 		t.Helper()
 		return notationImport(t, onePart(bar1(`<direction><direction-type><words`+id+`>`+text+`</words></direction-type></direction>`, c4w())), false).Report
 	}
-	a := makeReport(` id="words"`, "Allegro")
+	a := makeReport(` id="words"`, "Unrecognized prose")
 	b := makeReport(` id="words"`, "")
-	full := makeReport("", "Allegro")
+	full := makeReport("", "Unrecognized prose")
 	require.Equal(t, []musicxml.Component{{Text: true}}, a.Entries()[0].Components)
 	assert.True(t, a.Equal(b), "Report identifies the lost part, not its text payload")
 	assert.True(t, b.Equal(a))
@@ -245,7 +246,7 @@ func TestNotationReportDisabledKeepsStructureProblems(t *testing.T) {
 	for _, tw := range []bool{false, true} {
 		t.Run(fmt.Sprint(tw), func(t *testing.T) {
 			t.Parallel()
-			fixture := onePart(bar1(`<direction><direction-type><words id="words">Allegro</words></direction-type></direction>`, notationLink("#missing", ""), c4w()))
+			fixture := onePart(bar1(`<direction><direction-type><words id="words">Unrecognized prose</words></direction-type></direction>`, notationLink("#missing", ""), c4w()))
 			enabled := notationImport(t, fixture, tw)
 			disabled := notationImport(t, fixture, tw, musicxml.WithReport(false))
 			require.NotEmpty(t, enabled.Report.Entries())

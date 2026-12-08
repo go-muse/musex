@@ -519,12 +519,10 @@ func TestNotYetImportedAndRepeats(t *testing.T) {
 
 	runResultCases(t, []resultCase{
 		{
-			name:   "a metric modulation of a metronome is not yet imported; the sound tempo and fermatas are, arpeggiate of a single note is retained",
-			doc:    docNotYetImported(),
-			events: [][]ev{{atm("0/1", "C4", "w:1", "fermata")}},
-			entries: []musicxml.Entry{
-				loss("direction-type/metronome", m1("0"), musicxml.ReasonNotYetImported),
-			},
+			name:    "metric source form is retained separately from the legacy sound tempo; fermatas and single-note arpeggiate are retained",
+			doc:     docNotYetImported(),
+			events:  [][]ev{{atm("0/1", "C4", "w:1", "fermata")}},
+			entries: nil,
 			extra: func(t *testing.T, res *musicxml.Result) {
 				assert.Equal(t, []int{1}, fermataBars(t, onlyPart(t, res)), "the fermata at the right barline")
 				assertTempoMap(t, tempoMap(tq(60)), res)

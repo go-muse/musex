@@ -87,7 +87,7 @@ func TestNotationSpecialLossUsesOccurrenceNotInputPointer(t *testing.T) {
 				last.Metronome = first.Metronome
 				require.Same(t, first.Metronome, last.Metronome)
 			},
-			entries: []musicxml.Entry{loss(metronomeElement, m1("1/2"), musicxml.ReasonOtherTempoSamePosition, child("beat-unit"), child("per-minute"))},
+			entries: nil,
 			events:  [][]ev{{at("0/1", "C4", "w:2"), at("1/2", "C4", "w:2")}},
 			extra: func(t *testing.T, r *musicxml.Result) {
 				assert.True(t, r.TempoMap.Equal(tempoMap(tq(120), chg("1/2", tq(90)))))
@@ -187,9 +187,9 @@ func TestNotationSpecialLossUsesOccurrenceNotInputPointer(t *testing.T) {
 	}
 }
 
-// Most controls give only the rejected late occurrence its own Source.
-// Multiple-rest is retained at both occurrences by 36.12; pointer reuse must
-// still preserve the distinct late address and its bookmark target.
+// Retained notation, including both metronome occurrences in 36.16, keeps
+// distinct addresses even when the input reuses pointers. The late bookmark
+// must still address the second occurrence.
 func TestNotationLateOnlySpecialAliasRequiresOwnOccurrence(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
@@ -197,7 +197,6 @@ func TestNotationLateOnlySpecialAliasRequiresOwnOccurrence(t *testing.T) {
 		fixture       xdoc
 		share         func(*testing.T, notationAliasInput)
 		path          []musicxml.SourceStep
-		entry         musicxml.Entry
 		events        [][]ev
 		extra         func(*testing.T, *musicxml.Result)
 	}{
@@ -215,7 +214,6 @@ func TestNotationLateOnlySpecialAliasRequiresOwnOccurrence(t *testing.T) {
 				require.Same(t, first.Metronome, last.Metronome)
 			},
 			path:   []musicxml.SourceStep{{Element: "direction", Ordinal: 2}, {Element: "direction-type", Ordinal: 1}, {Element: "metronome", Ordinal: 1}},
-			entry:  loss(metronomeElement, m1("1/2"), musicxml.ReasonOtherTempoSamePosition, child("beat-unit"), child("per-minute")),
 			events: [][]ev{{at("0/1", "C4", "w:2"), at("1/2", "C4", "w:2")}},
 			extra: func(t *testing.T, r *musicxml.Result) {
 				assert.True(t, r.TempoMap.Equal(tempoMap(tq(120), chg("1/2", tq(90)))))
@@ -292,7 +290,7 @@ func TestNotationLateOnlySpecialAliasRequiresOwnOccurrence(t *testing.T) {
 					n := r.Notation
 					s := notationStructure(t, n)
 					sources := notationSources(t, n, tc.carrier)
-					if tc.carrier == "multiple-rest" || tc.carrier == "tied" || tc.carrier == "fermata" {
+					if tc.carrier == "multiple-rest" || tc.carrier == "tied" || tc.carrier == "fermata" || tc.carrier == "metronome" {
 						require.Len(t, sources, 2, "retained notation carriers have distinct source occurrences")
 						assert.NotEqual(t, sources[0].Node, sources[1].Node)
 						if tc.carrier == "multiple-rest" {
@@ -323,11 +321,7 @@ func TestNotationLateOnlySpecialAliasRequiresOwnOccurrence(t *testing.T) {
 					if tc.extra != nil {
 						tc.extra(t, r)
 					}
-					if report && tc.carrier == "metronome" {
-						assertEntries(t, []musicxml.Entry{tc.entry}, r.Report)
-					} else {
-						assertEntries(t, nil, r.Report)
-					}
+					assertEntries(t, nil, r.Report)
 				})
 			}
 		}
