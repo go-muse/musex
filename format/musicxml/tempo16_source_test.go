@@ -43,6 +43,19 @@ func TestTempo16CompositeUnitsAndBothRoots(t *testing.T) {
 					assert.True(t, rd.Sides[0].Tied.IsSet())
 				}
 				tempo16Resolved(t, rd.Reading)
+				if tc.parts == 2 {
+					tempo16RawTree(t, r.Notation, d.Declarations[0], []musicxml.TempoComponent{
+						{Kind: "beat-unit", Text: new("eighth")},
+						{Kind: "beat-unit-tied", Children: []musicxml.TempoComponent{
+							{Kind: "beat-unit", Text: new("eighth")}, {Kind: "beat-unit-dot"},
+						}},
+						{Kind: "per-minute", Text: new("120")},
+					})
+				} else {
+					tempo16RawTree(t, r.Notation, d.Declarations[0], []musicxml.TempoComponent{
+						{Kind: "beat-unit", Text: new("quarter")}, {Kind: "beat-unit-dot"}, {Kind: "beat-unit-dot"}, {Kind: "per-minute", Text: new("60")},
+					})
+				}
 				ids := tempo16ComponentNodes(d.Declarations[0].Metronome.Content)
 				seen := map[score.StructureID]bool{}
 				for _, id := range ids {
@@ -58,6 +71,61 @@ func TestTempo16CompositeUnitsAndBothRoots(t *testing.T) {
 				assert.NotEqual(t, d.Declarations[0].Owner, d.Declarations[0].Node)
 			})
 		}
+	}
+}
+
+func TestTempo16EqualSpeedsKeepDifferentWrittenDeclarations(t *testing.T) {
+	t.Parallel()
+	for _, tw := range []bool{false, true} {
+		t.Run(fmt.Sprint(tw), func(t *testing.T) {
+			t.Parallel()
+			first := tempo16Met(`<beat-unit>quarter</beat-unit><beat-unit-dot/><per-minute>60</per-minute>`)
+			second := tempo16Number("eighth", "180")
+			r, d := tempo16Read(t, onePart(tempo16Bar("1", first, second, c4w())), tw)
+			require.Len(t, d.Declarations, 2)
+			require.Len(t, d.Readings, 2)
+			assert.NotEqual(t, d.Declarations[0].Node, d.Declarations[1].Node)
+			assert.NotEqual(t, d.Declarations[0].Owner, d.Declarations[1].Owner)
+			for i, reading := range d.Readings {
+				assert.Equal(t, d.Declarations[i].Node, reading.Node)
+				require.True(t, reading.Exact.IsSet())
+				assert.True(t, quarterTempo(90).MustEqualSpeed(reading.Exact))
+			}
+			tempo16Fraction(t, d.Readings[0].Sides[0].Value, 3, 8)
+			tempo16Fraction(t, d.Readings[1].Sides[0].Value, 1, 8)
+			tempo16RawTree(t, r.Notation, d.Declarations[0], []musicxml.TempoComponent{
+				{Kind: "beat-unit", Text: new("quarter")}, {Kind: "beat-unit-dot"}, {Kind: "per-minute", Text: new("60")},
+			})
+			tempo16RawTree(t, r.Notation, d.Declarations[1], []musicxml.TempoComponent{
+				{Kind: "beat-unit", Text: new("eighth")}, {Kind: "per-minute", Text: new("180")},
+			})
+		})
+	}
+}
+
+func TestTempo16UnknownAndExplicitDefaultRawFields(t *testing.T) {
+	t.Parallel()
+	for _, tw := range []bool{false, true} {
+		t.Run(fmt.Sprint(tw), func(t *testing.T) {
+			t.Parallel()
+			body := tempo16Note("mystery", `<metronome-beam>unknown beam</metronome-beam><metronome-beam number="1">end</metronome-beam><metronome-tied type="unknown"/><metronome-tuplet type="unknown" bracket="unknown" show-number="unknown"><actual-notes>0</actual-notes><normal-notes>0</normal-notes><normal-type>unknown</normal-type><normal-dot/><normal-dot/></metronome-tuplet>`)
+			r, d := tempo16Read(t, onePart(tempo16Bar("1", tempo16Met(body), c4w())), tw)
+			require.Len(t, d.Declarations, 1)
+			assert.Nil(t, d.Declarations[0].Metronome.Parentheses)
+			assert.Nil(t, d.Declarations[0].Metronome.PrintObject)
+			tempo16RawTree(t, r.Notation, d.Declarations[0], []musicxml.TempoComponent{
+				{Kind: "metronome-note", Children: []musicxml.TempoComponent{
+					{Kind: "metronome-type", Text: new("mystery")},
+					{Kind: "metronome-beam", Text: new("unknown beam")},
+					{Kind: "metronome-beam", Text: new("end"), Number: new(uint64(1))},
+					{Kind: "metronome-tied", Type: new("unknown")},
+					{Kind: "metronome-tuplet", Type: new("unknown"), Bracket: new("unknown"), ShowNumber: new("unknown"), Children: []musicxml.TempoComponent{
+						{Kind: "actual-notes", Value: new(uint64(0))}, {Kind: "normal-notes", Value: new(uint64(0))},
+						{Kind: "normal-type", Text: new("unknown")}, {Kind: "normal-dot"}, {Kind: "normal-dot"},
+					}},
+				}},
+			})
+		})
 	}
 }
 func TestTempo16AllFourteenNoteTypes(t *testing.T) {

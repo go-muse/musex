@@ -253,6 +253,7 @@ func TestTempo16DetachedSnapshotsEqualityAndConcurrentReads(t *testing.T) {
 			}
 			if s.Current.QPM == nil || !s.Current.QPM.Equal(fraction.FromInt(150)) {
 				errs <- fmt.Errorf("changed current")
+				return // Each worker sends at most one error into the 16-slot channel.
 			}
 			_, e = tl.Between(tempo16Point(f, 0, "start"), tempo16Point(f, 0, "end"), 6, rounding.HalfEven)
 			if e != nil {
@@ -266,6 +267,54 @@ func TestTempo16DetachedSnapshotsEqualityAndConcurrentReads(t *testing.T) {
 		assert.NoError(t, err)
 	}
 	_ = doc
+}
+func TestTempo16ReadingLookupAndEmptyPart(t *testing.T) {
+	t.Parallel()
+	for _, tw := range []bool{false, true} {
+		t.Run(fmt.Sprint(tw), func(t *testing.T) {
+			t.Parallel()
+			fixture := onePart(tempo16Bar("1", tempo16Met(`<beat-unit>eighth</beat-unit><beat-unit-tied><beat-unit>eighth</beat-unit><beat-unit-dot/></beat-unit-tied><per-minute>120</per-minute>`), tempo16Met(tempo16Note("mystery", "")), c4w()))
+			fixture.scoreParts = []string{scorePart("P1", "Part"), scorePart("silent", "Silent")}
+			r, d := tempo16Read(t, fixture, tw)
+			require.Len(t, d.Declarations, 2)
+			exact, e := r.Notation.TempoReading(d.Declarations[0].Node)
+			require.NoError(t, e)
+			assert.Equal(t, d.Declarations[0].Node, exact.Node)
+			assert.Equal(t, "absolute", exact.Form)
+			require.True(t, exact.Exact.IsSet())
+			assert.True(t, quarterTempo(150).MustEqualSpeed(exact.Exact))
+			require.Len(t, exact.Sides, 1)
+			require.Len(t, exact.Sides[0].Values, 2)
+			tempo16Fraction(t, exact.Sides[0].Values[0].Value, 1, 8)
+			tempo16Fraction(t, exact.Sides[0].Values[1].Value, 3, 16)
+			tempo16Fraction(t, exact.Sides[0].Value, 5, 16)
+			tempo16Resolved(t, exact.Reading)
+			*exact.Sides[0].Value = fraction.FromInt(9)
+			exact.Sides[0].Values[0].Node = 0
+			exact.Sides[0].Components[0] = 0
+			*exact.Number.Raw = "changed"
+			fresh, e := r.Notation.TempoReading(d.Declarations[0].Node)
+			require.NoError(t, e)
+			tempo16Fraction(t, fresh.Sides[0].Value, 5, 16)
+			assert.Equal(t, new("120"), fresh.Number.Raw)
+			assert.NotZero(t, fresh.Sides[0].Values[0].Node)
+			assert.NotZero(t, fresh.Sides[0].Components[0])
+			unknown, e := r.Notation.TempoReading(d.Declarations[1].Node)
+			require.NoError(t, e, "saved but semantically unresolved is a valid lookup")
+			assert.Equal(t, d.Declarations[1].Node, unknown.Node)
+			assert.Equal(t, "single-side", unknown.Form)
+			assert.False(t, unknown.Exact.IsSet())
+			require.Len(t, unknown.Sides, 1)
+			require.Len(t, unknown.Sides[0].Values, 1)
+			tempo16Unavailable(t, unknown.Sides[0].Values[0].Reading, "tempo-unit-unknown")
+			assert.Contains(t, unknown.Sides[0].Values[0].Reading.Related, unknown.Sides[0].Values[0].Node)
+			empty, e := r.Notation.Tempos(notationID(t, r.Notation, "silent"))
+			require.NoError(t, e)
+			assert.Equal(t, notationID(t, r.Notation, "silent"), empty.Part)
+			assert.Nil(t, empty.Declarations)
+			assert.Nil(t, empty.Readings)
+		})
+	}
 }
 func TestTempo16FiniteArithmeticLimitKeepsRaw(t *testing.T) {
 	t.Parallel()

@@ -256,13 +256,15 @@ func ExampleSumIntervals() {
 
 func TestSumIntervals16ExactReductionAndZeroPlaces(t *testing.T) {
 	t.Parallel()
-	m := tempomap.MustNew(quarter(240))
+	m := tempomap.MustNew(quarter(480))
 	maximum := fraction.MaxComponentBig().String()
 	tiny := duration.MustParsePosition("1/" + maximum)
 	rest := duration.MustPositionFromFraction(fraction.FromInt(1).MustSub(tiny.MustFraction()))
 	v, e := tempomap.SumIntervals([]tempomap.PositionInterval{interval16(m, pos(0, 1), tiny), interval16(m, pos(0, 1), rest)}, 1000, rounding.HalfEven)
 	require.NoError(t, e)
-	checkSecondsResult(t, v, "1/1", false, 0, "0/1")
+	// Each exact time has denominator 2*M, outside Fraction's range. Only
+	// the final rational sum may be converted: 1/(2*M)+(M-1)/(2*M)=1/2.
+	checkSecondsResult(t, v, "1/2", false, 0, "0/1")
 	for _, tc := range []struct {
 		mode        rounding.Mode
 		want, bound string
