@@ -119,6 +119,16 @@
 // unchanged. Every fallible operation other than text marshaling has a Must
 // variant that panics with the same error value.
 //
+// # Composing positional intervals
+//
+// SumIntervals accepts PositionInterval records from any positional maps,
+// including repeated or overlapping intervals. It validates records in input
+// order and adds exact rational and logarithmic forms before rounding once.
+// An empty slice gives exact zero after precision validation. Per-record
+// failures wrap IntervalError with the input index; errors in common precision
+// or the final total do not name an arbitrary record. The input is not retained
+// or changed. MustSumIntervals panics only on an ordinary returned error.
+//
 // # Concurrency and ownership
 //
 // Values have no mutable global state, caches, pools, or goroutines. All methods

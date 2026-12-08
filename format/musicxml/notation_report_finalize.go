@@ -112,6 +112,9 @@ func (b *notationBuilder) consumeReportTree(e *sourceElement) {
 // A chord relation preserves this exact note's authored membership. A parent
 // note alone does not preserve the separate chord marker's presence.
 func (b *notationBuilder) keptReportSource(e *sourceElement) bool {
+	if e.name == "metronome" && e.id != 0 {
+		return true
+	}
 	if e.name == "chord" && e.parent != nil && e.parent.name == "note" {
 		return e.id != 0 || b.chordHeads[e.parent.id] != 0
 	}
@@ -128,6 +131,9 @@ func (b *notationBuilder) remainingEntries(base Entry, e *sourceElement, selecte
 		return nil
 	}
 	base.Element = Element{parent, e.name}
+	if e.name == "sound" && fieldFloat(e, "Tempo") != nil && (base.Reason == ReasonZeroTempo || base.Reason == ReasonNoInitialTempo || base.Reason == ReasonOtherTempoSamePosition) {
+		base.Reason = 0
+	}
 	if !b.reportRetained[e] && selected == nil && !containers[Element{parent, e.name}] {
 		b.consumeReportTree(e)
 		base.Components = nil
@@ -136,11 +142,11 @@ func (b *notationBuilder) remainingEntries(base Entry, e *sourceElement, selecte
 	n := node{value: e.value}
 	var parts []Component
 	for _, a := range n.attrs() {
-		if wanted(Component{Name: a, Attribute: true}) && !layoutAttrs[a] && !b.pitchReportAttribute(e, parent, a) && !formReportAttribute(e, a) && (e.name != "grace" || a != "slash" || fieldText(e, "Slash") == nil || *fieldText(e, "Slash") != "no") {
+		if wanted(Component{Name: a, Attribute: true}) && !layoutAttrs[a] && !b.pitchReportAttribute(e, parent, a) && !formReportAttribute(e, a) && !tempoReportAttribute(e, a) && (e.name != "grace" || a != "slash" || fieldText(e, "Slash") == nil || *fieldText(e, "Slash") != "no") {
 			parts = append(parts, Component{Name: a, Attribute: true})
 		}
 	}
-	if wanted(Component{Text: true}) && ownText(e.value) && (parent != "note" || e.name != "type") && !noteRelationsReportText(parent, e.name) && !pitchReportText(parent, e.name) && !formReportText(e) {
+	if wanted(Component{Text: true}) && ownText(e.value) && (parent != "note" || e.name != "type") && !noteRelationsReportText(parent, e.name) && !pitchReportText(parent, e.name) && !formReportText(e) && !b.tempoReportText(e) {
 		parts = append(parts, Component{Text: true})
 	}
 	seen := make(map[string]bool)

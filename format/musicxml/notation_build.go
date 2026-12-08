@@ -384,7 +384,7 @@ func (b *notationBuilder) finish(doc gomusicxml.Document, im *importer, res *Res
 	b.references()
 	b.buildPitchNotation(im, res)
 	b.buildForm()
- b.buildTempos()
+	b.buildTempos()
 	b.anchors()
 	b.groupingRelations()
 	// Re-sort all public source lists by parsed-document position, independent

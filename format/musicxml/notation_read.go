@@ -22,8 +22,8 @@ type notationOriginKey struct {
 	slot  int
 }
 type notationState struct {
- tempoDeclarations []TempoDeclaration
- tempoReadings []TempoReading
+	tempoDeclarations []TempoDeclaration
+	tempoReadings     []TempoReading
 
 	formState
 	pitchState

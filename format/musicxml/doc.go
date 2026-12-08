@@ -322,6 +322,29 @@
 // always leaves note applicability unavailable, including at a stop boundary.
 // All profile reads return independent copies and work with Report disabled.
 //
+// # Tempo declarations and chosen histories
+//
+// Tempos and TempoReading expose each retained sound tempo, metronome
+// construction and recognized complete tempo word independently of a map.
+// Composite units, metric relations and alternative word dictionaries remain
+// available even when no exact speed can be established. Snapshot containers
+// belong to the caller; changing them does not change the Notation.
+//
+// SourceTempo chooses the written linear order. Performance.Tempo uses only
+// the existing visited route. TempoOptions explicitly selects scope, initial
+// tempo, absolute roles and any numerical or gradual-law interpretation.
+// Unknown conditions, conflicts and missing roles remain FormStatus values;
+// invalid requests return TempoError. Neither calculation changes the legacy
+// Result.TempoMap or Score projection. Initial, Main and Current retain their
+// separate origins, including across jumps and return commands.
+//
+// Between, Start and Visit compose known numerical regions and round the
+// complete elapsed time once. Projection exposes those regions separately
+// from whether one tempomap.Map can represent all boundary phases. An unknown
+// earlier interval does not prevent later local elapsed-time calculations.
+// TempoTimeline is immutable, has a useful IsSet/Equal on nil or zero values,
+// and supports concurrent reads while callers keep their arguments stable.
+//
 // # Refusals
 //
 // Every refusal is an *Error. Its Kind is exactly one of the twelve Err
