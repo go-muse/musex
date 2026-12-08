@@ -78,6 +78,30 @@ func TestTempo16AllSourceComponentsAndNormalFields(t *testing.T) {
 			require.NotNil(t, raw)
 			assert.Equal(t, new("no"), raw.Parentheses)
 			assert.Equal(t, new("yes"), raw.PrintObject)
+			// These trees are the literal musical input, including order and
+			// absence of fields unrelated to each kind, not computed values.
+			normalTree := func(typ string) musicxml.TempoComponent {
+				return musicxml.TempoComponent{Kind: "metronome-tuplet", Type: new(typ), Bracket: new("yes"), ShowNumber: new("both"), Children: []musicxml.TempoComponent{
+					{Kind: "actual-notes", Value: new(uint64(3))},
+					{Kind: "normal-notes", Value: new(uint64(2))},
+					{Kind: "normal-type", Text: new("eighth")}, {Kind: "normal-dot"},
+				}}
+			}
+			tempo16RawTree(t, r.Notation, d.Declarations[0], []musicxml.TempoComponent{
+				{Kind: "metronome-arrows"},
+				{Kind: "metronome-note", Children: []musicxml.TempoComponent{
+					{Kind: "metronome-type", Text: new("quarter")}, {Kind: "metronome-dot"},
+					{Kind: "metronome-beam", Text: new("begin"), Number: new(uint64(2))},
+					{Kind: "metronome-tied", Type: new("start")}, normalTree("start"),
+				}},
+				{Kind: "metronome-note", Children: []musicxml.TempoComponent{
+					{Kind: "metronome-type", Text: new("eighth")},
+					{Kind: "metronome-beam", Text: new("end")},
+					{Kind: "metronome-tied", Type: new("stop")}, normalTree("stop"),
+				}},
+				{Kind: "metronome-relation", Text: new("")},
+				{Kind: "metronome-note", Children: []musicxml.TempoComponent{{Kind: "metronome-type", Text: new("half")}}},
+			})
 			for _, kind := range []string{"metronome-arrows", "metronome-note", "metronome-type", "metronome-dot", "metronome-beam", "metronome-tied", "metronome-tuplet", "actual-notes", "normal-notes", "normal-type", "normal-dot", "metronome-relation"} {
 				assert.NotEmpty(t, tempo16Components(raw.Content, kind), kind)
 			}

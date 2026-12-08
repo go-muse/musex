@@ -2,6 +2,7 @@ package musicxml_test
 
 import (
 	"fmt"
+	"slices"
 	"testing"
 
 	"github.com/go-muse/musex/common/fraction"
@@ -135,6 +136,37 @@ func tempo16Components(components []musicxml.TempoComponent, kind string) []musi
 		out = append(out, tempo16Components(c.Children, kind)...)
 	}
 	return out
+}
+
+// Match every expected field and the exact source path independently of the
+// returned tree. Swapping IDs between equal-kind siblings must also fail.
+func tempo16RawTree(t *testing.T, n *musicxml.Notation, declaration musicxml.TempoDeclaration, want []musicxml.TempoComponent) {
+	t.Helper()
+	root, found, e := n.Source(declaration.Node)
+	require.NoError(t, e)
+	require.True(t, found)
+	sources, e := n.Sources()
+	require.NoError(t, e)
+	var bind func([]musicxml.TempoComponent, []musicxml.SourceStep)
+	bind = func(nodes []musicxml.TempoComponent, parent []musicxml.SourceStep) {
+		ordinals := map[string]int{}
+		for i := range nodes {
+			ordinals[nodes[i].Kind]++
+			path := append(slices.Clone(parent), musicxml.SourceStep{Element: nodes[i].Kind, Ordinal: ordinals[nodes[i].Kind]})
+			matches := 0
+			for _, source := range sources {
+				if slices.Equal(path, source.Path) {
+					nodes[i].Node = source.Node
+					matches++
+				}
+			}
+			require.Equal(t, 1, matches, "unique source at %v", path)
+			bind(nodes[i].Children, path)
+		}
+	}
+	bind(want, root.Path)
+	require.NotNil(t, declaration.Metronome)
+	assert.Equal(t, want, declaration.Metronome.Content)
 }
 func tempo16Projection(t *testing.T, tl *musicxml.TempoTimeline) musicxml.TempoProjection {
 	t.Helper()

@@ -220,7 +220,7 @@ func TestTempoControlExamples(t *testing.T) {
 			times: []noteTime{endsAt(0, "0", 8, 3)},
 		},
 		{
-			name:    "КП-11в4 a range per-minute is lost without a reason",
+			name:    "КП-11в4 range is retained without an exact legacy tempo",
 			xd:      kp11v4(),
 			tmap:    tempoMap(tq(69)),
 			times:   []noteTime{endsAt(0, "0", 80, 23)},
@@ -372,7 +372,7 @@ func TestTempoControlExamples(t *testing.T) {
 			times: []noteTime{endsAt(0, "0", 96, 37)},
 		},
 		{
-			name:    "КП-11в21 a metronome of equal durations is not yet imported",
+			name:    "КП-11в21 equal durations are retained outside the legacy tempo map",
 			xd:      kp11v21(),
 			tmap:    tempoMap(tq(120)),
 			entries: nil,
@@ -427,14 +427,14 @@ func TestTempoControlExamples(t *testing.T) {
 			entries: nil,
 		},
 		{
-			name:    "КП-11в27 case 1: a metronome with beat-unit-tied is lost without a reason",
+			name:    "КП-11в27 case 1: compound unit is retained outside the legacy tempo map",
 			xd:      kp11v27(1),
 			tmap:    tempoMap(tq(100)),
 			times:   []noteTime{endsAt(0, "0", 12, 5)},
 			entries: nil,
 		},
 		{
-			name:    "КП-11в27 case 2: a metronome-note is not yet imported",
+			name:    "КП-11в27 case 2: metronome-note is retained outside the legacy tempo map",
 			xd:      kp11v27(2),
 			tmap:    tempoMap(tq(100)),
 			times:   []noteTime{endsAt(0, "0", 12, 5)},
@@ -632,28 +632,28 @@ func TestMetronomeAndNumbers(t *testing.T) {
 
 	cases = append(cases,
 		tempoCase{
-			name:    "a second beat-unit with per-minute is not yet imported",
+			name:    "second beat-unit with per-minute is retained outside the legacy tempo map",
 			xd:      metronomeDoc(metronome("", beatUnit("quarter"), beatUnit("half"), perMinute("60"))),
 			entries: nil,
 		},
 		tempoCase{
-			name:    "a metronome-note is not yet imported",
+			name:    "metronome-note is retained outside the legacy tempo map",
 			xd:      metronomeDoc(metronome("", metronomeNote("quarter"))),
 			entries: nil,
 		},
 		tempoCase{
-			name: "beat-unit-tied is lost without a reason",
+			name: "beat-unit-tied is retained outside the legacy tempo map",
 			xd: metronomeDoc(metronome("", beatUnit("quarter"),
 				"<beat-unit-tied>"+beatUnit("eighth")+"</beat-unit-tied>", perMinute("60"))),
 			entries: nil,
 		},
 		tempoCase{
-			name:    "a metronome without per-minute and second beat-unit is lost without a reason",
+			name:    "single unit without per-minute is retained without an exact legacy tempo",
 			xd:      metronomeDoc(metronome("", beatUnit("quarter"))),
 			entries: nil,
 		},
 		tempoCase{
-			name:    "a transferred metronome with parentheses gives one loss of parts",
+			name:    "parentheses are retained with the transferred legacy metronome",
 			xd:      metronomeDoc(metronome(` parentheses="yes"`, beatUnit("quarter"), perMinute("60"))),
 			tmap:    tempoMap(tq(60)),
 			entries: nil,
