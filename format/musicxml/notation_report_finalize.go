@@ -128,7 +128,7 @@ func (b *notationBuilder) remainingEntries(base Entry, e *sourceElement, selecte
 		return nil
 	}
 	base.Element = Element{parent, e.name}
-	if !b.reportRetained[e] && selected == nil && !containers[Element{parent, e.name}] {
+	if (e.name == "lyric" && fieldText(e, "TimeOnly") == nil || !b.reportRetained[e]) && selected == nil && !containers[Element{parent, e.name}] {
 		b.consumeReportTree(e)
 		base.Components = nil
 		return []Entry{base}
@@ -136,11 +136,11 @@ func (b *notationBuilder) remainingEntries(base Entry, e *sourceElement, selecte
 	n := node{value: e.value}
 	var parts []Component
 	for _, a := range n.attrs() {
-		if wanted(Component{Name: a, Attribute: true}) && !layoutAttrs[a] && !b.pitchReportAttribute(e, parent, a) && (e.name != "grace" || a != "slash" || fieldText(e, "Slash") == nil || *fieldText(e, "Slash") != "no") {
+		if wanted(Component{Name: a, Attribute: true}) && !layoutAttrs[a] && !b.pitchReportAttribute(e, parent, a) && !formReportAttribute(e, a) && (e.name != "grace" || a != "slash" || fieldText(e, "Slash") == nil || *fieldText(e, "Slash") != "no") {
 			parts = append(parts, Component{Name: a, Attribute: true})
 		}
 	}
-	if wanted(Component{Text: true}) && ownText(e.value) && (parent != "note" || e.name != "type") && !noteRelationsReportText(parent, e.name) && !pitchReportText(parent, e.name) {
+	if wanted(Component{Text: true}) && ownText(e.value) && (parent != "note" || e.name != "type") && !noteRelationsReportText(parent, e.name) && !pitchReportText(parent, e.name) && !formReportText(e) {
 		parts = append(parts, Component{Text: true})
 	}
 	seen := make(map[string]bool)

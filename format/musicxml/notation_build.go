@@ -252,7 +252,7 @@ func (e *sourceElement) carrier() bool {
 		return true
 	}
 	switch e.name {
-	case "accidental", "for-part", "part-clef", "part-transpose", "double", "octave-shift", "staff-tuning", "scordatura", "accord", "frame", "frame-note", "fingering", "barre", "harmonic", "tie", "tied", "slur", "glissando", "slide", "fermata", "arpeggiate", "non-arpeggiate", "grace", "beam", "tuplet", "multiple-rest", "part-link", "part-list", "score-part", "part-group", "part", "measure", "score-instrument", "player", "print", "grouping", "link", "bookmark", "attributes", "backup", "divisions", "slash", "forward", "harmony", "direction", "direction-type", "sound", "barline", "measure-style", "dashes", "bracket", "wavy-line", "staff-divide", "image", "part-symbol", "staff-details", "line-detail", "staff-size", "staves", "instruments", "key", "time", "clef", "transpose", "offset":
+	case "repeat", "ending", "segno", "coda", "listening", "lyric", "assess", "wait", "other-listen", "sync", "other-listening", "measure-repeat", "beat-repeat", "slash-dot", "except-voice", "accidental", "for-part", "part-clef", "part-transpose", "double", "octave-shift", "staff-tuning", "scordatura", "accord", "frame", "frame-note", "fingering", "barre", "harmonic", "tie", "tied", "slur", "glissando", "slide", "fermata", "arpeggiate", "non-arpeggiate", "grace", "beam", "tuplet", "multiple-rest", "part-link", "part-list", "score-part", "part-group", "part", "measure", "score-instrument", "player", "print", "grouping", "link", "bookmark", "attributes", "backup", "divisions", "slash", "forward", "harmony", "direction", "direction-type", "sound", "barline", "measure-style", "dashes", "bracket", "wavy-line", "staff-divide", "image", "part-symbol", "staff-details", "line-detail", "staff-size", "staves", "instruments", "key", "time", "clef", "transpose", "offset":
 		return true
 	case "group":
 		return e.parent != nil && e.parent.name == "score-part"
@@ -383,6 +383,7 @@ func (b *notationBuilder) finish(doc gomusicxml.Document, im *importer, res *Res
 	b.indexDefinitions()
 	b.references()
 	b.buildPitchNotation(im, res)
+	b.buildForm()
 	b.anchors()
 	b.groupingRelations()
 	// Re-sort all public source lists by parsed-document position, independent

@@ -5,7 +5,7 @@ import "reflect"
 // notationKept identifies values transferred in full by the structural view.
 // A carrier alone does not make its musical payload available.
 func notationKept(parent, name string) bool {
-	if pitchReportValue(parent, name) {
+	if pitchReportValue(parent, name) || formReportKept(parent, name) {
 		return true
 	}
 	if labelRole(name) != 0 {

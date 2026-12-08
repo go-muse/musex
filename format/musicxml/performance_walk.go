@@ -1,0 +1,648 @@
+package musicxml
+
+import (
+	"cmp"
+	"fmt"
+	"slices"
+	"strconv"
+
+	"github.com/go-muse/musex/common/fraction"
+	"github.com/go-muse/musex/score"
+)
+
+type performanceSourceEvent struct {
+	at    FormBoundary
+	id    score.StructureID
+	kind  string
+	index int
+}
+type performanceWalk struct {
+	events            map[score.StructureID][]performanceSourceEvent
+	conditionsByOwner map[score.StructureID][]PassCondition
+	n                 *Notation
+	f                 FormData
+	axis              formAxis
+	cuts              [][]FormBoundary
+	regions           []performanceRegion
+	jump              *performanceJump
+	jumpPass          uint64
+	passes            map[score.StructureID]uint64
+	budget            *performanceBudget
+	state             *performanceState
+	partIndex         int
+	result            PartPerformance
+	clock             *fraction.Fraction
+	seen              map[string]bool
+}
+type performanceExit struct {
+	kind        string
+	target      *FormBoundary
+	via         []score.StructureID
+	status      FormStatus
+	fineNumeric bool
+	repeat      score.StructureID
+}
+type performanceBatch struct {
+	notes      []NoteVisit
+	conditions []ConditionVisit
+	context    []ContextVisit
+	prefixes   []int
+	nodes      map[score.StructureID]bool
+}
+
+func newPerformanceWalk(n *Notation, f FormData, cuts [][]FormBoundary, regions []performanceRegion, budget *performanceBudget, state *performanceState, index int) *performanceWalk {
+	w := &performanceWalk{n: n, f: f, axis: newFormAxis(f), cuts: cuts, regions: regions, jump: performanceJumpProfile(f), jumpPass: 1, passes: make(map[score.StructureID]uint64), budget: budget, state: state, partIndex: index, clock: new(fraction.Zero()), seen: make(map[string]bool)}
+	w.result = PartPerformance{Part: f.Part, Order: formResolved(), Timing: formResolved(), Material: formResolved(), Relations: formResolved()}
+	for _, r := range regions {
+		w.result.Decisions = append(w.result.Decisions, notationCopy(r.decision))
+		w.passes[r.decision.Backward] = 1
+	}
+	w.prepareEvents()
+	return w
+}
+func (w *performanceWalk) fail(status FormStatus) {
+	w.result.Complete = false
+	if w.result.Order.Resolution == score.ResolutionResolved {
+		w.result.Order = status
+	}
+}
+func (w *performanceWalk) limit() {
+	w.budget.exhausted = true
+	w.fail(formUnavailable("form-resource-limit"))
+}
+func (w *performanceWalk) passAt(b FormBoundary) []PerformancePass {
+	for _, r := range w.regions {
+		d := r.decision
+		end := d.Exit
+		if end == nil {
+			end = r.backward.Position.Boundary
+		}
+		if d.Start != nil && end != nil && w.axis.compare(b, *d.Start) >= 0 && w.axis.compare(b, *end) <= 0 && (b.Measure == end.Measure || !w.axis.isStart(b) || w.axis.compare(b, *end) != 0) {
+			return []PerformancePass{{Scope: d.Backward, Kind: "repeat", Pass: w.passes[d.Backward]}}
+		}
+	}
+	if w.jump != nil && w.jump.target != nil && w.jump.command.Position.Boundary != nil && w.axis.compare(b, *w.jump.target) >= 0 && w.axis.compare(b, *w.jump.command.Position.Boundary) <= 0 {
+		return []PerformancePass{{Scope: w.jump.command.Node, Kind: "jump-profile", Pass: w.jumpPass}}
+	}
+	return nil
+}
+func (w *performanceWalk) evaluate(c PassCondition, at FormBoundary) PassEvaluation {
+	ps := w.passAt(at)
+	if len(ps) > 0 {
+		p := ps[len(ps)-1]
+		return evaluateCondition(c, new(p.Pass), p.Kind, p.Scope)
+	}
+	return evaluateCondition(c, nil, "absent", 0)
+}
+func triAnd(a, b *bool) *bool {
+	if a != nil && !*a || b != nil && !*b {
+		return new(false)
+	}
+	if a == nil || b == nil {
+		return nil
+	}
+	return new(true)
+}
+func (w *performanceWalk) initial() bool {
+	var group []ContextVisit
+	nodes := make(map[score.StructureID]bool)
+	for _, v := range w.n.state.formContexts {
+		if v.Initial && v.Value.Scope.Part == w.f.Part {
+			group = append(group, notationCopy(v.Value))
+			nodes[v.Value.Node] = true
+		}
+	}
+	if w.budget.visits+uint64(len(nodes)) > w.budget.limits.MaxVisits {
+		w.limit()
+		return false
+	}
+	w.budget.visits += uint64(len(nodes))
+	w.result.Context = append(w.result.Context, group...)
+	return true
+}
+func (w *performanceWalk) findUnplaced() {
+	add := func(id score.StructureID) {
+		if !slices.Contains(w.result.Unplaced, id) {
+			w.result.Unplaced = append(w.result.Unplaced, id)
+		}
+	}
+	for _, m := range w.n.state.notes {
+		if o := w.n.state.rhythmOccurrences[m.Node]; o.Part == w.f.Part && formBoundaryAt(m.Time.Start, w.f) == nil {
+			add(m.Node)
+		}
+	}
+	for _, c := range w.f.Carriers {
+		if c.Position.Boundary == nil {
+			add(c.Node)
+		}
+	}
+	for _, c := range w.n.state.formContexts {
+		if c.Value.Scope.Part == w.f.Part && !c.Initial && c.Position.Boundary == nil {
+			add(c.Value.Node)
+			v := notationCopy(c.Value)
+			if condition, ok := w.n.state.formCondition(c.Value.Owner); ok {
+				e := evaluateCondition(condition, nil, "absent", 0)
+				v.Condition = &e
+			}
+			w.state.unplaced[w.f.Part] = append(w.state.unplaced[w.f.Part], v)
+		}
+	}
+	w.result.Unplaced = w.n.state.pitchIDs(w.result.Unplaced)
+	if len(w.result.Unplaced) > 0 {
+		w.result.Material = formUnavailable("form-material-unplaced", w.result.Unplaced...)
+	}
+}
+func (w *performanceWalk) run() PartPerformance {
+	w.findUnplaced()
+	if w.budget.exhausted {
+		w.limit()
+		return w.result
+	}
+	if !w.initial() {
+		return w.result
+	}
+	if len(w.f.Measures) == 0 {
+		w.result.Complete = true
+		w.result.Duration = new(fraction.Zero())
+		return w.result
+	}
+	cursor := FormBoundary{Measure: w.f.Measures[0].Node, Edge: "start"}
+	entry := true
+	for {
+		if w.budget.transitions >= w.budget.limits.MaxTransitions {
+			w.limit()
+			break
+		}
+		w.budget.transitions++
+		key := fmt.Sprint(cursor.Measure, "/", cursor.Edge, "/", w.axis.offset(cursor), "/", entry, "/", w.jumpPass)
+		for _, r := range w.regions {
+			key += "/" + strconv.FormatUint(w.passes[r.decision.Backward], 10)
+		}
+		if w.seen[key] {
+			w.fail(formUnavailable("form-cycle"))
+			break
+		}
+		w.seen[key] = true
+		exit := performanceExit{kind: "next", status: formResolved()}
+		if entry {
+			exit = w.exit(cursor, true)
+		}
+		from, to := cursor, cursor
+		positive := false
+		if exit.kind == "next" {
+			mi := w.axis.measures[cursor.Measure]
+			for _, cut := range w.cuts[mi] {
+				if w.axis.compare(cut, cursor) > 0 {
+					to = cut
+					positive = true
+					break
+				}
+			}
+			if positive {
+				exit = w.exit(to, false)
+			} else if mi == len(w.f.Measures)-1 {
+				exit.kind = "end"
+			}
+		}
+		batch := w.batch(from, to, entry, positive)
+		// Empty, already-consumed terminal boundaries do not create another step.
+		if positive && exit.kind == "next" && w.axis.measures[to.Measure] == len(w.f.Measures)-1 && w.axis.isEnd(to) {
+			exit.kind = "end"
+		}
+		if !positive && exit.kind == "next" && len(batch.nodes) == 0 {
+			mi := w.axis.measures[cursor.Measure]
+			if mi+1 < len(w.f.Measures) {
+				cursor = FormBoundary{Measure: w.f.Measures[mi+1].Node, Edge: "start"}
+				entry = true
+				continue
+			}
+			w.result.Complete = true
+			break
+		}
+		if !w.emit(from, to, exit, batch) {
+			break
+		}
+		if exit.status.Resolution != score.ResolutionResolved {
+			w.fail(exit.status)
+			break
+		}
+		if exit.kind == "fine" || exit.kind == "end" {
+			w.result.Complete = true
+			break
+		}
+		if exit.target != nil {
+			if exit.kind == "repeat" {
+				w.passes[exit.repeat]++
+			}
+			if exit.kind == "dacapo" || exit.kind == "dalsegno" {
+				w.jumpPass = 2
+			}
+			cursor = *exit.target
+			entry = true
+			continue
+		}
+		mi := w.axis.measures[to.Measure]
+		if w.axis.isEnd(to) {
+			// Terminal zero-duration material has its own onset visit after right.
+			terminal := false
+			if mi == len(w.f.Measures)-1 && positive {
+				for _, m := range w.n.state.notes {
+					if m.Time.Start != nil && m.Time.Start.Measure == to.Measure && formPositionEqual(w.axis, formBoundaryAt(m.Time.Start, w.f), &to) && (m.Grace || m.Time.Length.IsValid() && m.Time.Length.Sign() == 0) {
+						terminal = true
+					}
+				}
+			}
+			if terminal {
+				cursor = to
+				entry = false
+				continue
+			}
+			if mi+1 >= len(w.f.Measures) {
+				w.result.Complete = true
+				break
+			}
+			cursor = FormBoundary{Measure: w.f.Measures[mi+1].Node, Edge: "start"}
+			entry = true
+		} else {
+			cursor = to
+			entry = false
+		}
+	}
+	w.finishTime()
+	w.buildTies()
+	return w.result
+}
+func (w *performanceWalk) exit(at FormBoundary, entry bool) performanceExit {
+	out := performanceExit{kind: "next", status: formResolved()}
+	var commands []performanceExit
+	makeUnavailable := func(reason string, ids ...score.StructureID) {
+		commands = append(commands, performanceExit{kind: "unavailable", via: ids, status: formUnavailable(reason, ids...)})
+	}
+	// Ending selection is evaluated only when its source start is reached.
+	for _, r := range w.regions {
+		for i, e := range r.alternatives {
+			if !formPositionEqual(w.axis, e.start.Position.Boundary, &at) {
+				continue
+			}
+			if e.start.Position.Boundary.Measure != at.Measure {
+				continue
+			}
+			if !entry && w.axis.isStart(at) {
+				continue
+			}
+			if r.decision.Reading.Resolution != score.ResolutionResolved {
+				commands = append(commands, performanceExit{kind: "unavailable", status: r.decision.Reading, via: []score.StructureID{e.start.Node}})
+				continue
+			}
+			pass := w.passes[r.decision.Backward]
+			if !slices.Contains(e.start.Passes, pass) {
+				target := r.decision.Exit
+				for _, next := range r.alternatives[i+1:] {
+					if slices.Contains(next.start.Passes, pass) {
+						target = next.start.Position.Boundary
+						break
+					}
+				}
+				if target == nil {
+					makeUnavailable("form-ending-conflict", e.start.Node)
+				} else {
+					commands = append(commands, performanceExit{kind: "ending-skip", target: target, via: []score.StructureID{e.start.Node}, status: formResolved()})
+				}
+			}
+		}
+	}
+	for _, r := range w.regions {
+		matches := formPositionEqual(w.axis, r.backward.Position.Boundary, &at) && r.backward.Position.Boundary.Measure == at.Measure
+		via := r.backward.Node
+		for _, m := range r.members {
+			for _, mark := range w.f.Repeats {
+				if mark.Node == m && formPositionEqual(w.axis, mark.Position.Boundary, &at) && mark.Position.Boundary.Measure == at.Measure {
+					matches = true
+					via = m
+				}
+			}
+		}
+		if !matches || entry && w.axis.isStart(at) {
+			continue
+		}
+		d := r.decision
+		status := d.Reading
+		if w.jumpPass > 1 {
+			if r.backward.AfterJump == nil {
+				status = formUnavailable("form-after-jump-unavailable", via)
+			} else {
+				status = formUnavailable("form-repeat-complex", via)
+			}
+		}
+		if status.Resolution != score.ResolutionResolved {
+			commands = append(commands, performanceExit{kind: "unavailable", status: status, via: []score.StructureID{via}})
+			continue
+		}
+		if w.passes[d.Backward] < *d.Total {
+			commands = append(commands, performanceExit{kind: "repeat", target: d.Start, via: []score.StructureID{via}, status: formResolved(), repeat: d.Backward})
+		}
+	}
+	for _, v := range w.f.Navigation {
+		if !slices.Contains([]string{"dacapo", "dalsegno", "tocoda", "fine", "forward-repeat"}, v.Kind) || v.Position.Boundary == nil || v.Position.Boundary.Measure != at.Measure || w.axis.compare(*v.Position.Boundary, at) != 0 {
+			continue
+		}
+		if !entry && w.axis.isStart(at) {
+			continue
+		}
+		if v.Value == nil {
+			continue
+		}
+		value := *v.Value
+		if v.Kind == "forward-repeat" {
+			if value != "yes" && value != "no" {
+				makeUnavailable("form-command-invalid", v.Node)
+			}
+			continue
+		}
+		c, _ := w.n.state.formCondition(v.Node)
+		ev := w.evaluate(c, at)
+		active := false
+		if c.Raw != nil {
+			if ev.Active == nil {
+				commands = append(commands, performanceExit{kind: "unavailable", via: []score.StructureID{v.Node}, status: ev.Reading})
+				continue
+			}
+			active = *ev.Active
+		} else {
+			switch v.Kind {
+			case "dacapo", "dalsegno":
+				active = w.jumpPass == 1
+			case "tocoda", "fine":
+				active = w.jumpPass == 2
+			}
+		}
+		if v.Kind == "dacapo" {
+			if value == "no" {
+				active = false
+			} else if value != "yes" {
+				makeUnavailable("form-command-invalid", v.Node)
+				continue
+			}
+		}
+		if value == "" {
+			makeUnavailable("form-command-invalid", v.Node)
+			continue
+		}
+		if !active {
+			continue
+		}
+		x := performanceExit{kind: v.Kind, via: []score.StructureID{v.Node}, status: formResolved()}
+		switch v.Kind {
+		case "dacapo", "dalsegno":
+			if w.jump == nil {
+				x.status = formUnavailable("form-repeat-complex", v.Node)
+			} else if w.jumpPass == 2 {
+				x.status = formUnavailable("form-cycle", v.Node)
+			} else {
+				x.target = w.jump.target
+				x.status = w.jump.status
+			}
+			if len(w.regions) > 0 {
+				x.status = formUnavailable("form-repeat-complex", v.Node)
+			}
+		case "tocoda":
+			x.target, x.status = formTarget(w.f, "coda", value)
+			if w.jump == nil || w.jump.command.Position.Boundary == nil || x.target != nil && w.axis.compare(*x.target, *w.jump.command.Position.Boundary) < 0 {
+				x.status = formUnavailable("form-repeat-complex", v.Node)
+			}
+		case "fine":
+			if value != "yes" {
+				f, err := fraction.Parse(value)
+				if err != nil || f.Sign() < 0 {
+					x.status = formUnavailable("form-command-invalid", v.Node)
+				} else {
+					x.fineNumeric = true
+				}
+			}
+		}
+		if x.status.Resolution != score.ResolutionResolved {
+			x.kind = "unavailable"
+		}
+		commands = append(commands, x)
+	}
+	if len(commands) > 1 {
+		var ids []score.StructureID
+		for _, c := range commands {
+			ids = append(ids, c.via...)
+		}
+		out.kind = "unavailable"
+		out.status = formUnavailable("form-command-conflict", w.n.state.pitchIDs(ids)...)
+		out.via = w.n.state.pitchIDs(ids)
+		return out
+	}
+	if len(commands) == 1 {
+		return commands[0]
+	}
+	return out
+}
+func (w *performanceWalk) within(pos *FormBoundary, from, to FormBoundary, entry, positive bool) bool {
+	if pos == nil || pos.Measure != from.Measure {
+		return false
+	}
+	l, r := w.axis.compare(*pos, from), w.axis.compare(*pos, to)
+	return l > 0 && r <= 0 || entry && l == 0 || !positive && !entry && l == 0
+}
+func (w *performanceWalk) batch(from, to FormBoundary, entry, positive bool) performanceBatch {
+	b := performanceBatch{nodes: make(map[score.StructureID]bool)}
+	items := w.events[from.Measure]
+	lo, _ := slices.BinarySearchFunc(items, from, func(e performanceSourceEvent, b FormBoundary) int { return w.axis.compare(e.at, b) })
+	hi := lo
+	for hi < len(items) && w.axis.compare(items[hi].at, to) <= 0 {
+		hi++
+	}
+	events := items[lo:hi]
+	for _, event := range events {
+		if event.kind == "note" {
+			m := w.n.state.notes[event.index]
+			l, r := w.axis.compare(event.at, from), w.axis.compare(event.at, to)
+			if !(l >= 0 && (positive && r < 0 || !positive && l == 0 && (m.Grace || m.Time.Length.IsValid() && m.Time.Length.Sign() == 0))) {
+				continue
+			}
+		} else if !w.within(&event.at, from, to, entry, positive) {
+			continue
+		}
+		b.nodes[event.id] = true
+		switch event.kind {
+		case "note":
+			m := w.n.state.notes[event.index]
+			c, _ := w.n.state.formCondition(m.Node)
+			condition := w.evaluate(c, event.at)
+			v := NoteVisit{Note: m.Node, Occurrence: notationCopy(w.n.state.rhythmOccurrences[m.Node]), Projections: slices.Clone(w.n.state.projectionIndex[m.Node]), Condition: condition, Timing: formResolved()}
+			v.Start = w.noteTime(from, m.Time.Start.Offset)
+			if v.Start != nil && m.Time.Length.IsValid() && !m.Grace {
+				end, err := v.Start.Add(m.Time.Length)
+				if err == nil {
+					v.End = new(end)
+				}
+			}
+			if v.Start == nil || v.End == nil {
+				v.Timing = formUnavailable("form-time-unavailable", m.Node)
+			}
+			b.notes = append(b.notes, v)
+			b.prefixes = append(b.prefixes, len(w.result.Context)+len(b.context))
+			for _, own := range w.conditionsByOwner[m.Node] {
+				e := w.evaluate(own, event.at)
+				if own.Node != m.Node {
+					e.Active = triAnd(e.Matches, condition.Active)
+				}
+				b.conditions = append(b.conditions, ConditionVisit{Evaluation: e})
+				b.nodes[own.Node] = true
+			}
+		case "carrier":
+			for _, c := range w.conditionsByOwner[event.id] {
+				if c.Node == event.id || c.Owner == event.id {
+					e := w.evaluate(c, event.at)
+					b.conditions = append(b.conditions, ConditionVisit{Evaluation: e})
+					b.nodes[c.Node] = true
+				}
+			}
+		case "context":
+			fc := w.n.state.formContexts[event.index]
+			v := notationCopy(fc.Value)
+			if c, ok := w.n.state.formCondition(v.Owner); ok {
+				ev := w.evaluate(c, event.at)
+				v.Condition = &ev
+			}
+			b.context = append(b.context, v)
+		}
+	}
+	return b
+}
+func (w *performanceWalk) noteTime(from FormBoundary, offset fraction.Fraction) *fraction.Fraction {
+	base := w.axis.offset(from)
+	if base == nil || w.clock == nil {
+		return nil
+	}
+	d, err := offset.Sub(*base)
+	if err != nil {
+		return nil
+	}
+	at, err := w.clock.Add(d)
+	if err != nil {
+		return nil
+	}
+	return new(at)
+}
+func (w *performanceWalk) emit(from, to FormBoundary, exit performanceExit, b performanceBatch) bool {
+	budget := w.budget
+	if budget.steps >= budget.limits.MaxSteps || budget.visits+uint64(len(b.nodes)) > budget.limits.MaxVisits {
+		w.limit()
+		return false
+	}
+	budget.steps++
+	budget.visits += uint64(len(b.nodes))
+	s := PerformanceStep{ID: budget.steps, From: from, To: to, Passes: w.passAt(from), Start: notationCopy(w.clock), Timing: formResolved(), Transition: exit.kind, Via: w.n.state.pitchIDs(exit.via)}
+	x, z := w.axis.offset(from), w.axis.offset(to)
+	if x != nil && z != nil && w.clock != nil {
+		d, err := z.Sub(*x)
+		if err == nil {
+			end, err := w.clock.Add(d)
+			if err == nil {
+				s.End = new(end)
+			}
+		}
+	}
+	if s.End == nil {
+		reason := "form-time-unavailable"
+		if x != nil && z != nil && w.clock != nil {
+			reason = "form-time-overflow"
+		}
+		s.Timing = formUnavailable(reason, from.Measure)
+	}
+	if exit.fineNumeric {
+		s.Timing = formUnavailable("form-fine-duration-unavailable", exit.via...)
+		s.End = nil
+	}
+	w.clock = notationCopy(s.End)
+	for i := range b.notes {
+		v := &b.notes[i]
+		budget.notes++
+		v.ID = budget.notes
+		v.Step = s.ID
+		w.state.contexts[v.ID] = performanceContextIndex{part: w.partIndex, index: len(w.result.Notes) + i, prefix: b.prefixes[i]}
+		if v.Condition.Active == nil && w.result.Material.Resolution == score.ResolutionResolved {
+			w.result.Material = v.Condition.Reading
+		}
+	}
+	for i := range b.conditions {
+		b.conditions[i].Step = s.ID
+	}
+	for i := range b.context {
+		b.context[i].Step = s.ID
+	}
+	w.result.Steps = append(w.result.Steps, s)
+	w.result.Notes = append(w.result.Notes, b.notes...)
+	w.result.Conditions = append(w.result.Conditions, b.conditions...)
+	w.result.Context = append(w.result.Context, b.context...)
+	if s.Timing.Resolution != score.ResolutionResolved && w.result.Timing.Resolution == score.ResolutionResolved {
+		w.result.Timing = s.Timing
+	}
+	return true
+}
+func (w *performanceWalk) finishTime() {
+	for i := range w.result.Notes {
+		v := &w.result.Notes[i]
+		for _, s := range w.result.Steps {
+			if s.ID < v.Step || s.Transition == "next" || s.Transition == "end" || s.Transition == "unavailable" {
+				continue
+			}
+			if v.End == nil || s.End == nil || v.End.Greater(*s.End) {
+				v.End = nil
+				v.Timing = formUnavailable("form-crossing-duration-unavailable", v.Note)
+				break
+			}
+		}
+		if v.Timing.Resolution != score.ResolutionResolved && w.result.Timing.Resolution == score.ResolutionResolved {
+			w.result.Timing = v.Timing
+		}
+	}
+	if w.result.Complete && w.result.Timing.Resolution == score.ResolutionResolved {
+		w.result.Duration = notationCopy(w.clock)
+	}
+}
+
+func (w *performanceWalk) prepareEvents() {
+	w.events = make(map[score.StructureID][]performanceSourceEvent)
+	w.conditionsByOwner = make(map[score.StructureID][]PassCondition)
+	for _, c := range w.f.Conditions {
+		w.conditionsByOwner[c.Owner] = append(w.conditionsByOwner[c.Owner], c)
+	}
+	add := func(pos *FormBoundary, id score.StructureID, kind string, index int) {
+		if pos != nil {
+			w.events[pos.Measure] = append(w.events[pos.Measure], performanceSourceEvent{*pos, id, kind, index})
+		}
+	}
+	for i, m := range w.n.state.notes {
+		add(formBoundaryAt(m.Time.Start, w.f), m.Node, "note", i)
+	}
+	for i, c := range w.f.Carriers {
+		add(c.Position.Boundary, c.Node, "carrier", i)
+	}
+	for i, c := range w.n.state.formContexts {
+		if !c.Initial && c.Value.Scope.Part == w.f.Part {
+			add(c.Position.Boundary, c.Value.Node, "context", i)
+		}
+	}
+	for _, v := range w.f.Repeats {
+		add(v.Position.Boundary, v.Node, "marker", 0)
+	}
+	for _, v := range w.f.Endings {
+		add(v.Position.Boundary, v.Node, "marker", 0)
+	}
+	for _, v := range w.f.Navigation {
+		add(v.Position.Boundary, v.Node, "marker", 0)
+	}
+	for _, items := range w.events {
+		slices.SortStableFunc(items, func(x, y performanceSourceEvent) int {
+			if c := w.axis.compare(x.at, y.at); c != 0 {
+				return c
+			}
+			return cmp.Compare(w.n.state.rhythmRank(x.id), w.n.state.rhythmRank(y.id))
+		})
+	}
+}
