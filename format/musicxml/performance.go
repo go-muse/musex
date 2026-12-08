@@ -12,10 +12,11 @@ import (
 // Performance is an immutable, bounded calculation over one Notation snapshot.
 type Performance struct{ state *performanceState }
 type performanceState struct {
-	notation *Notation
-	data     PerformanceData
-	contexts map[uint64]performanceContextIndex
-	unplaced map[score.StructureID][]ContextVisit
+	playbackCarriers map[score.StructureID][]playbackCarrierOccurrence
+	notation         *Notation
+	data             PerformanceData
+	contexts         map[uint64]performanceContextIndex
+	unplaced         map[score.StructureID][]ContextVisit
 }
 type performanceContextIndex struct{ part, index, prefix int }
 type performanceBudget struct {

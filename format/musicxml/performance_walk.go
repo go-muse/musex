@@ -60,6 +60,7 @@ type performanceExit struct {
 	repeat      score.StructureID
 }
 type performanceBatch struct {
+	carriers   []score.StructureID
 	notes      []NoteVisit
 	conditions []ConditionVisit
 	context    []ContextVisit
@@ -587,6 +588,7 @@ func (w *performanceWalk) batch(from, to FormBoundary, entry, positive bool) per
 				b.nodes[own.Node] = true
 			}
 		case "carrier":
+			b.carriers = append(b.carriers, event.id)
 			for _, c := range w.conditionsByOwner[event.id] {
 				if c.Node == event.id || c.Owner == event.id {
 					e := w.evaluate(c, event.at)
@@ -672,6 +674,16 @@ func (w *performanceWalk) emit(from, to FormBoundary, exit performanceExit, b pe
 	w.result.Notes = append(w.result.Notes, b.notes...)
 	w.result.Conditions = append(w.result.Conditions, b.conditions...)
 	w.result.Context = append(w.result.Context, b.context...)
+	// Retain only carrier events committed with this existing route step.
+	// This is evidence for readers, not an additional route visit or budget.
+	if len(b.carriers) > 0 {
+		if w.state.playbackCarriers == nil {
+			w.state.playbackCarriers = make(map[score.StructureID][]playbackCarrierOccurrence)
+		}
+		for _, node := range b.carriers {
+			w.state.playbackCarriers[w.f.Part] = append(w.state.playbackCarriers[w.f.Part], playbackCarrierOccurrence{Node: node, Step: s.ID})
+		}
+	}
 	if s.Timing.Resolution != score.ResolutionResolved && w.result.Timing.Resolution == score.ResolutionResolved {
 		w.result.Timing = s.Timing
 	}

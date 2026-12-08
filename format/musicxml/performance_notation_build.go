@@ -294,7 +294,7 @@ func (b *notationBuilder) buildPerformanceNotation() {
 	for _, l := range st.performanceLinks {
 		if l.Endpoints.Resolution != score.ResolutionResolved {
 			for _, id := range l.Markers {
-				b.problem(b.byNode[id], l.Endpoints.Reason, l.Markers...)
+				b.problem(b.byNode[id], l.Endpoints.Reason, l.Key)
 			}
 		}
 	}

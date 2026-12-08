@@ -31,28 +31,27 @@ func performanceNumber(d PerformanceDeclaration) *uint64 {
 	}
 	return new(v)
 }
-func (b *notationBuilder) performanceCompare(a, z PerformanceDeclaration) (int, bool) {
+func performanceCompare(axis formAxis, a, z PerformanceDeclaration) (int, bool) {
 	if a.Position.Boundary == nil || z.Position.Boundary == nil {
 		return 0, false
 	}
-	for _, f := range b.state.forms {
-		if f.Part == a.Part {
-			axis := newFormAxis(f)
-			if axis.offset(*a.Position.Boundary) == nil || axis.offset(*z.Position.Boundary) == nil {
-				return 0, false
-			}
-			return axis.compare(*a.Position.Boundary, *z.Position.Boundary), true
-		}
+	if axis.offset(*a.Position.Boundary) == nil || axis.offset(*z.Position.Boundary) == nil {
+		return 0, false
 	}
-	return 0, false
+	return axis.compare(*a.Position.Boundary, *z.Position.Boundary), true
 }
 func (b *notationBuilder) buildPerformanceLinks() {
+	axes := make(map[score.StructureID]formAxis)
+	for _, f := range b.state.forms {
+		axes[f.Part] = newFormAxis(f)
+	}
 	type key struct {
 		part   score.StructureID
 		kind   string
 		number uint64
 	}
 	groups := map[key][]PerformanceDeclaration{}
+	families := map[key][]PerformanceDeclaration{}
 	unknown := map[key]bool{}
 	var order []key
 	for _, d := range b.state.performanceDeclarations {
@@ -76,6 +75,8 @@ func (b *notationBuilder) buildPerformanceLinks() {
 			order = append(order, k)
 		}
 		groups[k] = append(groups[k], d)
+		base := key{part: k.part, kind: k.kind}
+		families[base] = append(families[base], d)
 	}
 	merged := map[key]bool{}
 	for _, k := range order {
@@ -86,13 +87,7 @@ func (b *notationBuilder) buildPerformanceLinks() {
 				continue
 			}
 			merged[base] = true
-			ds = nil
-			for _, g := range order {
-				if g.part == k.part && g.kind == k.kind {
-					ds = append(ds, groups[g]...)
-				}
-			}
-			slices.SortFunc(ds, func(a, z PerformanceDeclaration) int { return b.sourceOrder(a.Node, z.Node) })
+			ds = families[base]
 			k.number = 0
 		}
 		makeLink := func(markers []PerformanceDeclaration, status FormStatus) PerformanceLink {
@@ -100,13 +95,15 @@ func (b *notationBuilder) buildPerformanceLinks() {
 			if k.number != 0 {
 				l.Number = new(k.number)
 			}
+			seen := make(map[score.StructureID]bool)
 			for _, d := range markers {
 				l.Markers = append(l.Markers, d.Node)
 				id := d.Note
 				if id == 0 {
 					id = d.Owner
 				}
-				if id != 0 && !slices.Contains(l.DeclaredMembers, id) {
+				if id != 0 && !seen[id] {
+					seen[id] = true
 					l.DeclaredMembers = append(l.DeclaredMembers, id)
 				}
 			}
@@ -156,7 +153,7 @@ func (b *notationBuilder) buildPerformanceLinks() {
 			}
 			l.Start = a.Node
 			l.Stop = z.Node
-			c, ok := b.performanceCompare(a, z)
+			c, ok := performanceCompare(axes[k.part], a, z)
 			if !ok {
 				l.Endpoints = formUnavailable("performance-link-unavailable")
 			} else if c > 0 {
@@ -173,35 +170,14 @@ func (b *notationBuilder) buildPerformanceLinks() {
 			}
 			b.state.performanceLinks = append(b.state.performanceLinks, l)
 		}
+		candidatesByNode := b.performanceContinuationCandidates(axes[k.part], pairs, internal)
 		for _, d := range internal {
-			var candidates []int
-			unplaced := d.Position.Boundary == nil
-			for _, i := range pairs {
-				l := b.state.performanceLinks[i]
-				a := b.state.performanceDeclarations[b.state.performanceIndex[l.Start]]
-				z := b.state.performanceDeclarations[b.state.performanceIndex[l.Stop]]
-				ca, oka := b.performanceCompare(a, d)
-				cz, okz := b.performanceCompare(d, z)
-				if !oka || !okz {
-					unplaced = true
-					candidates = append(candidates, i)
-				} else if ca <= 0 && cz <= 0 {
-					candidates = append(candidates, i)
-				}
-			}
+			candidates := candidatesByNode[d.Node]
+			unplaced := d.Position.Boundary == nil || axes[k.part].offset(*d.Position.Boundary) == nil
 			if len(candidates) == 1 && !unplaced {
 				l := &b.state.performanceLinks[candidates[0]]
 				l.Markers = append(l.Markers, d.Node)
 				l.Continues = append(l.Continues, d.Node)
-				member := d.Note
-				if member == 0 {
-					member = d.Owner
-				}
-				if member != 0 && !slices.Contains(l.DeclaredMembers, member) {
-					l.DeclaredMembers = append(l.DeclaredMembers, member)
-				}
-				slices.SortFunc(l.Markers, b.sourceOrder)
-				slices.SortFunc(l.DeclaredMembers, b.sourceOrder)
 				continue
 			}
 			status := formStatus(score.ResolutionMissing, "performance-link-end-missing")
@@ -213,15 +189,92 @@ func (b *notationBuilder) buildPerformanceLinks() {
 			}
 			l := makeLink([]PerformanceDeclaration{d}, status)
 			for _, i := range candidates {
-				l.CandidateKeys = append(l.CandidateKeys, b.state.performanceLinks[i].Key)
-				b.state.performanceLinks[i].Continuation = status
+				pair := &b.state.performanceLinks[i]
+				l.CandidateKeys = append(l.CandidateKeys, pair.Key)
+				if pair.Continuation.Resolution == score.ResolutionResolved {
+					pair.Continuation = status
+				} else {
+					pair.Continuation.Related = append(pair.Continuation.Related, d.Node)
+				}
 			}
 			b.state.performanceLinks = append(b.state.performanceLinks, l)
 		}
 	}
+	for i := range b.state.performanceLinks {
+		l := &b.state.performanceLinks[i]
+		slices.SortFunc(l.Markers, b.sourceOrder)
+		l.DeclaredMembers = nil
+		seen := make(map[score.StructureID]bool)
+		for _, id := range l.Markers {
+			d := b.state.performanceDeclarations[b.state.performanceIndex[id]]
+			member := d.Note
+			if member == 0 {
+				member = d.Owner
+			}
+			if member != 0 && !seen[member] {
+				seen[member] = true
+				l.DeclaredMembers = append(l.DeclaredMembers, member)
+			}
+		}
+		slices.SortFunc(l.DeclaredMembers, b.sourceOrder)
+	}
 	slices.SortFunc(b.state.performanceLinks, func(a, z PerformanceLink) int { return b.sourceOrder(a.Key, z.Key) })
 }
+
+// A sweep retains only intervals covering each continuation. Work for an
+// uncertain continuation is proportional to the candidate list it must return.
+func (b *notationBuilder) performanceContinuationCandidates(axis formAxis, pairs []int, markers []PerformanceDeclaration) map[score.StructureID][]int {
+	type event struct {
+		at   FormBoundary
+		kind int // start, query, stop: inclusive at both ends
+		link int
+		node score.StructureID
+	}
+	var events []event
+	for _, i := range pairs {
+		l := b.state.performanceLinks[i]
+		start := b.state.performanceDeclarations[b.state.performanceIndex[l.Start]]
+		stop := b.state.performanceDeclarations[b.state.performanceIndex[l.Stop]]
+		events = append(events, event{at: *start.Position.Boundary, kind: 0, link: i}, event{at: *stop.Position.Boundary, kind: 2, link: i})
+	}
+	out := make(map[score.StructureID][]int)
+	for _, d := range markers {
+		if d.Position.Boundary == nil || axis.offset(*d.Position.Boundary) == nil {
+			out[d.Node] = slices.Clone(pairs)
+		} else {
+			events = append(events, event{at: *d.Position.Boundary, kind: 1, node: d.Node})
+		}
+	}
+	slices.SortFunc(events, func(a, z event) int {
+		if c := axis.compare(a.at, z.at); c != 0 {
+			return c
+		}
+		return a.kind - z.kind
+	})
+	active := make(map[int]bool)
+	for _, e := range events {
+		switch e.kind {
+		case 0:
+			active[e.link] = true
+		case 2:
+			delete(active, e.link)
+		case 1:
+			for i := range active {
+				out[e.node] = append(out[e.node], i)
+			}
+			// Pair indices follow endpoint source order within this partition.
+			slices.Sort(out[e.node])
+		}
+	}
+	return out
+}
 func (b *notationBuilder) performanceWedgeFields() {
+	startTypes := make(map[score.StructureID]string)
+	for _, l := range b.state.performanceLinks {
+		if l.Kind == "wedge" && l.Endpoints.Resolution == score.ResolutionResolved {
+			startTypes[l.Stop] = performanceMarkerType(b.state.performanceDeclarations[b.state.performanceIndex[l.Start]])
+		}
+	}
 	for i := range b.state.performanceDeclarations {
 		d := &b.state.performanceDeclarations[i]
 		if d.Kind != "wedge" {
@@ -230,11 +283,7 @@ func (b *notationBuilder) performanceWedgeFields() {
 		typ := performanceMarkerType(*d)
 		startType := ""
 		if typ == "stop" {
-			for _, l := range b.state.performanceLinks {
-				if l.Stop == d.Node && l.Endpoints.Resolution == score.ResolutionResolved {
-					startType = performanceMarkerType(b.state.performanceDeclarations[b.state.performanceIndex[l.Start]])
-				}
-			}
+			startType = startTypes[d.Node]
 		}
 		for j := range d.Fields {
 			f := &d.Fields[j]

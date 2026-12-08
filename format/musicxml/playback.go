@@ -13,6 +13,15 @@ func playbackError(field string, node score.StructureID, visit uint64) error {
 	return &PlaybackError{Field: field, Node: node, Visit: visit}
 }
 
+type playbackCarrierOccurrence struct {
+	Node score.StructureID
+	Step uint64
+}
+type playbackConditionKey struct {
+	Node score.StructureID
+	Step uint64
+}
+
 type playbackReader struct {
 	n                *Notation
 	p                *Performance
@@ -25,6 +34,8 @@ type playbackReader struct {
 	index            performanceContextIndex
 	instruments      []score.StructureID
 	instrumentsKnown bool
+	conditions       map[playbackConditionKey]PassEvaluation
+	visits           map[uint64]NoteVisit
 }
 
 func (n *Notation) playbackReader(q PlaybackQuery) (*playbackReader, error) {
@@ -128,6 +139,16 @@ func (p *Performance) playbackReader(visit uint64, s PlaybackSelection) (*playba
 	r.index = i
 	r.ctx.Mode = "performance"
 	r.ctx.Visit = visit
+	r.conditions = make(map[playbackConditionKey]PassEvaluation)
+	for _, c := range part.Conditions {
+		if c.Step <= v.Step {
+			r.conditions[playbackConditionKey{Node: c.Evaluation.Carrier, Step: c.Step}] = c.Evaluation
+		}
+	}
+	r.visits = make(map[uint64]NoteVisit)
+	for _, own := range part.Notes[:i.index+1] {
+		r.visits[own.ID] = own
+	}
 	return r, nil
 }
 func (r *playbackReader) scope(d PerformanceDeclaration) *bool {
@@ -191,6 +212,14 @@ func (r *playbackReader) scope(d PerformanceDeclaration) *bool {
 	}
 	return nil
 }
+func (r *playbackReader) soundOwned(d PerformanceDeclaration) bool {
+	i, ok := r.n.state.sourceIndex[d.Owner]
+	if !ok {
+		return false
+	}
+	path := r.n.state.sources[i].Path
+	return len(path) > 0 && path[len(path)-1].Element == "sound"
+}
 func (r *playbackReader) sourceReached(d PerformanceDeclaration) *bool {
 	if d.Note != 0 && d.Note == r.q.Note {
 		return new(true)
@@ -202,7 +231,7 @@ func (r *playbackReader) sourceReached(d PerformanceDeclaration) *bool {
 	if c != 0 {
 		return new(c < 0)
 	}
-	if r.note != nil && d.Family != "listening" && d.Kind != "listening" && d.Note == 0 {
+	if r.note != nil && d.Note == 0 && r.soundOwned(d) {
 		owner := d.Owner
 		if owner == 0 {
 			owner = d.Node
@@ -220,16 +249,12 @@ func (r *playbackReader) application(d PerformanceDeclaration, step, visit uint6
 			ev = evaluateCondition(c, r.q.Pass, "parameter", 0)
 		}
 		if r.p != nil {
-			found := false
-			for _, cv := range r.part.Conditions {
-				if cv.Step == step && cv.Evaluation.Carrier == c.Node {
-					ev = cv.Evaluation
-					found = true
-					break
-				}
+			actual, found := r.conditions[playbackConditionKey{Node: c.Node, Step: step}]
+			if found {
+				ev = actual
 			}
-			if c.Node == r.q.Note && r.visit != nil {
-				ev = r.visit.Condition
+			if own, ok := r.visits[visit]; ok && c.Node == own.Note {
+				ev = own.Condition
 				found = true
 			}
 			if !found && c.Raw == nil {
@@ -315,10 +340,10 @@ func (r *playbackReader) collect() map[score.StructureID]PlaybackApplication {
 	applications := make(map[score.StructureID]PlaybackApplication)
 	appendApp := func(d PerformanceDeclaration, step, visit uint64, reached *bool) {
 		a := r.application(d, step, visit, reached)
-		// Reaching a source and selecting its recipients are independent.
-		// Keep the actual visit even when the public history excludes it.
+		// Explicit lookup retains the source's actual visit, even when it is
+		// incompatible with this query or belongs to an earlier local visit.
 		applications[d.Node] = a
-		if a.Scope != nil && !*a.Scope {
+		if a.Scope != nil && !*a.Scope || r.p != nil && d.Note != 0 && visit != r.visit.ID {
 			return
 		}
 		if reached == nil {
@@ -329,64 +354,86 @@ func (r *playbackReader) collect() map[score.StructureID]PlaybackApplication {
 	}
 	if r.p == nil {
 		for _, d := range r.n.state.performanceDeclarations {
-			if d.Part == r.q.Part {
+			if d.Part == r.q.Part && d.Owner != d.Part {
 				appendApp(d, 0, 0, r.sourceReached(d))
 			}
 		}
-		slices.SortStableFunc(r.ctx.Encountered, func(a, z PlaybackApplication) int {
-			if a.Position.Boundary != nil && z.Position.Boundary != nil {
-				if c := r.axis.compare(*a.Position.Boundary, *z.Position.Boundary); c != 0 {
+	} else {
+		byOwner := make(map[score.StructureID][]PerformanceDeclaration)
+		byNote := make(map[score.StructureID][]PerformanceDeclaration)
+		for _, d := range r.n.state.performanceDeclarations {
+			if d.Part != r.q.Part || d.Owner == d.Part {
+				continue
+			}
+			if d.Note != 0 {
+				byNote[d.Note] = append(byNote[d.Note], d)
+			} else {
+				byOwner[d.Owner] = append(byOwner[d.Owner], d)
+				if d.Position.Boundary == nil {
+					appendApp(d, 0, 0, nil)
+				}
+			}
+		}
+		// Context and carrier evidence share the route's existing Step IDs.
+		// In particular, barlines have carrier evidence but no public Context.
+		seen := make(map[playbackCarrierOccurrence]bool)
+		var owners []playbackCarrierOccurrence
+		addOwner := func(v playbackCarrierOccurrence) {
+			if v.Step > r.visit.Step || len(byOwner[v.Node]) == 0 || seen[v] {
+				return
+			}
+			seen[v] = true
+			owners = append(owners, v)
+		}
+		for _, c := range r.part.Context {
+			if c.Owner == c.Node {
+				addOwner(playbackCarrierOccurrence{Node: c.Owner, Step: c.Step})
+			}
+		}
+		for _, c := range r.p.state.playbackCarriers[r.q.Part] {
+			addOwner(c)
+		}
+		slices.SortStableFunc(owners, func(a, b playbackCarrierOccurrence) int {
+			if c := cmp.Compare(a.Step, b.Step); c != 0 {
+				return c
+			}
+			x, y := byOwner[a.Node][0].Position.Boundary, byOwner[b.Node][0].Position.Boundary
+			if x != nil && y != nil {
+				if c := r.axis.sideCompare(*x, *y); c != 0 {
 					return c
 				}
 			}
-			return cmp.Compare(r.n.state.rhythmRank(a.Evidence.Node), r.n.state.rhythmRank(z.Evidence.Node))
+			return cmp.Compare(r.n.state.rhythmRank(a.Node), r.n.state.rhythmRank(b.Node))
 		})
-	} else {
-		// Expand actual owner visits; the route remains owned by 36.15.
-		for _, c := range r.part.Context {
-			if c.Step > r.visit.Step {
-				break
-			}
-			if c.Owner != c.Node {
-				continue
-			}
-			for _, d := range r.n.state.performanceDeclarations {
-				if d.Part != r.q.Part || d.Note != 0 || d.Owner != c.Owner {
-					continue
-				}
-				if c.Step == r.visit.Step {
+		for _, own := range owners {
+			for _, d := range byOwner[own.Node] {
+				if own.Step == r.visit.Step {
 					if reached := r.sourceReached(d); reached != nil && !*reached {
 						continue
 					}
-				} else if c.Step < r.visit.Step && r.continuous(c.Step, r.visit.Step) && d.Position.Boundary != nil && r.ctx.Point.Boundary != nil && r.axis.compare(*d.Position.Boundary, *r.ctx.Point.Boundary) == 0 && d.Family != "listening" && r.n.state.rhythmRank(d.Owner) > r.n.state.rhythmRank(r.q.Note) {
+				} else if r.soundOwned(d) && r.continuous(own.Step, r.visit.Step) && d.Position.Boundary != nil && r.ctx.Point.Boundary != nil && r.axis.compare(*d.Position.Boundary, *r.ctx.Point.Boundary) == 0 && r.n.state.rhythmRank(d.Owner) > r.n.state.rhythmRank(r.q.Note) {
 					continue
 				}
-				appendApp(d, c.Step, 0, new(true))
+				appendApp(d, own.Step, 0, new(true))
 			}
 		}
-		for _, d := range r.n.state.performanceDeclarations {
-			if d.Part != r.q.Part {
-				continue
-			}
-			if d.Note == r.q.Note {
-				appendApp(d, r.visit.Step, r.visit.ID, new(true))
-			} else if d.Position.Boundary == nil && d.Note == 0 {
-				appendApp(d, 0, 0, nil)
+		for _, own := range r.part.Notes[:r.index.index+1] {
+			for _, d := range byNote[own.Note] {
+				appendApp(d, own.Step, own.ID, new(true))
 			}
 		}
-		// Context source order does not postpone sync on an inclusive note boundary.
-		slices.SortStableFunc(r.ctx.Encountered, func(a, z PlaybackApplication) int {
-			if c := cmp.Compare(a.Evidence.Step, z.Evidence.Step); c != 0 {
+	}
+	slices.SortStableFunc(r.ctx.Encountered, func(a, b PlaybackApplication) int {
+		if c := cmp.Compare(a.Evidence.Step, b.Evidence.Step); c != 0 {
+			return c
+		}
+		if a.Position.Boundary != nil && b.Position.Boundary != nil {
+			if c := r.axis.sideCompare(*a.Position.Boundary, *b.Position.Boundary); c != 0 {
 				return c
 			}
-			if a.Position.Boundary != nil && z.Position.Boundary != nil {
-				if c := r.axis.compare(*a.Position.Boundary, *z.Position.Boundary); c != 0 {
-					return c
-				}
-			}
-			return cmp.Compare(r.n.state.rhythmRank(a.Evidence.Node), r.n.state.rhythmRank(z.Evidence.Node))
-		})
-	}
+		}
+		return cmp.Compare(r.n.state.rhythmRank(a.Evidence.Node), r.n.state.rhythmRank(b.Evidence.Node))
+	})
 	r.slots()
 	return applications
 }
