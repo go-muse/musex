@@ -34,8 +34,10 @@ func TestPitch14RetainedParentKeepsResidualTechniqueAndLayoutExclusions(t *testi
 		for _, path := range []string{"staff-details/line-detail", "staff-details/staff-size", "attributes/clef", "technical/fingering", "frame/first-fret"} {
 			assert.Empty(t, r.Report.ByElement(element(path)), path)
 		}
-		// A retained harmonic must not hide an unrelated, unsupported technique.
-		assert.NotEmpty(t, r.Report.ByElement(element("technical/pluck")))
+		// Pluck is retained by the accepted performance-declaration contract.
+		for _, entry := range r.Report.ByElement(element("technical/pluck")) {
+			assert.NotEqual(t, musicxml.EntryLoss, entry.Kind)
+		}
 
 	}
 }
