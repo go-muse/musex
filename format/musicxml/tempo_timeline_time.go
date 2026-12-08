@@ -639,14 +639,14 @@ func (t *TempoTimeline) Visit(id uint64, places int, mode rounding.Mode) (TempoV
 		return TempoVisit{Visit: id, Condition: notationCopy(visit.Condition), State: TempoState{Current: tempoUnknown(visit.Timing.Reason)}, Start: TempoElapsed{Reading: visit.Timing}, End: TempoElapsed{Reading: visit.Timing}}, nil
 	}
 	point := TempoPoint{visit.Step, FormBoundary{Measure: o.Point.Measure, Edge: "point", Offset: new(o.Point.Offset)}}
-	l, e := st.location(point)
+	state, e := t.StateAt(point)
 	if e != nil {
 		return TempoVisit{}, tempoError("visit", 0)
 	}
 	if e = tempoPrecision(places, mode); e != nil {
 		return TempoVisit{}, e
 	}
-	out := TempoVisit{Visit: id, Condition: notationCopy(visit.Condition), State: st.rawState(l)}
+	out := TempoVisit{Visit: id, Condition: notationCopy(visit.Condition), State: state}
 	out.Start, e = t.Start(point, places, mode)
 	if e != nil {
 		return TempoVisit{}, e
@@ -656,8 +656,19 @@ func (t *TempoTimeline) Visit(id uint64, places int, mode rounding.Mode) (TempoV
 		endLoc, ok := st.timeLocation(*visit.End)
 		if ok {
 			part := st.data.Options.Scope.Parts[0]
-			start := tempoLocation{0, st.routes[0].sides[part].From}
-			out.End = st.between(start, endLoc, places, mode)
+			endStep := st.routes[endLoc.route].sides[part]
+			// A note end may be known in Performance but lie beyond this
+			// tempo calculation's bounded prefix. Never return prefix time
+			// as if it were the elapsed time to that later note end.
+			if _, err := st.location(TempoPoint{endStep.ID, endLoc.boundary}); err != nil {
+				out.End.Reading = st.data.Order
+				if out.End.Reading.Resolution == score.ResolutionResolved {
+					out.End.Reading = tempoBad("tempo-time-unavailable", visit.Note)
+				}
+			} else {
+				start := tempoLocation{0, st.routes[0].sides[part].From}
+				out.End = st.between(start, endLoc, places, mode)
+			}
 		} else {
 			out.End.Reading = tempoBad("tempo-time-unavailable", visit.Note)
 		}

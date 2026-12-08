@@ -155,20 +155,20 @@ func (st *tempoTimelineState) validate(o TempoOptions) error {
 	if o.AbsoluteRole != "" && o.AbsoluteRole != "main" && o.AbsoluteRole != "jump" {
 		return tempoError("absolute-role", 0)
 	}
+	// Index the immutable source once, without changing caller-order validation.
+	declarations := make(map[score.StructureID]int, len(st.n.state.tempoDeclarations))
+	for i, d := range st.n.state.tempoDeclarations {
+		if seen[d.Part] {
+			declarations[d.Node] = i
+		}
+	}
 	used := make(map[score.StructureID]bool)
 	for _, in := range o.Inputs {
-		var d *TempoDeclaration
-		var r TempoReading
-		for i, v := range st.n.state.tempoDeclarations {
-			if v.Node == in.Node && seen[v.Part] {
-				d = &v
-				r = st.n.state.tempoReadings[i]
-				break
-			}
-		}
-		if d == nil {
+		index, ok := declarations[in.Node]
+		if !ok {
 			return tempoError("node", in.Node)
 		}
+		r := st.n.state.tempoReadings[index]
 		if used[in.Node] {
 			return tempoError("input", in.Node)
 		}
