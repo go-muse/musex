@@ -46,6 +46,11 @@ func formEndings(f FormData) []performanceEnding {
 		}
 		open = nil
 	}
+	if len(open) == 1 && open[0].Position.Boundary != nil {
+		// The final authored predicate exists; its missing stop may be supplied by
+		// the caller, without synthesizing another alternative or a source node.
+		out = append(out, performanceEnding{start: open[0]})
+	}
 	return out
 }
 func performanceRegions(f FormData) []performanceRegion {
@@ -101,7 +106,7 @@ func performanceRegions(f FormData) []performanceRegion {
 					break
 				}
 			}
-			if v.alternatives[len(v.alternatives)-1].backward != 0 {
+			if v.alternatives[len(v.alternatives)-1].backward != 0 || v.decision.Exit == nil {
 				v.decision.Exit = nil
 				v.decision.ExitBasis = "unavailable"
 			}
@@ -174,6 +179,10 @@ func finishDecision(a formAxis, r *performanceRegion, input *RepeatInput, index 
 		return
 	}
 	if len(r.alternatives) > 0 {
+		last := &r.alternatives[len(r.alternatives)-1]
+		if last.stop.Position.Boundary == nil && last.backward == 0 && last.start.Position.Boundary != nil && d.ExitBasis == "parameter" && a.compare(*last.start.Position.Boundary, *d.Exit) < 0 {
+			last.stop.Position.Boundary = d.Exit
+		}
 		seen := make(map[uint64]int)
 		valid := true
 		for i, e := range r.alternatives {
