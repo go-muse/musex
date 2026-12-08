@@ -138,6 +138,75 @@ stated open tuning; no physical fret or retuning calculator is inferred.
 All returned DTOs are detached copies. These reads remain available with
 reporting disabled and without a tempo map.
 
+## Repeat form and performance visits
+
+`Notation.Form(partID)` preserves the written repeat/ending markers, visible
+segno/coda signs, named navigation, measure-repeat/beat-repeat display styles,
+and all nine `time-only` carriers. Use source part IDs from the structure or
+`PartProjections`; the form also exists for source parts without a track.
+`Position.Source` and `Position.Boundary` are independent optional readings.
+A left barline after musical data, including `attributes`, has a retained source
+point but a conflicting effective position. Display styles describe written
+material; they never add copies of a missing sample.
+
+`Performance` calculates an independent immutable route. The source tracks,
+score, note identities, and notation are preserved. For example, to supply a
+count that the source omits:
+
+```go
+form, err := imported.Notation.Form(partID)
+if err != nil {
+    return err
+}
+var inputs []musicxml.RepeatInput
+for _, repeat := range form.Repeats {
+    if repeat.Direction == "backward" && repeat.Times == nil {
+        total := uint64(3) // The caller's interpretation, not a MusicXML default.
+        inputs = append(inputs, musicxml.RepeatInput{Backward: repeat.Node, Total: &total})
+    }
+}
+performance, err := imported.Notation.Performance(musicxml.PerformanceOptions{
+    Parts: []score.StructureID{partID},
+    Repeats: inputs,
+})
+if err != nil {
+    return err
+}
+data, err := performance.Data()
+if err != nil {
+    return err
+}
+for _, part := range data.Parts {
+    fmt.Println(part.Complete, part.Order.Reason, part.Duration)
+}
+```
+
+A supplied count does not establish missing or ambiguous boundaries. Explicit
+inputs may fill missing simple-repeat boundaries, but cannot override a
+contradicting source value. Simple repeats, adjacent voltas with a known count,
+and simple D.C./D.S./To Coda/Fine profiles are calculated where their prerequisites
+are proven. Nested or conflicting forms retain their source and proven prefix
+with an addressable reason. Missing `times` never silently means two passes.
+
+Each `NoteVisit` has its own ID, source occurrence, projections, local pass
+predicate, and exact whole-note time when known. Inactive and unknown conditions
+retain visits; they do not shorten the source interval. `EvaluatePass` tests one
+carrier at an explicitly supplied positive pass without asserting that it was
+visited. `PerformanceTie` connects particular visits, independently of legacy
+track ties. `Context(visitID)` separates source pitch/instrument readings,
+encountered history, and proven individual applications; full state composition
+and new tempo semantics remain unavailable.
+
+`Complete`, `Order`, `Timing`, `Material`, and `Relations` describe independent
+properties. An incomplete route is a successful query with explicit statuses,
+while invalid options return `ErrPerformance` through `*PerformanceError`.
+Zero limits select 10,000 steps, 100,000 distinct carrier visits, and 20,000
+transitions, shared across selected parts. A whole step and its visits are
+issued atomically; a resource limit leaves a proven prefix and preserves the
+chosen count. `Common` maps existing steps only after source axes and routes
+agree; matching measure labels alone are insufficient. Returned DTOs are detached,
+and concurrent reads or independent calculations over one snapshot are safe.
+
 ## Pitch
 
 Transposing instruments are written at a different pitch than they sound. By default, every pitch is recalculated to sounding pitch by the transposition in effect for its staff; the written pitch can be kept instead. A part whose transposition cannot be applied exactly stays as written, and its part says so. Quarter tones and other fractional alterations become cent offsets by default, or fractional alterations when the caller asks for them. The settings of the instrument of a part check every pitch that goes to it.

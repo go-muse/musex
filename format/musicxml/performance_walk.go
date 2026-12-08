@@ -200,13 +200,17 @@ func (w *performanceWalk) run() PartPerformance {
 			}
 			if positive {
 				exit = w.exit(to, false)
-			} else if mi == len(w.f.Measures)-1 {
-				exit.kind = "end"
+			} else {
+				to = FormBoundary{Measure: cursor.Measure, Edge: "end"}
+				exit = w.exit(to, false)
+				if exit.kind == "next" && mi == len(w.f.Measures)-1 {
+					exit.kind = "end"
+				}
 			}
 		}
 		batch := w.batch(from, to, entry, positive)
 		// Empty, already-consumed terminal boundaries do not create another step.
-		if positive && exit.kind == "next" && w.axis.measures[to.Measure] == len(w.f.Measures)-1 && w.axis.isEnd(to) {
+		if positive && exit.kind == "next" && w.axis.measures[to.Measure] == len(w.f.Measures)-1 && w.axis.isEnd(to) && !w.terminalNotes(to) {
 			exit.kind = "end"
 		}
 		if !positive && exit.kind == "next" && len(batch.nodes) == 0 {
@@ -244,14 +248,7 @@ func (w *performanceWalk) run() PartPerformance {
 		mi := w.axis.measures[to.Measure]
 		if w.axis.isEnd(to) {
 			// Terminal zero-duration material has its own onset visit after right.
-			terminal := false
-			if mi == len(w.f.Measures)-1 && positive {
-				for _, m := range w.n.state.notes {
-					if m.Time.Start != nil && m.Time.Start.Measure == to.Measure && formPositionEqual(w.axis, formBoundaryAt(m.Time.Start, w.f), &to) && (m.Grace || m.Time.Length.IsValid() && m.Time.Length.Sign() == 0) {
-						terminal = true
-					}
-				}
-			}
+			terminal := mi == len(w.f.Measures)-1 && positive && w.terminalNotes(to)
 			if terminal {
 				cursor = to
 				entry = false
@@ -404,6 +401,12 @@ func (w *performanceWalk) exit(at FormBoundary, entry bool) performanceExit {
 			}
 			if len(w.regions) > 0 {
 				x.status = formUnavailable("form-repeat-complex", v.Node)
+				for _, region := range w.regions {
+					if region.backward.AfterJump == nil {
+						x.status = formUnavailable("form-after-jump-unavailable", region.backward.Node)
+						break
+					}
+				}
 			}
 		case "tocoda":
 			x.target, x.status = formTarget(w.f, "coda", value)
@@ -460,10 +463,11 @@ func (w *performanceWalk) batch(from, to FormBoundary, entry, positive bool) per
 		if event.kind == "note" {
 			m := w.n.state.notes[event.index]
 			l, r := w.axis.compare(event.at, from), w.axis.compare(event.at, to)
-			if !(l >= 0 && (positive && r < 0 || !positive && l == 0 && (m.Grace || m.Time.Length.IsValid() && m.Time.Length.Sign() == 0))) {
+			inside := l >= 0 && (positive && r < 0 || !positive && l == 0 && (m.Grace || m.Time.Length.IsValid() && m.Time.Length.Sign() == 0))
+			if !inside {
 				continue
 			}
-		} else if !w.within(&event.at, from, to, entry, positive) {
+		} else if !positive && !entry || !w.within(&event.at, from, to, entry, positive) {
 			continue
 		}
 		b.nodes[event.id] = true
@@ -645,4 +649,17 @@ func (w *performanceWalk) prepareEvents() {
 			return cmp.Compare(w.n.state.rhythmRank(x.id), w.n.state.rhythmRank(y.id))
 		})
 	}
+}
+
+func (w *performanceWalk) terminalNotes(at FormBoundary) bool {
+	for _, e := range w.events[at.Measure] {
+		if e.kind != "note" || w.axis.compare(e.at, at) != 0 {
+			continue
+		}
+		m := w.n.state.notes[e.index]
+		if m.Grace || m.Time.Length.IsValid() && m.Time.Length.Sign() == 0 {
+			return true
+		}
+	}
+	return false
 }

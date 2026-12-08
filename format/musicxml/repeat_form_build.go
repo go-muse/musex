@@ -439,20 +439,44 @@ func (a formAxis) valid(b FormBoundary) bool {
 	return ok && (b.Edge == "start" || b.Edge == "end") && b.Offset == nil || ok && b.Edge == "point" && b.Offset != nil && formBoundaryAt(&score.StructurePoint{Measure: b.Measure, Offset: *b.Offset}, a.form) != nil
 }
 func (b *notationBuilder) formEndingMembership(f *FormData) {
+	a := newFormAxis(*f)
 	var starts []EndingMark
+	assign := func(start EndingMark, stop *EndingMark, ambiguous bool) {
+		for i := range f.Repeats {
+			r := &f.Repeats[i]
+			if r.Position.Boundary == nil || start.Position.Boundary == nil {
+				continue
+			}
+			rp, sp := *r.Position.Boundary, *start.Position.Boundary
+			if a.measures[rp.Measure] < a.measures[sp.Measure] || a.compare(rp, sp) < 0 {
+				continue
+			}
+			if stop != nil && (stop.Position.Boundary == nil || a.compare(rp, *stop.Position.Boundary) > 0) {
+				continue
+			}
+			if ambiguous || stop == nil {
+				r.Reading = formUnavailable("form-ending-conflict", start.Node, r.Node)
+			} else {
+				r.Endings = append(r.Endings, start.Node)
+			}
+		}
+	}
 	for _, v := range f.Endings {
 		if v.Type == "start" {
 			starts = append(starts, v)
-		} else if len(starts) > 0 {
-			start := starts[len(starts)-1]
-			a := newFormAxis(*f)
-			for i := range f.Repeats {
-				r := &f.Repeats[i]
-				if r.Position.Boundary != nil && start.Position.Boundary != nil && v.Position.Boundary != nil && a.compare(*r.Position.Boundary, *start.Position.Boundary) >= 0 && a.compare(*r.Position.Boundary, *v.Position.Boundary) <= 0 {
-					r.Endings = append(r.Endings, start.Node)
-				}
-			}
-			starts = starts[:len(starts)-1]
+			continue
 		}
+		if len(starts) == 0 {
+			continue
+		}
+		if len(starts) == 1 {
+			assign(starts[0], &v, false)
+		} else {
+			assign(starts[0], &v, true)
+		}
+		starts = nil
+	}
+	if len(starts) > 0 {
+		assign(starts[0], nil, true)
 	}
 }

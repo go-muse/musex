@@ -13,7 +13,7 @@ func formReportAttribute(e *sourceElement, attribute string) bool {
 	case "barline":
 		return attribute == "segno" || attribute == "coda" || attribute == "divisions"
 	case "sound":
-		return slices.Contains([]string{"segno", "coda", "dacapo", "dalsegno", "tocoda", "forward-repeat", "fine", "divisions", "tempo", "time-only"}, attribute)
+		return slices.Contains([]string{"segno", "coda", "dacapo", "dalsegno", "tocoda", "forward-repeat", "fine", "divisions", "time-only"}, attribute)
 	case "note", "tie", "lyric", "assess", "wait", "other-listen", "sync", "other-listening":
 		return attribute == "time-only"
 	case "measure-repeat":

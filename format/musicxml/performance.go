@@ -116,7 +116,7 @@ func (n *Notation) Performance(options PerformanceOptions) (*Performance, error)
 	}
 	state := &performanceState{notation: n, data: PerformanceData{Inputs: options.Repeats, Limits: limits, Agreement: formResolved()}, contexts: make(map[uint64]performanceContextIndex), unplaced: make(map[score.StructureID][]ContextVisit)}
 	budget := &performanceBudget{limits: limits}
-	axes := performanceAxes(n, selected)
+	axes := performanceAxes(n, selected, options.Repeats)
 	for pi, f := range selected {
 		rs := regions[f.Part]
 		for i := range rs {

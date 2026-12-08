@@ -132,6 +132,35 @@
 //	    // A non-nil TimeOnly describes a conditional tie, not its execution.
 //	}
 //
+// # Repeat form and performance visits
+//
+// Notation.Form retains repeat and ending markers, visible and named navigation,
+// repeat-display styles, and all nine time-only carriers in each source part.
+// A FormPosition separates the retained source point from the effective boundary;
+// either can be unavailable independently. Repeat styles refer to written notes,
+// without synthesizing copies of their samples.
+//
+// Notation.Performance calculates a separate immutable route. Explicit positive
+// RepeatInput totals can fill missing counts; no implicit two-pass default is
+// imposed. The supported simple repeat, volta, D.C., D.S., To Coda, and Fine
+// profiles retain a proven prefix when a later choice is unavailable. Steps and
+// note visits use exact whole-note time when known, independently of tempo maps
+// and seconds. Complete, Order, Timing, Material, and Relations are independent.
+//
+// Data returns detached routes, evaluated conditions, visit-specific ties, and
+// declaration history. Context separates each note visit's source readings from
+// encountered declarations and proven applications; it does not merge them into
+// a new instrument or tempo state. A false condition retains the written visit.
+// Common relates existing steps only when the selected source axes and routes
+// agree. Finite limits bound steps, distinct reached carriers, and transitions;
+// exhausting a limit never changes the authored or supplied repeat count.
+//
+// Invalid options return PerformanceError wrapping ErrPerformance. A valid but
+// incomplete route returns a Performance with nil error and explicit statuses.
+// MustPerformance wraps that operation and panics only on a call error. Nil or
+// unset Performance cannot be queried. Snapshot reads and independent calculations
+// are safe concurrently; input options must not be mutated during the call.
+//
 // # Authored harmony
 //
 // Part.Harmonies preserves the MusicXML harmony marks in source order. Each
