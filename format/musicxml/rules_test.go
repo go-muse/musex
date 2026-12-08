@@ -313,8 +313,8 @@ func TestMeasurePlaces(t *testing.T) {
 			sources: []musicxml.VoiceSource{fromFile("1"), fromFile("2")},
 			events:  [][]ev{{at("0/1", "C4 E4", "w:2"), at("1/2", "D4", "w:2")}, {at("0/1", "C3", "w:1")}},
 			entries: []musicxml.Entry{
-				loss("note/lyric", onStaff(v1("0"), 1), 0),
-				loss("note/lyric", onStaff(voiced(m1("0"), "2"), 2), 0),
+				loss("note/lyric", onStaff(v1("0"), 1), 0, child("syllabic"), child("text")),
+				loss("note/lyric", onStaff(voiced(m1("0"), "2"), 2), 0, child("syllabic"), child("text")),
 			},
 		},
 	})
@@ -437,7 +437,7 @@ func TestNotesAndDurations(t *testing.T) {
 			}},
 		},
 		{
-			name: "attributes of a note are lost parts",
+			name: "untransferred note attributes remain losses; time-only is retained",
 			doc:  docNoteAttrs(),
 			events: [][]ev{{
 				at("0/1", "C4", "w:4"), at("1/4", "C4", "w:4"), at("1/2", "C4", "w:4"), at("3/4", "C4", "w:4"),
@@ -446,7 +446,6 @@ func TestNotesAndDurations(t *testing.T) {
 				loss("measure/note", v1("0"), 0, attr("attack")),
 				loss("measure/note", v1("1/4"), 0, attr("pizzicato")),
 				loss("measure/note", v1("1/2"), 0, attr("dynamics")),
-				loss("measure/note", v1("3/4"), 0, attr("time-only")),
 			},
 		},
 		{

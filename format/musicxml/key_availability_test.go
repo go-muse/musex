@@ -69,11 +69,11 @@ func TestUnavailableKeyReplacesKnownSignatureUntilRecovery(t *testing.T) {
 					// fully retained typed KeyChange.Source.
 					assertEmptyKeyReport(t, got.Report)
 					// Keep the original last-option-wins check observable
-					// through a genuinely untransferred lyric, independently
+					// through untransferred lyric content, independently
 					// of the fully retained key.
 					signal := importChordDocument(t, onePart(bar1(c4w().withLyric("la"))), run.options...)
 					if run.report {
-						assertEntries(t, []musicxml.Entry{loss("note/lyric", v1("0"), 0)}, signal.Report)
+						assertEntries(t, []musicxml.Entry{loss("note/lyric", v1("0"), 0, child("syllabic"), child("text"))}, signal.Report)
 					} else {
 						assertEntries(t, nil, signal.Report)
 					}
