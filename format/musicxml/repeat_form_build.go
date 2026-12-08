@@ -16,8 +16,9 @@ type formContext struct {
 	Initial  bool
 }
 type formState struct {
-	forms        []FormData
-	formContexts []formContext
+	formConditions map[score.StructureID]PassCondition
+	forms          []FormData
+	formContexts   []formContext
 }
 
 func formResolved() FormStatus { return FormStatus{Resolution: score.ResolutionResolved} }
@@ -71,15 +72,10 @@ func (n *Notation) Form(part score.StructureID) (FormData, error) {
 	return FormData{}, ErrNotation
 }
 func (st *notationState) formCondition(id score.StructureID) (PassCondition, bool) {
-	for _, f := range st.forms {
-		for _, c := range f.Conditions {
-			if c.Node == id {
-				return c, true
-			}
-		}
-	}
-	return PassCondition{}, false
+	v, ok := st.formConditions[id]
+	return v, ok
 }
+
 func evaluateCondition(c PassCondition, pass *uint64, basis string, scope score.StructureID) PassEvaluation {
 	e := PassEvaluation{Carrier: c.Node, Scope: scope, Pass: pass, Basis: basis, Reading: c.Reading}
 	if c.Reading.Resolution != score.ResolutionResolved {
@@ -197,6 +193,7 @@ func (b *notationBuilder) formPosition(e *sourceElement, f FormData) FormPositio
 	return v
 }
 func (b *notationBuilder) buildForm() {
+	b.state.formConditions = make(map[score.StructureID]PassCondition)
 	// Part-list order, including parts without an executable projection.
 	for _, node := range b.data.Nodes {
 		if node.Kind != score.StructurePart {
@@ -335,6 +332,9 @@ func (b *notationBuilder) buildForm() {
 		}
 		b.formEndingMembership(&f)
 		b.buildStyleRegions(&f)
+		for _, c := range f.Conditions {
+			b.state.formConditions[c.Node] = c
+		}
 		b.state.forms = append(b.state.forms, f)
 	}
 	b.buildFormContext()
