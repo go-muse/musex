@@ -52,6 +52,11 @@ func (b *notationBuilder) tempoComponent(e *sourceElement, parent score.Structur
 		c.Type = fieldText(e, "Type")
 		c.Bracket = fieldText(e, "Bracket")
 		c.ShowNumber = fieldText(e, "ShowNumber")
+		if c.Bracket != nil && !slices.Contains([]string{"yes", "no"}, *c.Bracket) || c.ShowNumber != nil && !slices.Contains([]string{"actual", "both", "none"}, *c.ShowNumber) {
+			// Presentation uncertainty belongs to this marker; it does not
+			// change an independently established actual/normal ratio.
+			b.problem(e, "tempo-structure-invalid", e.id)
+		}
 	}
 	for _, ch := range e.children {
 		c.Children = append(c.Children, b.tempoComponent(ch, e.id))

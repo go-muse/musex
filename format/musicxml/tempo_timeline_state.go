@@ -284,7 +284,7 @@ func (st *tempoTimelineState) interpret() {
 				if z.Input != nil {
 					lz = st.data.Options.Inputs[*z.Input].Law
 				}
-				conflict = conflict || la != lz
+				conflict = conflict || la != lz || tempoDirection(st.readings[a.Node]) != tempoDirection(st.readings[z.Node])
 			}
 		}
 		ids := make([]score.StructureID, 0, len(active))
@@ -390,10 +390,7 @@ func (st *tempoTimelineState) interpret() {
 		if !unknown && !conflict && st.data.Events[active[0]].Role == "gradual" {
 			e := st.data.Events[active[0]]
 			r := st.readings[e.Node]
-			direction := "slower"
-			if r.Command == "accelerando" {
-				direction = "faster"
-			}
+			direction := tempoDirection(r)
 			g := TempoGradual{Start: m.ID, Direction: direction, Bounds: tempoBad("tempo-gradual-end-unavailable", e.Node), Reading: tempoBad("tempo-gradual-end-unavailable", e.Node), Target: tempoUnknown("tempo-gradual-end-unavailable", e.Node)}
 			if e.Input != nil {
 				g.Law = st.data.Options.Inputs[*e.Input].Law
@@ -407,6 +404,21 @@ func (st *tempoTimelineState) interpret() {
 		}
 		state = chosen
 		m.After = notationCopy(state)
+	}
+	st.gradualIndex = make(map[uint64]int, len(st.data.Graduals))
+	for i, g := range st.data.Graduals {
+		st.gradualIndex[g.Start] = i
+	}
+	// Finalize every stored snapshot after endpoints are established. Inactive
+	// events inside a completed region retain the same interpolated history.
+	for i := range st.data.Moments {
+		m := &st.data.Moments[i]
+		for _, state := range []*TempoState{&m.Before, &m.After} {
+			if state.Gradual != 0 {
+				*state = st.gradualState(*state, st.locations[i])
+				state.Reading = tempoStateReading(*state)
+			}
+		}
 	}
 	for _, g := range st.data.Graduals {
 		if g.Reading.Resolution != score.ResolutionResolved {
@@ -426,9 +438,16 @@ func (st *tempoTimelineState) interpret() {
 	if len(st.data.Unplaced) > 0 {
 		st.data.Reading = tempoBad("tempo-position-unavailable", st.data.Unplaced...)
 	}
-	st.gradualIndex = make(map[uint64]int, len(st.data.Graduals))
-	for i, g := range st.data.Graduals {
-		st.gradualIndex[g.Start] = i
-	}
 	st.buildSegments()
+}
+
+func tempoDirection(r TempoReading) string {
+	switch r.Command {
+	case "accelerando":
+		return "faster"
+	case "ritardando", "ritenuto":
+		return "slower"
+	default:
+		return "unknown"
+	}
 }

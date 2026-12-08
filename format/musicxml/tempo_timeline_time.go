@@ -534,6 +534,17 @@ func (t *TempoTimeline) Projection() (TempoProjection, error) {
 		for j < len(st.data.Moments) && st.data.Moments[i].Position != nil && st.data.Moments[j].Position != nil && st.data.Moments[j].Position.Equal(*st.data.Moments[i].Position) {
 			j++
 		}
+		significant := false
+		for _, moment := range st.data.Moments[i:j] {
+			for _, id := range moment.Events {
+				event := st.data.Events[id-1]
+				significant = significant || event.Role != "ignore" && event.Active != nil && *event.Active
+			}
+		}
+		if !significant {
+			i = j
+			continue
+		}
 		mm := st.data.Moments[j-1]
 		if mm.Position == nil {
 			p.MapReading = tempoBad("tempo-time-unavailable")
