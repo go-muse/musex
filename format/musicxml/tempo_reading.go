@@ -161,7 +161,10 @@ func tempoUnit(id score.StructureID, typ *string, dots int) TempoDuration {
 		v.Reading = tempoBad("tempo-unit-unknown", id)
 		return v
 	}
-	if dots > 65530 {
+	// Dotted bases reduce to (2^(dots+1)-1) * 2^(baseExponent-dots).
+	// Check both reduced component sizes before allocating a large expression.
+	baseExponent := int(duration.Whole) - int(base)
+	if dots > 65535 || dots > 65535+baseExponent {
 		v.Reading = tempoBad("tempo-arithmetic-limit", id)
 		return v
 	}
