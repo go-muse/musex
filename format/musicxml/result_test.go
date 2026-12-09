@@ -234,8 +234,13 @@ func TestResultEqual(t *testing.T) {
 	slow := tempomap.MustNew(quarterTempo(60))
 	fast := tempomap.MustNew(quarterTempo(120))
 	ensemble, _ := score.MustNew(slow).MustAdd(part)
-	lossReport := mustImportText(t, kp20().partwise()).Report
-	otherLossReport := mustImportText(t, kp20().partwise()).Report
+	residual := onePart(bar1(attributes(`<directive>Untransferred directive</directive>`), c4w())).partwise()
+	lossReport := mustImportText(t, residual).Report
+	otherLossReport := mustImportText(t, residual).Report
+	require.NotEmpty(t, lossReport.Entries())
+	require.NotEmpty(t, otherLossReport.Entries())
+	require.Len(t, lossReport.ByElement(element("attributes/directive")), 1)
+	assert.Equal(t, []musicxml.Component{{Text: true}}, lossReport.ByElement(element("attributes/directive"))[0].Components)
 
 	build := func(change func(r *musicxml.Result)) *musicxml.Result {
 		r := &musicxml.Result{

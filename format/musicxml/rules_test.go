@@ -554,7 +554,7 @@ func TestNotYetImportedAndRepeats(t *testing.T) {
 			doc:  docDirectionOffsets(),
 			extra: func(t *testing.T, res *musicxml.Result) {
 				rows := authored18RetainedTexts(t, res.Notation, "words", "a", "b", "c")
-				for i, offset := range []string{"0/1", "1/2", "1/1"} {
+				for i, offset := range []string{"1/2", "-3/2", "3/1"} {
 					require.NotNil(t, rows[i].Occurrence.Point)
 					assert.Equal(t, offset, rows[i].Occurrence.Point.Offset.String())
 					assert.Equal(t, rows[i].Occurrence.Point, rows[i].Position.Source)

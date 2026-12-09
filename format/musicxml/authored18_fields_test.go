@@ -84,7 +84,10 @@ func TestAuthored18DefaultsAndAbsentApplicableFields(t *testing.T) {
 		authored18Harmony(`<root><root-step>C</root-step><root-alter>0</root-alter></root><kind>major</kind><bass><bass-step>E</bass-step><bass-alter>0</bass-alter></bass><degree><degree-value>7</degree-value><degree-alter>0</degree-alter><degree-type>add</degree-type></degree><offset>0</offset>`),
 		authored18Harmony(`<numeral><numeral-root>5</numeral-root><numeral-alter>0</numeral-alter></numeral><kind>major</kind>`),
 		`<figured-bass><figure><figure-number>7</figure-number><extend/></figure></figured-bass>`,
-		authored18Direction(`<words>x</words><symbol>glyph</symbol><rehearsal>A</rehearsal><other-direction/>`),
+		authored18Direction(`<words>x</words>`),
+		authored18Direction(`<symbol>glyph</symbol>`),
+		authored18Direction(`<rehearsal>A</rehearsal>`),
+		authored18Direction(`<other-direction/>`),
 		authored18Note("n", "1", "1", `<lyric><text>x</text><footnote>fn</footnote><level>ed</level></lyric>`).withNotations(`<other-notation type="single">custom</other-notation>`)))
 	r, d := authored18Read(t, fixture, false)
 	for _, tc := range []struct{ kind, name, value, basis string }{
