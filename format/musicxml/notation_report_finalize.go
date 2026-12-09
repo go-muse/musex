@@ -142,11 +142,11 @@ func (b *notationBuilder) remainingEntries(base Entry, e *sourceElement, selecte
 	n := node{value: e.value}
 	var parts []Component
 	for _, a := range n.attrs() {
-		if wanted(Component{Name: a, Attribute: true}) && !layoutAttrs[a] && !b.pitchReportAttribute(e, parent, a) && !formReportAttribute(e, a) && !tempoReportAttribute(e, a) && !b.performanceReportField(e, "@"+a) && (e.name != "grace" || a != "slash" || fieldText(e, "Slash") == nil || *fieldText(e, "Slash") != "no") {
+		if wanted(Component{Name: a, Attribute: true}) && !layoutAttrs[a] && !b.pitchReportAttribute(e, parent, a) && !formReportAttribute(e, a) && !tempoReportAttribute(e, a) && !b.performanceReportField(e, "@"+a) && !b.authoredReportField(e, "@"+a) && (e.name != "grace" || a != "slash" || fieldText(e, "Slash") == nil || *fieldText(e, "Slash") != "no") {
 			parts = append(parts, Component{Name: a, Attribute: true})
 		}
 	}
-	if wanted(Component{Text: true}) && ownText(e.value) && (parent != "note" || e.name != "type") && !noteRelationsReportText(parent, e.name) && !pitchReportText(parent, e.name) && !formReportText(e) && !b.tempoReportText(e) && !b.performanceReportField(e, "#text") {
+	if wanted(Component{Text: true}) && ownText(e.value) && (parent != "note" || e.name != "type") && !noteRelationsReportText(parent, e.name) && !pitchReportText(parent, e.name) && !formReportText(e) && !b.tempoReportText(e) && !b.performanceReportField(e, "#text") && !b.authoredReportField(e, "#text") {
 		parts = append(parts, Component{Text: true})
 	}
 	seen := make(map[string]bool)
