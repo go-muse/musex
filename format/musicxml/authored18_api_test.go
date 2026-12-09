@@ -3,6 +3,7 @@ package musicxml_test
 import (
 	"errors"
 	"reflect"
+	"strings"
 	"sync"
 	"testing"
 
@@ -114,8 +115,10 @@ func TestAuthored18IdentityOwnershipEqualityAndConcurrentReads(t *testing.T) {
 	t.Parallel()
 	f := authored18RichFixture()
 	doc := decodeText(t, f.partwise())
+	pristine := decodeText(t, f.partwise())
 	r, err := musicxml.Import(doc)
 	require.NoError(t, err)
+	assert.Equal(t, pristine, doc, "import does not change caller-owned MusicXML")
 	n := r.Notation
 	assert.Nil(t, r.Score)
 	assert.False(t, r.TempoMap.IsSet())
@@ -181,8 +184,19 @@ func TestAuthored18IdentityOwnershipEqualityAndConcurrentReads(t *testing.T) {
 	}
 	pw, ok := mx.AsScorePartwise(doc)
 	require.True(t, ok)
-	pw.Part = nil
+	assert.Equal(t, pristine, doc, "all public queries leave the input unchanged")
+	// Mutate reachable strings, attributes and numeric values first; removing
+	// only the outer slice would miss aliases to the still-live descendants.
+	mutateNotationDTO(reflect.ValueOf(doc))
+	assert.NotEqual(t, pristine, doc)
 	got, err := n.AuthoredNotation(0)
+	require.NoError(t, err)
+	assert.Equal(t, d, got)
+	require.NotEmpty(t, pw.Part)
+	require.NotEmpty(t, pw.Part[0].Measure)
+	pw.Part[0].Measure[0].Content = nil
+	pw.Part = nil
+	got, err = n.AuthoredNotation(0)
 	require.NoError(t, err)
 	assert.Equal(t, d, got)
 	nCopy := *n
@@ -210,9 +224,44 @@ func TestAuthored18IdentityOwnershipEqualityAndConcurrentReads(t *testing.T) {
 	assert.False(t, n.Equal(b.Notation))
 }
 
+func TestAuthored18EqualityIncludesOnlyChangedAuthoredValueAndPresence(t *testing.T) {
+	t.Parallel()
+	base := onePart(authored18Bar("1", authored18Note("n", "1", "1", `<lyric><text>A</text></lyric>`)))
+	importText := func(text string) (*musicxml.Notation, *musicxml.Performance, musicxml.PerformanceData) {
+		r, err := musicxml.ImportXML(strings.NewReader(text))
+		require.NoError(t, err)
+		p, pd := form15Performance(t, r.Notation, musicxml.PerformanceOptions{})
+		return r.Notation, p, pd
+	}
+	a, pa, route := importText(base.partwise())
+	identical, pi, same := importText(base.partwise())
+	assert.True(t, a.Equal(identical))
+	assert.True(t, identical.Equal(a))
+	assert.True(t, pa.Equal(pi))
+	assert.True(t, pi.Equal(pa))
+	assert.Equal(t, route, same)
+	for _, text := range []string{
+		strings.Replace(base.partwise(), `<text>A</text>`, `<text>B</text>`, 1),
+		strings.Replace(base.partwise(), `<lyric>`, `<lyric print-object="yes">`, 1),
+	} {
+		b, pb, otherRoute := importText(text)
+		assert.Equal(t, route, otherRoute, "only the source authored value/presence changed")
+		assert.False(t, a.Equal(b))
+		assert.False(t, b.Equal(a))
+		assert.False(t, pa.Equal(pb), "same route does not erase source text or explicit presence")
+		assert.False(t, pb.Equal(pa))
+	}
+}
+
 func TestAuthored18GlobalDeclarationsAndExactPartFilter(t *testing.T) {
 	t.Parallel()
-	f := twoParts([]xmeasure{authored18Bar("1", authored18Direction(`<words>same</words>`), authored18Note("a", "1", "1", `<lyric><text>la</text></lyric>`))}, []xmeasure{authored18Bar("1", authored18Direction(`<words>same</words>`), authored18Note("b", "1", "1", ""))})
+	partBar := func(note string) xmeasure {
+		return authored18Bar("1", authored18BasicHarmony(""),
+			`<figured-bass><figure><figure-number>7</figure-number></figure></figured-bass>`,
+			authored18Direction(`<words>same</words>`),
+			authored18Note(note, "1", "1", `<lyric number="1"><syllabic>single</syllabic><text>la</text><level>ed</level></lyric>`).withNotations(`<other-notation type="single">custom</other-notation>`))
+	}
+	f := twoParts([]xmeasure{partBar("a")}, []xmeasure{partBar("b")})
 	f.partList = `<part-group type="start" number="1"><footnote>group</footnote><level>ed</level></part-group>` + scorePart("P1", "One") + scorePart("P2", "Two") + `<part-group type="stop" number="1"/>`
 	xml := authored18Header(f, `<defaults><lyric-language number="1" xml:lang="fr"/></defaults>`)
 	r, err := musicxml.Import(decodeText(t, xml))
@@ -227,21 +276,56 @@ func TestAuthored18GlobalDeclarationsAndExactPartFilter(t *testing.T) {
 	assert.Nil(t, ld.Position.Source)
 	assert.Nil(t, ld.Position.Boundary)
 	perf17Status(t, ld.Position.Reading, score.ResolutionUnavailable, "authored-position-inapplicable")
-	for _, partName := range []string{"P1", "P2"} {
+	structure := notationStructure(t, r.Notation)
+	for i, partName := range []string{"P1", "P2"} {
 		part := notationID(t, r.Notation, partName)
 		pd, e := r.Notation.AuthoredNotation(part)
 		require.NoError(t, e)
 		assert.Equal(t, part, pd.Part)
+		// Expected IDs come from the independent source table, not a filtered
+		// copy of the authored result that could already be missing a family.
+		var ids []score.StructureID
+		for _, kind := range []string{"harmony", "root", "root-step", "kind", "figured-bass", "figure", "figure-number", "words", "other-notation", "lyric", "syllabic", "text", "level"} {
+			var matches []score.StructureID
+			for _, src := range notationSources(t, r.Notation, kind) {
+				if notationOccurrence(t, structure, src.Node).Part == part {
+					matches = append(matches, src.Node)
+				}
+			}
+			require.Len(t, matches, 1, "%s/%s", partName, kind)
+			ids = append(ids, matches[0])
+		}
+		var gotIDs []score.StructureID
 		for _, decl := range pd.Declarations {
+			gotIDs = append(gotIDs, decl.Node)
 			assert.Equal(t, part, decl.Part)
 			assert.NotEqual(t, ld.Node, decl.Node)
 		}
-		for _, root := range pd.Roots {
-			assert.Contains(t, d.Roots, root)
+		assert.Equal(t, ids, gotIDs)
+		assert.Equal(t, []score.StructureID{ids[0], ids[4], ids[7], ids[8], ids[9]}, pd.Roots)
+		require.Len(t, pd.Harmonies, 1)
+		assert.Equal(t, ids[0], pd.Harmonies[0].Node)
+		require.Len(t, pd.Basses, 1)
+		assert.Equal(t, ids[4], pd.Basses[0].Node)
+		assert.Equal(t, notationID(t, r.Notation, []string{"a", "b"}[i]), pd.Basses[0].Target)
+		require.Len(t, pd.Lyrics, 1)
+		assert.Equal(t, ids[9], pd.Lyrics[0].Node)
+		var keys []score.StructureID
+		var kinds []string
+		for _, l := range pd.Links {
+			keys = append(keys, l.Key)
+			kinds = append(kinds, l.Kind)
+			assert.Equal(t, part, l.Part)
 		}
+		assert.Equal(t, []score.StructureID{ids[8], ids[10], ids[12]}, keys)
+		assert.Equal(t, []string{"other-notation", "lyric-word", "editorial-level"}, kinds)
+		language := authored18Field(t, authored18Decl(t, r.Notation, ids[11]), "@xml:lang")
+		authored18Text(t, language, "text", "fr", "lyric-language")
+		assert.Equal(t, []musicxml.AuthoredEvidence{{Node: ld.Node, Field: "@xml:lang"}}, language.From)
+		assert.Equal(t, ld, authored18Decl(t, r.Notation, language.From[0].Node))
 	}
 	levels := authored18Links(d, "editorial-level")
-	require.Len(t, levels, 1)
+	require.Len(t, levels, 3)
 	assert.Zero(t, levels[0].Part)
 	assert.Nil(t, levels[0].Scope)
 	tempo16Resolved(t, levels[0].Reading)

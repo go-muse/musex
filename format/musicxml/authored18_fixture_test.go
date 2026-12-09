@@ -139,6 +139,17 @@ func authored18Child(t *testing.T, n *musicxml.Notation, parent score.StructureI
 	return children[index]
 }
 
+func authored18Children(t *testing.T, n *musicxml.Notation, parent score.StructureID, kinds ...string) []score.StructureID {
+	t.Helper()
+	ids := authored18Decl(t, n, parent).Children
+	var got []string
+	for _, id := range ids {
+		got = append(got, authored18Decl(t, n, id).Kind)
+	}
+	require.Equal(t, kinds, got, "complete ordered children of %d", parent)
+	return ids
+}
+
 func authored18LyricFor(t *testing.T, n *musicxml.Notation, data musicxml.AuthoredNotationData, note string, index int) musicxml.AuthoredLyricData {
 	t.Helper()
 	id := notationID(t, n, note)
