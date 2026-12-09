@@ -44,15 +44,13 @@ func TestNoteRelationRetainedDataReportHasOnlyRealResidualLosses(t *testing.T) {
 			assert.NotEqual(t, element("notations/slide"), entry.Element)
 			assert.NotEqual(t, element("measure/note"), entry.Element, "preserved parent cannot become a whole loss")
 		}
-		{
-			lyric := r.Report.ByElement(element("note/lyric"))
-			require.Len(t, lyric, 1)
-			assert.Equal(t, musicxml.EntryLoss, lyric[0].Kind)
-			assert.Equal(t, []musicxml.Component{child("syllabic"), child("text")}, lyric[0].Components, "36.15 retains the lyric carrier without requiring an anchor")
-			other := r.Report.ByElement(element("notations/other-notation"))
-			require.Len(t, other, 1)
-			assert.Equal(t, musicxml.EntryLoss, other[0].Kind)
-		}
+		// M18-13: these two formerly residual children now have authored readings.
+		assert.Empty(t, r.Report.ByElement(element("note/lyric")))
+		assert.Empty(t, r.Report.ByElement(element("notations/other-notation")))
+		lyrics := authored18RetainedTexts(t, r.Notation, "lyric", "la")
+		others := authored18RetainedTexts(t, r.Notation, "other-notation", "lost")
+		assert.Equal(t, notationID(t, r.Notation, "g"), lyrics[0].Note)
+		assert.Equal(t, lyrics[0].Note, others[0].Owner)
 	}
 }
 

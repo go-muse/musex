@@ -941,17 +941,12 @@ func TestTempoReport(t *testing.T) {
 		},
 		{
 			name: "tempo entries stand in traversal order among the other entries",
-			xd: twoParts(
+			xd: authored18RetainedFixture(t, authored18RetainedFixture(t, twoParts(
 				[]xmeasure{bar1(tempoSound("120"), direction(wordsType("a")), tempoSound("60"),
 					direction(wordsType("b")), c4w().withLyric("la"))},
-				[]xmeasure{bar1(direction(wordsType("c")), direction(metro("quarter", 0, "100")), noteE("4", "whole"))}),
+				[]xmeasure{bar1(direction(wordsType("c")), direction(metro("quarter", 0, "100")), noteE("4", "whole"))}), "words", "a", "b", "c"), "lyric", "la"),
 			tmap: tempoMap(tq(120)),
-			entries: []musicxml.Entry{
-				loss("direction-type/words", m1("0"), 0),
-				loss("direction-type/words", m1("0"), 0),
-				loss("note/lyric", v1("0"), 0, child("syllabic"), child("text")),
-				loss("direction-type/words", p2(m1("0")), 0),
-			},
+			// M18-13: retained words and lyrics produce no false loss rows.
 		},
 		{
 			name:    "one conversion per indication of kind 3 with two transferred metronomes",
@@ -1098,9 +1093,8 @@ func TestTempoRefusals(t *testing.T) {
 			tmap: tempoMap(tq(120)),
 		},
 		tempoCase{
-			name:    "no refusal: a direction without an indication with offset before the divisions",
-			xd:      beforeAttributes(direction(wordsType("x"), offsetEl("1"))),
-			entries: []musicxml.Entry{loss("direction-type/words", m1("0"), 0)},
+			name: "no refusal: a direction without an indication with offset before the divisions",
+			xd:   authored18RetainedFixture(t, beforeAttributes(direction(wordsType("x"), offsetEl("1"))), "words", "x"),
 		},
 		tempoCase{
 			name:    "Е-10 per-minute beyond exact arithmetic",
