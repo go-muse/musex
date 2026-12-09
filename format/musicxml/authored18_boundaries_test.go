@@ -127,3 +127,123 @@ func TestAuthored18ConditionalPrintUnknownAndExplicitRecovery(t *testing.T) {
 	assert.Equal(t, []musicxml.AuthoredEvidence{{Node: decl.Node, Field: "@print-object"}}, lyric.From)
 	authored18Flag(t, authored18Field(t, decl, "@print-spacing"), true, "text-default")
 }
+
+func TestAuthored18KnownVoiceAndStaffPartitionsStayIndependent(t *testing.T) {
+	t.Parallel()
+	// An unknown staff in V1 may block S1, but cannot contaminate V2/S2
+	// even though every other-notation has the same effective Number=1.
+	f := onePart(authored18Bar("1", attributes(`<staves>2</staves>`),
+		authored18Note("a", "1", "1", "").withNotations(`<other-notation type="start"/>`),
+		authored18Note("u", "1", "0", "").withNotations(`<other-notation type="stop"/>`),
+		authored18Note("b", "1", "1", "").withNotations(`<other-notation type="stop"/>`),
+		authored18Note("c", "2", "2", "").withNotations(`<other-notation type="start"/>`),
+		authored18Note("d", "2", "2", "").withNotations(`<other-notation type="stop"/>`)))
+	r, data := authored18Read(t, f, false)
+	markers := authored18Kinds(data, "other-notation")
+	require.Len(t, markers, 5)
+	links := authored18Links(data, "other-notation")
+	require.Len(t, links, 3)
+	assert.Equal(t, []score.StructureID{markers[0].Node, markers[2].Node}, links[0].Markers)
+	assert.Equal(t, []score.StructureID{markers[1].Node}, links[1].Markers)
+	assert.Equal(t, []score.StructureID{markers[3].Node, markers[4].Node}, links[2].Markers)
+	assert.Nil(t, links[1].Scope)
+	perf17Status(t, links[0].Reading, score.ResolutionUnavailable, "authored-link-scope-unavailable")
+	perf17Status(t, links[1].Reading, score.ResolutionUnavailable, "authored-link-scope-unavailable")
+	assert.Equal(t, []score.StructureID{links[1].Key}, links[0].CandidateKeys)
+	for _, i := range []int{0, 2} {
+		require.NotNil(t, links[i].Scope)
+		markerIndex := 0
+		if i == 2 {
+			markerIndex = 3
+		}
+		occ := markers[markerIndex].Occurrence
+		assert.Equal(t, &score.StructureScope{Part: occ.Part, Voice: occ.Voice.Target, Staff: occ.Staff.Target}, links[i].Scope)
+		assert.Equal(t, new(uint64(1)), links[i].Number)
+	}
+	tempo16Resolved(t, links[2].Reading)
+	assert.Empty(t, links[2].CandidateKeys)
+	assert.Equal(t, notationID(t, r.Notation, "P1"), links[0].Scope.Part)
+	// A collision in one known voice also cannot break the same lyric Line
+	// in a different known voice. Staff intentionally does not partition lyrics.
+	_, lyrics := authored18Read(t, onePart(authored18Bar("1", attributes(`<staves>2</staves>`),
+		authored18Note("a", "1", "1", `<lyric number="1"><extend type="start"/></lyric>`),
+		authored18Note("b", "1", "1", `<lyric number="1"><extend type="start"/></lyric>`),
+		authored18Note("c", "1", "1", `<lyric number="1"><extend type="stop"/></lyric>`),
+		authored18Note("d", "2", "2", `<lyric number="1"><extend type="start"/></lyric>`),
+		authored18Note("e", "2", "2", `<lyric number="1"><extend type="stop"/></lyric>`))), false)
+	ls := authored18Links(lyrics, "lyric-extend")
+	require.Len(t, ls, 2)
+	perf17Status(t, ls[0].Reading, score.ResolutionAmbiguous, "authored-link-ambiguous")
+	tempo16Resolved(t, ls[1].Reading)
+	assert.Equal(t, ls[0].Line, ls[1].Line)
+	require.NotNil(t, ls[0].Scope)
+	require.NotNil(t, ls[1].Scope)
+	assert.NotEqual(t, ls[0].Scope.Voice, ls[1].Scope.Voice)
+}
+
+func TestAuthored18ManyCollisionsRecoverWithoutPairMultiplication(t *testing.T) {
+	t.Parallel()
+	const blocks = 32
+	var bars []xmeasure
+	for i := range blocks {
+		var notes []any
+		for j, typ := range []string{"start", "start", "stop", "start", "stop"} {
+			notes = append(notes, authored18Note(fmt.Sprintf("n-%d-%d", i, j), "1", "1",
+				authored18Lyric(` number="1"`, authored18Extend(typ))+authored18Lyric(` number="2"`, authored18Word("single", "safe"))))
+		}
+		bars = append(bars, meas(fmt.Sprint(i+1), append([]any{attributes(divisions("4"), timeSig("5", "4"))}, notes...)...))
+	}
+	r, d := authored18Read(t, onePart(bars...), false)
+	authored18Identity(t, r.Notation, d)
+	assert.Len(t, d.Lyrics, blocks*10)
+	assert.Len(t, authored18Kinds(d, "extend"), blocks*5)
+	assert.Len(t, authored18Kinds(d, "syllabic"), blocks*5)
+	assert.Len(t, d.Declarations, blocks*25)
+	assert.Len(t, d.Links, blocks*7)
+	ls := authored18Links(d, "lyric-extend")
+	require.Len(t, ls, blocks*2)
+	markers := authored18Kinds(d, "extend")
+	seen := map[score.StructureID]int{}
+	for i, l := range ls {
+		start := i / 2 * 5
+		end := start + 3
+		if i%2 == 1 {
+			start += 3
+			end += 2
+		}
+		var want []score.StructureID
+		for _, m := range markers[start:end] {
+			want = append(want, m.Node)
+		}
+		assert.Equal(t, want, l.Markers)
+		assert.Equal(t, want, l.Members)
+		assert.Equal(t, want[0], l.Key)
+		assert.Empty(t, l.CandidateKeys)
+		require.NotNil(t, l.Scope)
+		if i%2 == 0 {
+			perf17Status(t, l.Reading, score.ResolutionAmbiguous, "authored-link-ambiguous")
+			assert.Zero(t, l.Start)
+			assert.Zero(t, l.Stop)
+		} else {
+			tempo16Resolved(t, l.Reading)
+			assert.Equal(t, want[0], l.Start)
+			assert.Equal(t, want[1], l.Stop)
+		}
+		for _, m := range l.Markers {
+			seen[m]++
+		}
+	}
+	assert.Len(t, seen, blocks*5)
+	for _, count := range seen {
+		assert.Equal(t, 1, count, "one primary Link per own marker")
+	}
+	words := authored18Links(d, "lyric-word")
+	require.Len(t, words, blocks*5)
+	syllabics := authored18Kinds(d, "syllabic")
+	for i, l := range words {
+		tempo16Resolved(t, l.Reading)
+		assert.Equal(t, []score.StructureID{syllabics[i].Node}, l.Markers)
+		assert.Equal(t, syllabics[i].Node, l.Key)
+		assert.Empty(t, l.CandidateKeys)
+	}
+}

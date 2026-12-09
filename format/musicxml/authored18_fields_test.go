@@ -56,7 +56,16 @@ func TestAuthored18ExplicitScalarFamilies(t *testing.T) {
 			r, d := authored18Read(t, onePart(authored18Bar("1", tc.body, authored18Note("n", "1", "1", ""))), false)
 			decl := authored18Only(t, d, tc.kind)
 			f := authored18Field(t, decl, tc.field)
-			require.NotNil(t, f.Raw)
+			wantRaw := musicxml.AuthoredScalar{Kind: "text", Text: tc.value}
+			if tc.valueKind == "number" {
+				wantRaw = musicxml.AuthoredScalar{Kind: "decimal", Decimal: float64(tc.num) / float64(tc.den)}
+				if tc.kind == "numeral-fifths" {
+					wantRaw = musicxml.AuthoredScalar{Kind: "integer", Integer: int64(tc.num)}
+				} else if tc.unit == "count" {
+					wantRaw = musicxml.AuthoredScalar{Kind: "unsigned", Unsigned: uint64(tc.num)}
+				}
+			}
+			assert.Equal(t, &wantRaw, f.Raw)
 			assert.Equal(t, "explicit", f.Basis)
 			assert.Equal(t, []musicxml.AuthoredEvidence{{Node: decl.Node, Field: tc.field}}, f.From)
 			if tc.valueKind == "number" {
@@ -209,8 +218,17 @@ func TestAuthored18ExplicitTokensAndFlags(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			_, d := authored18Read(t, onePart(authored18Bar("1", tc.body, authored18Note("n", "1", "1", ""))), false)
-			f := authored18Field(t, authored18Only(t, d, tc.kind), tc.field)
-			require.NotNil(t, f.Raw)
+			decl := authored18Only(t, d, tc.kind)
+			f := authored18Field(t, decl, tc.field)
+			raw := tc.value
+			if tc.flag != nil {
+				raw = "no"
+				if *tc.flag {
+					raw = "yes"
+				}
+			}
+			assert.Equal(t, &musicxml.AuthoredScalar{Kind: "text", Text: raw}, f.Raw)
+			assert.Equal(t, []musicxml.AuthoredEvidence{{Node: decl.Node, Field: tc.field}}, f.From)
 			if tc.flag != nil {
 				authored18Flag(t, f, *tc.flag, "explicit")
 			} else {
@@ -226,25 +244,30 @@ func TestAuthored18ExplicitTokensAndFlags(t *testing.T) {
 
 func TestAuthored18InvalidTokensAndNumberRanges(t *testing.T) {
 	t.Parallel()
-	for _, tc := range []struct{ name, body, kind, field, reason string }{
-		{"unknown kind", authored18Harmony(`<root><root-step>C</root-step></root><kind>custom-kind</kind>`), "kind", "#text", "authored-token-unknown"},
-		{"unknown direction", authored18Direction(`<words dir="sideways">x</words>`), "words", "@dir", "authored-token-unknown"},
-		{"invalid flag", `<figured-bass print-object="maybe"><figure><figure-number>7</figure-number></figure></figured-bass>`, "figured-bass", "@print-object", "authored-token-unknown"},
-		{"zero degree", authored18BasicHarmony(`<degree><degree-value>0</degree-value><degree-alter>0</degree-alter><degree-type>add</degree-type></degree>`), "degree-value", "#text", "authored-number-range"},
-		{"numeral eight", authored18Harmony(`<numeral><numeral-root>8</numeral-root></numeral><kind>major</kind>`), "numeral-root", "#text", "authored-number-range"},
-		{"decoration four", authored18Direction(`<words underline="4">x</words>`), "words", "@underline", "authored-number-range"},
-		{"zero duration", `<figured-bass><figure><figure-number>7</figure-number></figure><duration>0</duration></figured-bass>`, "duration", "#text", "authored-number-range"},
-		{"notation number zero", authored18Note("marked", "1", "1", "").withNotations(`<other-notation type="single" number="0">x</other-notation>`).String(), "other-notation", "@number", "authored-number-range"},
-		{"notation number seventeen", authored18Note("marked", "1", "1", "").withNotations(`<other-notation type="single" number="17">x</other-notation>`).String(), "other-notation", "@number", "authored-number-range"},
+	for _, tc := range []struct {
+		name, body, kind, field, reason string
+		raw                             musicxml.AuthoredScalar
+	}{
+		{"unknown kind", authored18Harmony(`<root><root-step>C</root-step></root><kind>custom-kind</kind>`), "kind", "#text", "authored-token-unknown", musicxml.AuthoredScalar{Kind: "text", Text: "custom-kind"}},
+		{"unknown direction", authored18Direction(`<words dir="sideways">x</words>`), "words", "@dir", "authored-token-unknown", musicxml.AuthoredScalar{Kind: "text", Text: "sideways"}},
+		{"invalid flag", `<figured-bass print-object="maybe"><figure><figure-number>7</figure-number></figure></figured-bass>`, "figured-bass", "@print-object", "authored-token-unknown", musicxml.AuthoredScalar{Kind: "text", Text: "maybe"}},
+		{"zero degree", authored18BasicHarmony(`<degree><degree-value>0</degree-value><degree-alter>0</degree-alter><degree-type>add</degree-type></degree>`), "degree-value", "#text", "authored-number-range", musicxml.AuthoredScalar{Kind: "unsigned", Unsigned: 0}},
+		{"numeral eight", authored18Harmony(`<numeral><numeral-root>8</numeral-root></numeral><kind>major</kind>`), "numeral-root", "#text", "authored-number-range", musicxml.AuthoredScalar{Kind: "unsigned", Unsigned: 8}},
+		{"decoration four", authored18Direction(`<words underline="4">x</words>`), "words", "@underline", "authored-number-range", musicxml.AuthoredScalar{Kind: "unsigned", Unsigned: 4}},
+		{"zero duration", `<figured-bass><figure><figure-number>7</figure-number></figure><duration>0</duration></figured-bass>`, "duration", "#text", "authored-number-range", musicxml.AuthoredScalar{Kind: "decimal", Decimal: 0}},
+		{"notation number zero", authored18Note("marked", "1", "1", "").withNotations(`<other-notation type="single" number="0">x</other-notation>`).String(), "other-notation", "@number", "authored-number-range", musicxml.AuthoredScalar{Kind: "unsigned", Unsigned: 0}},
+		{"notation number seventeen", authored18Note("marked", "1", "1", "").withNotations(`<other-notation type="single" number="17">x</other-notation>`).String(), "other-notation", "@number", "authored-number-range", musicxml.AuthoredScalar{Kind: "unsigned", Unsigned: 17}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			_, d := authored18Read(t, onePart(authored18Bar("1", tc.body, authored18Note("n", "1", "1", ""))), false)
-			f := authored18Field(t, authored18Only(t, d, tc.kind), tc.field)
-			require.NotNil(t, f.Raw)
+			decl := authored18Only(t, d, tc.kind)
+			f := authored18Field(t, decl, tc.field)
+			assert.Equal(t, &tc.raw, f.Raw)
 			assert.Nil(t, f.Value)
-			assert.Equal(t, tc.reason, f.Reading.Reason)
-			assert.NotEqual(t, score.ResolutionResolved, f.Reading.Resolution)
+			assert.Equal(t, "explicit", f.Basis)
+			assert.Equal(t, []musicxml.AuthoredEvidence{{Node: decl.Node, Field: tc.field}}, f.From)
+			perf17Status(t, f.Reading, score.ResolutionUnavailable, tc.reason)
 		})
 	}
 }
