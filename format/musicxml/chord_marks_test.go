@@ -405,12 +405,17 @@ func TestChordMarkSourceCopiesAndReport(t *testing.T) {
 	assert.False(t, implicitType.Equal(explicitType))
 
 	lyric := pitched("C", 4, "4", "whole").withLyric("word")
-	withLoss := importChordDocument(t, onePart(bar1(lyric)))
-	withMarkAndLoss := importChordDocument(t, onePart(bar1(chordMark("", cRoot, "major"), lyric)))
+	const residual = `<directive>Untransferred directive</directive>`
+	withLoss := importChordDocument(t, onePart(bar1(attributes(residual), lyric)))
+	withMarkAndLoss := importChordDocument(t, onePart(bar1(attributes(residual), chordMark("", cRoot, "major"), lyric)))
 	assert.Equal(t, viewOf(t, withLoss), viewOf(t, withMarkAndLoss))
-	entries := withMarkAndLoss.Report.ByElement(musicxml.Element{Parent: "note", Name: "lyric"})
+	authored18RetainedTexts(t, withLoss.Notation, "lyric", "word")
+	authored18RetainedTexts(t, withMarkAndLoss.Notation, "lyric", "word")
+	assert.Empty(t, withMarkAndLoss.Report.ByElement(element("note/lyric")))
+	entries := withMarkAndLoss.Report.ByElement(element("attributes/directive"))
 	require.Len(t, entries, 1)
 	assert.Equal(t, musicxml.EntryLoss, entries[0].Kind)
+	assert.Equal(t, []musicxml.Component{{Text: true}}, entries[0].Components)
 	assert.Zero(t, entries[0].HarmonyOrdinal)
 }
 

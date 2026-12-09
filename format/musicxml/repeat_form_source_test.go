@@ -242,9 +242,11 @@ func TestForm15ReportOnlyTransferredComponentsAreKept(t *testing.T) {
 		assert.NotEqual(t, "repeat", e.Element.Name)
 		assert.NotEqual(t, "sound", e.Element.Name, "navigation/time-only-only sound has no lost future payload")
 	}
-	// Retaining time-only does not claim a future lyric/listening payload.
+	// The completed authored/listening layers retain these payloads as well
+	// as the previously retained pass conditions.
 	r, _ := form15Read(t, form15Nine("1"), false)
-	assert.NotEmpty(t, r.Report.ByKind(musicxml.EntryLoss))
+	authored18RetainedTexts(t, r.Notation, "lyric", "la")
+	assert.Empty(t, r.Report.ByKind(musicxml.EntryLoss))
 	cosmetic := f
 	cosmetic.parts = append([]xpart(nil), f.parts...)
 	cosmetic.parts[0].measures = append([]xmeasure(nil), f.parts[0].measures...)

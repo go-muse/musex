@@ -350,7 +350,8 @@ func TestTempo16SourceZeroVisibilityAndReport(t *testing.T) {
 				assert.False(t, rd.Exact.IsSet())
 				assert.Equal(t, "tempo-number-invalid", rd.Number.Reading.Reason)
 			}
-			assert.NotEmpty(t, r.Report.ByElement(element("direction-type/words")))
+			authored18RetainedTexts(t, r.Notation, "words", "unrecognized prose")
+			assert.Empty(t, r.Report.ByElement(element("direction-type/words")))
 			assert.Empty(t, r.Report.ByElement(element("direction-type/dynamics")), "visible dynamics is retained")
 			for _, e := range r.Report.Entries() {
 				if e.Kind == musicxml.EntryLoss {

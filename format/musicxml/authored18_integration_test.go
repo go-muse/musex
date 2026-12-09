@@ -418,7 +418,7 @@ func TestAuthored18EntrypointsRetainEquivalentReadings(t *testing.T) {
 
 func TestAuthored18ReportRetainsUnknownAuthoredMeaningAndOneRealResidual(t *testing.T) {
 	t.Parallel()
-	f := onePart(authored18Bar("1", attributes(`<directive>Untransferred directive</directive>`), authored18Direction(`<other-direction smufl="customGlyph">open command?</other-direction><words>arbitrary prose</words>`), authored18Note("n", "1", "1", `<lyric><text>la</text><extend/></lyric>`)))
+	f := onePart(meas("1", attributes(divisions("4"), timeSig("1", "4")), attributes(`<directive>Untransferred directive</directive>`), authored18Direction(`<other-direction smufl="customGlyph">open command?</other-direction><words>arbitrary prose</words>`), authored18Note("n", "1", "1", `<lyric><text>la</text><extend/></lyric>`)))
 	for _, tw := range []bool{false, true} {
 		t.Run(fmt.Sprint(tw), func(t *testing.T) {
 			t.Parallel()
