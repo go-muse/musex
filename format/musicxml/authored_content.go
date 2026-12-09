@@ -34,7 +34,12 @@ func (b *notationBuilder) authoredHarmony(e *sourceElement) {
 		if current.Form == "" {
 			current.Reading = formUnavailable("authored-shape-invalid", current.Key)
 		} else if current.Kind == 0 {
-			current.Reading = formUnavailable("authored-shape-invalid", e.id)
+			// A missing kind occurs after the group's opening root/numeral/function.
+			// Its Related container is evidence, not its position in that sequence.
+			current.Reading = b.authoredActualReading(b.byNode[current.Members[0]])
+			if current.Reading.Resolution == score.ResolutionResolved {
+				current.Reading = formUnavailable("authored-shape-invalid", e.id)
+			}
 		}
 		for _, id := range current.Members {
 			if current.Reading.Resolution == score.ResolutionResolved {
@@ -106,7 +111,7 @@ func (b *notationBuilder) authoredLyric(e *sourceElement) {
 	if d == nil {
 		return
 	}
-	out := AuthoredLyricData{Node: e.id, Note: d.Note, Line: authoredLine(e), Content: slices.Clone(d.Children), Reading: d.Reading}
+	out := AuthoredLyricData{Node: e.id, Note: d.Note, Line: authoredLine(e), Content: slices.Clone(d.Children), Reading: b.authoredActualReading(e)}
 	var parts, syllabics []score.StructureID
 	flush := func() {
 		if len(parts) > 0 {
