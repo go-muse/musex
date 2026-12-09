@@ -51,6 +51,7 @@ type notationPart struct {
 	order       uint64
 }
 type notationBuilder struct {
+	authoredNodeIndex map[score.StructureID]int
 	pitchReferences   map[score.StructureID]StructureReference
 	pitchRelations    map[score.StructureID]score.StructureRelation
 	rhythmNotes       map[rhythmNoteContext][]NoteMaterial
@@ -386,6 +387,7 @@ func (b *notationBuilder) finish(doc gomusicxml.Document, im *importer, res *Res
 	b.buildForm()
 	b.buildTempos()
 	b.buildPerformanceNotation()
+	b.buildAuthored()
 	b.anchors()
 	b.groupingRelations()
 	// Re-sort all public source lists by parsed-document position, independent
@@ -418,6 +420,7 @@ func (b *notationBuilder) finish(doc gomusicxml.Document, im *importer, res *Res
 	b.state.problems = slices.CompactFunc(b.state.problems, func(a, c StructureProblem) bool {
 		return a.Node == c.Node && a.Code == c.Code && slices.Equal(a.Related, c.Related)
 	})
+	b.authoredOrderNodes()
 	structure, err := score.NewStructure(b.data)
 	if err != nil {
 		return nil, &Error{Kind: ErrInconsistent, Cause: err}

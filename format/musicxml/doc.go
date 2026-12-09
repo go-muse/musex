@@ -161,6 +161,30 @@
 // unset Performance cannot be queried. Snapshot reads and independent calculations
 // are safe concurrently; input options must not be mutated during the call.
 //
+// # Authored text and analytical layers
+//
+// Notation.AuthoredNotation reads the complete authored layer, including header
+// lyric-language declarations, when its part argument is zero. A source part ID
+// selects that part without duplicating document defaults. AuthoredDeclaration,
+// AuthoredHarmony, AuthoredLyric, and AuthoredBass query exact source identities.
+// Each returned field separates its raw presence, normalized value, provenance,
+// and reading status. Text parts retain exact Unicode and whitespace; syllables
+// concatenate only parts without an intervening elision. Harmony groups retain
+// their written root, numeral, or function independently of CompareHarmony.
+//
+// Figured bass selects the next ordinary source note within its measure, while
+// its duration uses its own divisions context. Links establish only the declared
+// lyric-word, extension, and other-notation profiles; incomplete, ambiguous, and
+// unavailable chains retain all their markers and candidate evidence. Editorial
+// levels qualify their exact owners and never disable notes by reference alone.
+// Performance.AuthoredForVisit evaluates applicable conditions on an existing
+// visit without constructing another route or inferring speech or sound.
+//
+// Invalid receivers and query addresses return AuthoredError wrapping ErrAuthored;
+// a valid source with unresolved meaning returns data and explicit statuses.
+// All returned pointers and containers are detached. Repeated and concurrent
+// snapshot reads are safe, independent of report collection and executable tracks.
+//
 // # Authored harmony
 //
 // Part.Harmonies preserves the MusicXML harmony marks in source order. Each

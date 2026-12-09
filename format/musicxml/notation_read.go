@@ -22,6 +22,7 @@ type notationOriginKey struct {
 	slot  int
 }
 type notationState struct {
+	authoredState
 	performanceNotationState
 	tempoDeclarations []TempoDeclaration
 	tempoReadings     []TempoReading
@@ -262,6 +263,7 @@ func (n *Notation) Equal(other *Notation) bool {
 		}
 		values := []any{x.state.sources, x.state.parts, x.state.voices, x.state.projections, x.state.labels, x.state.prints, x.state.declarations, x.state.directions, x.state.offsets, x.state.staffGroups, x.state.partGroups, x.state.groupNames, x.state.measures, x.state.links, x.state.bookmarks, x.state.references, x.state.resources, x.state.groupings, x.state.problems, x.state.notes, x.state.moves, x.state.divisionsChanges, x.state.slashMarkers, x.state.times, x.state.tupletMarkers, x.state.tuplets, x.state.beamMarkers, x.state.beams, x.state.barlines, x.state.multipleRests, x.state.relationMarkers, x.state.noteRelations, x.state.fermatas, x.state.arpeggiationMarkers, x.state.arpeggiations, x.state.graces, starts, x.state.forms, x.state.formContexts, x.state.tempoDeclarations, x.state.tempoReadings, x.state.performanceDeclarations, x.state.performanceLinks}
 		values = append(values, x.state.values()...)
+		values = append(values, x.state.authored)
 		for i, v := range values {
 			rv := copyNotationValue(reflect.ValueOf(v))
 			remap(rv)

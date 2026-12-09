@@ -534,6 +534,14 @@ func materialEqualValue(a, z reflect.Value) bool {
 	if a.Type() != z.Type() {
 		return false
 	}
+	// Authored raw decimals retain the parsed scalar's NaN payload. Other
+	// material values keep their established numeric comparison semantics.
+	if a.Type() == reflect.TypeFor[AuthoredScalar]() {
+		x, y := a.Interface().(AuthoredScalar), z.Interface().(AuthoredScalar)
+		if x.Kind == "decimal" && y.Kind == "decimal" && (math.IsNaN(x.Decimal) || math.IsNaN(y.Decimal)) {
+			return math.Float64bits(x.Decimal) == math.Float64bits(y.Decimal)
+		}
+	}
 	if a.Type() == reflect.TypeFor[note.Note]() {
 		x, y := a.Interface().(note.Note), z.Interface().(note.Note)
 		return (!x.IsValid() && !y.IsValid()) || x.Equal(y)
