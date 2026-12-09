@@ -246,6 +246,12 @@ func authoredShapeValid(e *sourceElement) bool {
 	if e.name == "lyric-language" && e.attribute("xml:lang") == nil {
 		return false
 	}
+	if e.name == "harmony" && authoredHarmonyMissingKind(e) {
+		return false
+	}
+	if e.name == "figured-bass" && e.child("figure") == nil {
+		return false
+	}
 	if e.name == "lyric" {
 		text, alternate := false, 0
 		for _, c := range e.children {
@@ -256,7 +262,7 @@ func authoredShapeValid(e *sourceElement) bool {
 				alternate++
 			}
 		}
-		if alternate > 1 || alternate > 0 && text {
+		if alternate > 1 || alternate > 0 && text || !text && alternate == 0 && e.child("extend") == nil {
 			return false
 		}
 	}
@@ -287,4 +293,41 @@ func (b *notationBuilder) authoredOrderNodes() {
 		add(nd.ID)
 	}
 	b.data.Nodes = ordered
+}
+
+// A missing kind belongs to the enclosing harmony because a grammatical
+// harmony-chord has no independent source container.
+func authoredHarmonyMissingKind(e *sourceElement) bool {
+	pending := false
+	for _, c := range e.children {
+		switch c.name {
+		case "root", "numeral", "function":
+			if pending {
+				return true
+			}
+			pending = true
+		case "kind":
+			pending = false
+		case "inversion", "bass", "degree":
+		default:
+			if pending {
+				return true
+			}
+		}
+	}
+	return pending
+}
+
+// Only actual local form/explicit-field failures participate in aggregate
+// readings. Optional defaults and unresolved relationships remain independent.
+func (b *notationBuilder) authoredActualReading(e *sourceElement) FormStatus {
+	if d := b.state.authoredDeclaration(e.id); d != nil && d.Reading.Resolution != score.ResolutionResolved {
+		return d.Reading
+	}
+	for _, c := range e.children {
+		if reading := b.authoredActualReading(c); reading.Resolution != score.ResolutionResolved {
+			return reading
+		}
+	}
+	return formResolved()
 }
