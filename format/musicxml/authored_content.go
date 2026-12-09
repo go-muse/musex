@@ -14,18 +14,31 @@ func (b *notationBuilder) authoredHarmony(e *sourceElement) {
 		return
 	}
 	out := AuthoredHarmonyData{Node: e.id, Reading: d.Reading}
+	// The declaration retains its own missing-kind defect. On the profile,
+	// that defect is located at its group, so an earlier group's real field
+	// failure must not be hidden merely because Related points to harmony.
+	if authoredHarmonyMissingKind(e) && d.Reading.Reason == "authored-shape-invalid" {
+		out.Reading = formResolved()
+		for _, f := range d.Fields {
+			if f.Raw != nil && f.Reading.Resolution != score.ResolutionResolved {
+				out.Reading = f.Reading
+				break
+			}
+		}
+	}
 	var current *AuthoredHarmonyGroup
 	finish := func() {
 		if current == nil {
 			return
 		}
-		if current.Form == "" || current.Kind == 0 {
+		if current.Form == "" {
 			current.Reading = formUnavailable("authored-shape-invalid", current.Key)
+		} else if current.Kind == 0 {
+			current.Reading = formUnavailable("authored-shape-invalid", e.id)
 		}
 		for _, id := range current.Members {
-			v := b.state.authoredDeclaration(id)
-			if v != nil && v.Reading.Resolution != score.ResolutionResolved && current.Reading.Resolution == score.ResolutionResolved {
-				current.Reading = v.Reading
+			if current.Reading.Resolution == score.ResolutionResolved {
+				current.Reading = b.authoredActualReading(b.byNode[id])
 			}
 		}
 		if out.Reading.Resolution == score.ResolutionResolved && current.Reading.Resolution != score.ResolutionResolved {
