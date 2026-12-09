@@ -196,18 +196,16 @@ func TestMaterialUnprojectedMixedGraceKeepsExactUnsupportedLosses(t *testing.T) 
 					assert.Equal(t, cueMember && preserved.id == "head", e.MustMarks().Grace)
 				}
 				assert.Empty(t, r.Report.ByElement(element("note/grace")), "the preserved grace flag is not a whole-element loss")
+				lyrics := authored18RetainedTexts(t, r.Notation, "lyric", "la")
+				assert.Equal(t, notationID(t, r.Notation, "unsupported-lyric"), lyrics[0].Node)
+				assert.Equal(t, notationID(t, r.Notation, "member"), lyrics[0].Note)
 				if !report {
 					return
 				}
 				assert.NotZero(t, notationID(t, r.Notation, "unsupported-lyric"))
 				assert.Empty(t, r.Report.ByElement(element("measure/note")), "note attack is retained")
-				lyric := r.Report.ByElement(element("note/lyric"))
-				if assert.Len(t, lyric, 1) {
-					assert.Equal(t, musicxml.EntryLoss, lyric[0].Kind)
-					assert.Equal(t, []musicxml.Component{child("syllabic"), child("text")}, lyric[0].Components)
-					assert.Equal(t, 1, lyric[0].Count)
-				}
-				assert.Len(t, r.Report.ByKind(musicxml.EntryLoss), 1, "only the unsupported lyric remains a precise loss")
+				assert.Empty(t, r.Report.ByElement(element("note/lyric")), "M18-13: source-only lyric content is retained")
+				assert.Empty(t, r.Report.ByKind(musicxml.EntryLoss))
 			})
 		})
 	}

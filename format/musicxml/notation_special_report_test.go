@@ -105,7 +105,7 @@ func TestNotationReportSpecialAndDeferredLosses(t *testing.T) {
 	}
 	cases := []specialCase{
 		{"measure sound without tempo", "sound", onePart(bar1(`<sound dynamics="60"/>`, c4w())), nil, false},
-		{"direction sound without tempo", "sound", onePart(bar1(`<direction><direction-type><words id="words">text</words></direction-type><sound dynamics="60"/></direction>`, c4w())), []musicxml.Entry{loss("direction-type/words", m1("0"), 0, musicxml.Component{Text: true})}, false},
+		{"direction sound without tempo", "sound", authored18RetainedFixture(t, onePart(bar1(`<direction><direction-type><words id="words">text</words></direction-type><sound dynamics="60"/></direction>`, c4w())), "words", "text"), nil, false},
 		{"zero sound tempo", "sound", onePart(bar1(`<sound tempo="0"/>`, c4w())), nil, false},
 		{"zero sound combines residual attributes once", "sound", onePart(bar1(`<sound tempo="0" dynamics="60"><offset>0</offset></sound>`, c4w())), nil, false},
 		{"zero direction sound tempo", "sound", onePart(bar1(`<direction><direction-type><metronome><beat-unit>quarter</beat-unit><per-minute>120</per-minute></metronome></direction-type><sound tempo="0"/></direction>`, c4w())), nil, false},
@@ -135,7 +135,7 @@ func TestNotationReportSpecialAndDeferredLosses(t *testing.T) {
 			specialCase{"late metronome without initial tempo" + fmt.Sprint(anchored), "metronome", onePart(bar1(c4w()), meas("2", prefix("metronome"), direction(metronome("", beatUnit("quarter"), perMinute("60"))), c4w())), nil, anchored},
 			specialCase{"unselected metronome" + fmt.Sprint(anchored), "metronome", onePart(bar1(tempoSound("120"), prefix("metronome"), direction(metronome("", beatUnit("quarter"), perMinute("90"))), c4w())), nil, anchored},
 			// 36.15 keeps lyric's own carrier even with no time-only or anchor.
-			specialCase{"unsupported lyric" + fmt.Sprint(anchored), "lyric", onePart(bar1(prefix("lyric"), c4w().withAttrs(` id="parent"`).withLyric("la"))), []musicxml.Entry{loss("note/lyric", v1("0"), 0, child("syllabic"), child("text"))}, anchored},
+			specialCase{"unsupported lyric" + fmt.Sprint(anchored), "lyric", authored18RetainedFixture(t, onePart(bar1(prefix("lyric"), c4w().withAttrs(` id="parent"`).withLyric("la"))), "lyric", "la"), nil, anchored},
 			specialCase{"unresolved tie" + fmt.Sprint(anchored), "tie", onePart(bar1(prefix("tie"), c4w().withAttrs(` id="parent"`).withTie("start"))), nil, anchored},
 			specialCase{"untransferred grace" + fmt.Sprint(anchored), "grace", onePart(bar1(prefix("grace"), c4("", "").asGrace(`<grace slash="yes"/>`).withAttrs(` id="parent"`), c4w())), nil, anchored},
 			specialCase{"unapplied multiple rest" + fmt.Sprint(anchored), "multiple-rest", onePart(bar1(prefix("multiple-rest"), multipleRest("3"), mrest("4"))), nil, anchored},

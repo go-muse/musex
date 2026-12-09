@@ -208,11 +208,15 @@ func testKP20(t *testing.T) {
 	p := onlyPart(t, res)
 
 	assert.Equal(t, [][]ev{{at("0/1", "C4", "w:1"), at("1/1", "D4", "w:1")}}, allEvents(t, p))
-	m2 := barPlace(2, "2", 2, "0")
-	assertEntries(t, []musicxml.Entry{
-		loss("note/lyric", v1("0"), 0, child("syllabic"), child("text")),
-		loss("direction-type/words", m2, 0),
-	}, res.Report)
+	// M18-13: these components now have exact authored readings.
+	assertEntries(t, nil, res.Report)
+	lyric := authored18RetainedTexts(t, res.Notation, "lyric", "la")
+	words := authored18RetainedTexts(t, res.Notation, "words", "dolce")
+	require.NotNil(t, lyric[0].Occurrence.Point)
+	require.NotNil(t, words[0].Occurrence.Point)
+	assert.Equal(t, "0/1", lyric[0].Occurrence.Point.Offset.String())
+	assert.Equal(t, "0/1", words[0].Occurrence.Point.Offset.String())
+	assert.NotEqual(t, lyric[0].Occurrence.Point.Measure, words[0].Occurrence.Point.Measure)
 }
 
 func testKP21(t *testing.T) {

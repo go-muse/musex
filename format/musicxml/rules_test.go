@@ -1,6 +1,7 @@
 package musicxml_test
 
 import (
+	"fmt"
 	"testing"
 
 	"github.com/go-muse/musex/cents"
@@ -312,12 +313,24 @@ func TestMeasurePlaces(t *testing.T) {
 			doc:     docPlaces(),
 			sources: []musicxml.VoiceSource{fromFile("1"), fromFile("2")},
 			events:  [][]ev{{at("0/1", "C4 E4", "w:2"), at("1/2", "D4", "w:2")}, {at("0/1", "C3", "w:1")}},
-			entries: []musicxml.Entry{
-				loss("note/lyric", onStaff(v1("0"), 1), 0, child("syllabic"), child("text")),
-				loss("note/lyric", onStaff(voiced(m1("0"), "2"), 2), 0, child("syllabic"), child("text")),
-			},
+			// M18-13: both lyrics are now addressable authored material.
 		},
 	})
+	r := notationImport(t, docPlaces(), false)
+	lyrics := authored18RetainedTexts(t, r.Notation, "lyric", "la", "lo")
+	for i, row := range lyrics {
+		require.NotNil(t, row.Occurrence.Point)
+		assert.Equal(t, "0/1", row.Occurrence.Point.Offset.String())
+		assert.NotZero(t, row.Occurrence.Voice.Target)
+		assert.NotZero(t, row.Occurrence.Staff.Target)
+		note, found, err := r.Notation.Source(row.Note)
+		require.NoError(t, err)
+		require.True(t, found)
+		assert.Equal(t, new(fmt.Sprint(i+1)), note.Voice)
+		assert.Equal(t, new(uint64(i+1)), note.Staff)
+	}
+	assert.NotEqual(t, lyrics[0].Occurrence.Voice.Target, lyrics[1].Occurrence.Voice.Target)
+	assert.NotEqual(t, lyrics[0].Occurrence.Staff.Target, lyrics[1].Occurrence.Staff.Target)
 }
 
 // TestPartLevelOrderAndContainers checks the order of the part level
@@ -539,10 +552,19 @@ func TestNotYetImportedAndRepeats(t *testing.T) {
 		{
 			name: "offset, voice and staff of a direction give the place of its children",
 			doc:  docDirectionOffsets(),
-			entries: []musicxml.Entry{
-				loss("direction-type/words", onStaff(v1("1/2"), 1), 0),
-				loss("direction-type/words", m1("0"), 0),
-				loss("direction-type/words", m1("1"), 0),
+			extra: func(t *testing.T, res *musicxml.Result) {
+				rows := authored18RetainedTexts(t, res.Notation, "words", "a", "b", "c")
+				for i, offset := range []string{"0/1", "1/2", "1/1"} {
+					require.NotNil(t, rows[i].Occurrence.Point)
+					assert.Equal(t, offset, rows[i].Occurrence.Point.Offset.String())
+					assert.Equal(t, rows[i].Occurrence.Point, rows[i].Position.Source)
+				}
+				require.NotNil(t, rows[0].Position.Boundary)
+				tempo16Fraction(t, rows[0].Position.Boundary.Offset, 1, 2)
+				assert.NotZero(t, rows[0].Occurrence.Voice.Target)
+				assert.NotZero(t, rows[0].Occurrence.Staff.Target)
+				assert.Nil(t, rows[1].Position.Boundary)
+				assert.Nil(t, rows[2].Position.Boundary)
 			},
 		},
 	})

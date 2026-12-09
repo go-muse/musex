@@ -22,7 +22,6 @@ func reportOrderEntries() []musicxml.Entry {
 		conv("measure/note", musicxml.ConversionGapRest, v1("0")),
 		conv("measure/note", musicxml.ConversionWrittenMismatch, v1("1/4")),
 		conv("measure/note", musicxml.ConversionHiddenNote, v1("1/4")),
-		loss("note/lyric", v1("1/4"), 0, child("syllabic"), child("text")),
 	}
 }
 
@@ -76,12 +75,12 @@ func TestReportReading(t *testing.T) {
 	}{
 		{"Entries", r.Entries(), all},
 		{"Header", r.Header(), pick(0, 1)},
-		{"ByPart 1", r.ByPart(1), pick(2, 3, 4, 5)},
-		{"ByKind loss", r.ByKind(musicxml.EntryLoss), pick(0, 1, 5)},
+		{"ByPart 1", r.ByPart(1), pick(2, 3, 4)},
+		{"ByKind loss", r.ByKind(musicxml.EntryLoss), pick(0, 1)},
 		{"ByKind conversion", r.ByKind(musicxml.EntryConversion), pick(2, 3, 4)},
 		{"ByElement measure/note", r.ByElement(note), pick(2, 3, 4)},
 		{"ByConversion gap", r.ByConversion(musicxml.ConversionGapRest), pick(2)},
-		{"ByReason none", r.ByReason(0), pick(0, 1, 5)},
+		{"ByReason none", r.ByReason(0), pick(0, 1)},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -105,11 +104,10 @@ func TestReportReading(t *testing.T) {
 			{Element: element("score/work"), Count: 1},
 			{Element: element("score/credit"), Count: 1},
 			{Element: note, Count: 3},
-			{Element: element("note/lyric"), Count: 1},
 		}, r.Totals())
 		assert.Equal(t, 3, r.Total(note))
 		assert.Equal(t, 0, r.Total(element("note/tie")))
-		assert.Equal(t, 6, r.Len())
+		assert.Equal(t, 5, r.Len())
 	})
 	t.Run("summary entries count their occurrences", func(t *testing.T) {
 		t.Parallel()
@@ -121,11 +119,17 @@ func TestReportReading(t *testing.T) {
 	})
 	t.Run("returned slices are copies", func(t *testing.T) {
 		t.Parallel()
-		entries := r.ByElement(element("note/lyric"))
+		// M18-13 removes the lyric loss. The established directive residual
+		// still exercises deep ownership of nonempty Report.Components.
+		residual := notationImport(t, onePart(bar1(attributes(`<directive>Untransferred directive</directive>`), c4w())), false).Report
+		assertEntries(t, []musicxml.Entry{loss("attributes/directive", m1("0"), 0, musicxml.Component{Text: true})}, residual)
+		entries := residual.ByElement(element("attributes/directive"))
 		require.NotEmpty(t, entries)
 		require.NotEmpty(t, entries[0].Components)
 		entries[0].Components[0] = attr("changed")
 		entries[0].Kind = musicxml.EntryConversion
+		assert.Equal(t, []musicxml.Component{{Text: true}}, residual.Entries()[0].Components)
+		assert.Equal(t, musicxml.EntryLoss, residual.Entries()[0].Kind)
 		totals := r.Totals()
 		totals[0].Count = 100
 

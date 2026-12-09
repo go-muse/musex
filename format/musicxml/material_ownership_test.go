@@ -324,10 +324,14 @@ func TestMaterialOccurrencesDoNotCollapseSharedSourcePointers(t *testing.T) {
 			assert.NotEqual(t, rows[0].Node, rows[1].Node)
 			assertMaterialTime(t, rows[0], "0/1", "1/4", "1/4")
 			assertMaterialTime(t, rows[1], "1/4", "1/4", "1/2")
-			losses := r.Report.ByElement(element("note/lyric"))
-			require.Len(t, losses, 2)
-			assert.Equal(t, "0/1", losses[0].Place.Offset.String())
-			assert.Equal(t, "1/4", losses[1].Place.Offset.String())
+			assert.Empty(t, r.Report.ByElement(element("note/lyric")))
+			lyrics := authored18RetainedTexts(t, r.Notation, "lyric", "la", "la")
+			assert.NotEqual(t, lyrics[0].Node, lyrics[1].Node)
+			for i, offset := range []string{"0/1", "1/4"} {
+				assert.Equal(t, rows[i].Node, lyrics[i].Note)
+				require.NotNil(t, lyrics[i].Occurrence.Point)
+				assert.Equal(t, offset, lyrics[i].Occurrence.Point.Offset.String())
+			}
 		})
 	}
 }
@@ -388,7 +392,9 @@ func TestMaterialReportKeepsUnsupportedPartsOnFormerlySkippedBranches(t *testing
 						assert.NotEqual(t, "note/unpitched", entry.Element.String())
 					}
 				}
-				assert.True(t, lyric)
+				assert.False(t, lyric, "M18-13: the lyric is fully retained")
+				lyrics := authored18RetainedTexts(t, r.Notation, "lyric", "preserve the loss")
+				assert.Equal(t, m.Node, lyrics[0].Note)
 				assert.False(t, attribute, "note attack is retained")
 			}
 		})

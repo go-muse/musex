@@ -50,7 +50,8 @@ func TestRhythmRetainedFieldsAreNotReportedAsLoss(t *testing.T) {
 		for _, entry := range entries {
 			assert.NotEqual(t, musicxml.EntryLoss, entry.Kind)
 		}
-		assert.NotEmpty(t, r.Report.ByElement(element("notations/other-notation")))
+		assert.Empty(t, r.Report.ByElement(element("notations/other-notation")), "M18-13: the open sign is retained")
+		authored18RetainedTexts(t, r.Notation, "other-notation", "unknown")
 	}
 }
 

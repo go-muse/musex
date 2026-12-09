@@ -155,11 +155,11 @@ func TestNotationReportPartialCarriers(t *testing.T) {
 		{"MIDI device port before text", `<midi-device id="I" port="2">Device</midi-device>`, "", musicxml.Entry{}},
 		{"clef real fields", "", attributes(`<clef id="clef"><sign>G</sign><line>2</line></clef>`), musicxml.Entry{}},
 		{"clef optional zero", "", attributes(`<clef id="clef"><sign>G</sign><line>2</line><clef-octave-change>0</clef-octave-change></clef>`), musicxml.Entry{}},
-		{"words own ID", "", `<direction><direction-type><words id="words">Unrecognized prose</words></direction-type></direction>`, loss("direction-type/words", m1("0"), 0, musicxml.Component{Text: true})},
-		{"words own ID empty", "", `<direction><direction-type><words id="words"/></direction-type></direction>`, loss("direction-type/words", m1("0"), 0, musicxml.Component{Text: true})},
-		{"words own ID whitespace", "", `<direction><direction-type><words id="words"> </words></direction-type></direction>`, loss("direction-type/words", m1("0"), 0, musicxml.Component{Text: true})},
-		{"words only parent retained", "", `<direction id="direction"><direction-type><words>Unrecognized prose</words></direction-type></direction>`, loss("direction-type/words", m1("0"), 0)},
-		{"empty words only parent retained", "", `<direction id="direction"><direction-type><words/></direction-type></direction>`, loss("direction-type/words", m1("0"), 0)},
+		{"words own ID", "", `<direction><direction-type><words id="words">Unrecognized prose</words></direction-type></direction>`, musicxml.Entry{}},
+		{"words own ID empty", "", `<direction><direction-type><words id="words"/></direction-type></direction>`, musicxml.Entry{}},
+		{"words own ID whitespace", "", `<direction><direction-type><words id="words"> </words></direction-type></direction>`, musicxml.Entry{}},
+		{"words only parent retained", "", `<direction id="direction"><direction-type><words>Unrecognized prose</words></direction-type></direction>`, musicxml.Entry{}},
+		{"empty words only parent retained", "", `<direction id="direction"><direction-type><words/></direction-type></direction>`, musicxml.Entry{}},
 		{"cue material retained", "", c4w().String() + c4w().withChord().asCue().withAttrs(` id="note"`).String(), musicxml.Entry{}},
 	}
 	for _, tt := range tests {
@@ -173,6 +173,14 @@ func TestNotationReportPartialCarriers(t *testing.T) {
 				fixture := onePart(bar1(data...))
 				fixture.scoreParts = []string{scorePart("P1", "Part", `<score-instrument id="I"><instrument-name>Instrument</instrument-name></score-instrument>`+tt.partXML)}
 				r := notationImport(t, fixture, tw)
+				switch tt.name {
+				case "words own ID", "words only parent retained":
+					authored18RetainedTexts(t, r.Notation, "words", "Unrecognized prose")
+				case "words own ID empty", "empty words only parent retained":
+					authored18RetainedTexts(t, r.Notation, "words", "")
+				case "words own ID whitespace":
+					authored18RetainedTexts(t, r.Notation, "words", " ")
+				}
 				if tt.name == "cue material retained" {
 					assertEntries(t, nil, r.Report)
 					m := material(t, r.Notation, "note")
@@ -221,18 +229,27 @@ func TestNotationReportTransposeComponents(t *testing.T) {
 
 func TestNotationReportTextEqualityAndOwnership(t *testing.T) {
 	t.Parallel()
-	makeReport := func(id, text string) *musicxml.Report {
+	makeReport := func(text string) *musicxml.Report {
 		t.Helper()
-		return notationImport(t, onePart(bar1(`<direction><direction-type><words`+id+`>`+text+`</words></direction-type></direction>`, c4w())), false).Report
+		return notationImport(t, onePart(bar1(attributes(`<directive>`+text+`</directive>`), c4w())), false).Report
 	}
-	a := makeReport(` id="words"`, "Unrecognized prose")
-	b := makeReport(` id="words"`, "")
-	full := makeReport("", "Unrecognized prose")
+	a := makeReport("Untransferred directive")
+	b := makeReport("")
+	fullFixture := onePart(bar1(c4w()))
+	fullFixture.header = `<credit><credit-words>Untransferred title</credit-words></credit>`
+	full := notationImport(t, fullFixture, false).Report
+	assertEntries(t, []musicxml.Entry{loss("attributes/directive", m1("0"), 0, musicxml.Component{Text: true})}, a)
+	assertEntries(t, []musicxml.Entry{loss("attributes/directive", m1("0"), 0, musicxml.Component{Text: true})}, b)
+	assertEntries(t, []musicxml.Entry{loss("score/credit", headerPlace(), 0)}, full)
 	require.Equal(t, []musicxml.Component{{Text: true}}, a.Entries()[0].Components)
 	assert.True(t, a.Equal(b), "Report identifies the lost part, not its text payload")
 	assert.True(t, b.Equal(a))
 	assert.False(t, a.Equal(full), "partial own-text loss differs from whole child loss")
-	for _, entries := range [][]musicxml.Entry{a.Entries(), a.ByKind(musicxml.EntryLoss), a.ByElement(element("direction-type/words")), a.ByPart(1)} {
+	partial, whole := a.Entries()[0], a.Entries()[0]
+	whole.Components = nil
+	assert.False(t, partial.Equal(whole), "Components alone distinguishes a partial loss from a whole loss")
+	assert.False(t, whole.Equal(partial))
+	for _, entries := range [][]musicxml.Entry{a.Entries(), a.ByKind(musicxml.EntryLoss), a.ByElement(element("attributes/directive")), a.ByPart(1)} {
 		require.Len(t, entries, 1)
 		entries[0].Components[0].Text = false
 		entries[0].Components[0].Name = "changed"
@@ -246,15 +263,16 @@ func TestNotationReportDisabledKeepsStructureProblems(t *testing.T) {
 	for _, tw := range []bool{false, true} {
 		t.Run(fmt.Sprint(tw), func(t *testing.T) {
 			t.Parallel()
-			fixture := onePart(bar1(`<direction><direction-type><words id="words">Unrecognized prose</words></direction-type></direction>`, notationLink("#missing", ""), c4w()))
+			fixture := onePart(bar1(attributes(`<directive>Untransferred directive</directive>`), `<direction><direction-type><words id="words">Unrecognized prose</words></direction-type></direction>`, notationLink("#missing", ""), c4w()))
 			enabled := notationImport(t, fixture, tw)
 			disabled := notationImport(t, fixture, tw, musicxml.WithReport(false))
-			require.NotEmpty(t, enabled.Report.Entries())
+			assertEntries(t, []musicxml.Entry{loss("attributes/directive", m1("0"), 0, musicxml.Component{Text: true})}, enabled.Report)
 			require.NotNil(t, disabled.Report)
 			assertEntries(t, nil, disabled.Report)
 			assert.True(t, enabled.Notation.Equal(disabled.Notation), "WithReport does not change structure or its problems")
 			assert.True(t, disabled.Notation.Equal(enabled.Notation))
 			for _, n := range []*musicxml.Notation{enabled.Notation, disabled.Notation} {
+				authored18RetainedTexts(t, n, "words", "Unrecognized prose")
 				problems, e := n.Problems()
 				require.NoError(t, e)
 				require.NotEmpty(t, problems)
@@ -321,15 +339,12 @@ func TestNotationReportWordsAddressedByAnchor(t *testing.T) {
 						assert.Equal(t, words[0], source)
 					}
 					require.NotNil(t, r.Report)
+					authored18RetainedTexts(t, r.Notation, "words", "Hello")
 					if !report {
 						assertEntries(t, nil, r.Report)
 						return
 					}
-					var components []musicxml.Component
-					if anchored {
-						components = []musicxml.Component{{Text: true}}
-					}
-					assertEntries(t, []musicxml.Entry{loss("direction-type/words", m1("0"), 0, components...)}, r.Report)
+					assertEntries(t, nil, r.Report)
 				})
 			}
 		}
@@ -383,19 +398,18 @@ func TestNotationReportAnchorSelectsOccurrenceWithSharedWords(t *testing.T) {
 				assert.Equal(t, score.ResolutionResolved, anchor.Resolution)
 				require.Len(t, anchor.Targets, 1)
 				words := notationSources(t, n, "words")
-				require.Len(t, words, 1, "only the second occurrence is addressed by the anchor")
-				assert.Equal(t, anchor.Targets[0], words[0].Node)
-				require.NotEmpty(t, words[0].Path)
-				assert.Equal(t, musicxml.SourceStep{Element: "words", Ordinal: 2}, words[0].Path[len(words[0].Path)-1])
+				require.Len(t, words, 2, "M18-1 retains both source occurrences")
+				assert.NotEqual(t, words[0].Node, words[1].Node)
+				assert.Equal(t, anchor.Targets[0], words[1].Node)
+				require.NotEmpty(t, words[1].Path)
+				assert.Equal(t, musicxml.SourceStep{Element: "words", Ordinal: 2}, words[1].Path[len(words[1].Path)-1])
 				require.NotNil(t, r.Report)
+				authored18RetainedTexts(t, r.Notation, "words", "Hello", "Hello")
 				if !report {
 					assertEntries(t, nil, r.Report)
 					return
 				}
-				assertEntries(t, []musicxml.Entry{
-					loss("direction-type/words", m1("0"), 0),
-					loss("direction-type/words", m1("0"), 0, musicxml.Component{Text: true}),
-				}, r.Report)
+				assertEntries(t, nil, r.Report)
 			})
 		}
 	}
