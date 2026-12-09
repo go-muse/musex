@@ -259,7 +259,7 @@ func (b *notationBuilder) buildAuthoredLinks() {
 			if k.kind == "figure-extend" && l.Scope == nil {
 				l.Start = 0
 				l.Stop = 0
-				l.Reading = formUnavailable("authored-link-scope-unavailable", l.Markers...)
+				l.Reading = formUnavailable("authored-link-scope-unavailable", b.authoredRelated(l.Markers)...)
 			}
 			b.state.authored.Links = append(b.state.authored.Links, l)
 			block = nil
@@ -333,48 +333,39 @@ func (b *notationBuilder) buildAuthoredLinks() {
 		unresolved = append(unresolved, b.authoredLink(ms, formUnavailable(ms[0].reason, ms[0].node)))
 	}
 	slices.SortFunc(unresolved, func(a, z AuthoredLink) int { return b.sourceOrder(a.Key, z.Key) })
-	for _, u := range unresolved {
-		for i := range b.state.authored.Links {
-			l := &b.state.authored.Links[i]
-			if l.Kind != u.Kind || l.Part != 0 && u.Part != 0 && l.Part != u.Part || l.Kind == "editorial-level" {
-				continue
-			}
-			if l.Line != nil && u.Line != nil && (!sameAuthoredSelector(l.Line.Number, u.Line.Number) || !sameAuthoredSelector(l.Line.Name, u.Line.Name)) {
-				continue
-			}
-			if l.Number != nil && u.Number != nil && *l.Number != *u.Number {
-				continue
-			}
-			lm := b.authoredLinkMarkerFacts(*l)
-			um := b.authoredLinkMarkerFacts(u)
-			if lm.voice != 0 && um.voice != 0 && lm.voice != um.voice || l.Kind == "other-notation" && lm.staff != 0 && um.staff != 0 && lm.staff != um.staff {
-				continue
-			}
-			if !b.authoredOverlap(*l, u, axes[l.Part]) {
-				continue
-			}
-			l.CandidateKeys = append(l.CandidateKeys, u.Key)
-			if l.Reading.Resolution == score.ResolutionResolved {
-				l.Start = 0
-				l.Stop = 0
-				l.Reading = formUnavailable(u.Reading.Reason, u.Key)
-			}
-		}
-	}
+	b.authoredCandidates(unresolved)
+
 	b.state.authored.Links = append(b.state.authored.Links, unresolved...)
 	slices.SortStableFunc(b.state.authored.Links, func(a, z AuthoredLink) int { return b.sourceOrder(a.Key, z.Key) })
 }
 func (b *notationBuilder) authoredLinkMarkerFacts(l AuthoredLink) authoredMarker {
 	d := b.state.authoredDeclaration(l.Markers[0])
-	return b.authoredMarker(d, l.Kind, "", l.Markers[0], l.Line)
-}
-func (b *notationBuilder) authoredOverlap(a, z AuthoredLink, axis formAxis) bool {
-	first, last := b.state.authoredDeclaration(a.Markers[0]), b.state.authoredDeclaration(a.Markers[len(a.Markers)-1])
-	u := b.state.authoredDeclaration(z.Markers[0])
-	if first.Position.Boundary != nil && last.Position.Boundary != nil && u.Position.Boundary != nil {
-		return axis.compare(*u.Position.Boundary, *first.Position.Boundary) >= 0 && axis.compare(*u.Position.Boundary, *last.Position.Boundary) <= 0
+	facts := b.authoredMarker(d, l.Kind, "", l.Markers[0], l.Line)
+	// Only unanimous known selector facts can exclude another group. A first
+	// marker's voice is not the common voice of a mixed-voice figure chain.
+	for _, id := range l.Markers[1:] {
+		m := b.authoredMarker(b.state.authoredDeclaration(id), l.Kind, "", id, l.Line)
+		if m.part != facts.part {
+			facts.part = 0
+		}
+		if m.voice != facts.voice {
+			facts.voice = 0
+		}
+		if m.staff != facts.staff {
+			facts.staff = 0
+		}
 	}
-	lo, hi := b.byNode[first.Node].measure, b.byNode[last.Node].measure
-	at := b.byNode[u.Node].measure
-	return lo == 0 || hi == 0 || at == 0 || at >= lo && at <= hi
+	return facts
+}
+func (b *notationBuilder) authoredRelated(ids []score.StructureID) []score.StructureID {
+	out := make([]score.StructureID, 0, len(ids))
+	seen := make(map[score.StructureID]bool, len(ids))
+	for _, id := range ids {
+		if id != 0 && !seen[id] {
+			seen[id] = true
+			out = append(out, id)
+		}
+	}
+	slices.SortFunc(out, b.sourceOrder)
+	return out
 }
