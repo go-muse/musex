@@ -41,7 +41,7 @@ func TestInput19PresenceAndDefaults(t *testing.T) {
 	assert.Equal(t, musicxml.OriginWritten, f.Origin)
 	assert.Equal(t, musicxml.DefaultNone, f.Default)
 	for _, property := range []string{"content", "number", "presence", "origin", "occurrence"} {
-		input19Assessment(t, r.Input, "", path, property)
+		input19FidelityState(t, r.Input, "", path, property, musicxml.FidelityPreserved)
 	}
 	_, exists := r.Input.Field(musicxml.InputAddress{Path: "/score-partwise/part/measure/note/accidental/@cautionary"})
 	assert.False(t, exists, "absent object has no invented nested fields")
@@ -249,6 +249,10 @@ func TestInput19UnknownSyntheticOriginDoesNotDiscardExactNumber(t *testing.T) {
 	assert.Equal(t, musicxml.PresencePresent, f.Presence)
 	assert.Equal(t, musicxml.OriginUnknown, f.Origin)
 	assert.NotEmpty(t, f.Reason)
+	for _, property := range []string{"content", "number", "presence"} {
+		input19FidelityState(t, r.Input, "", f.Address.Path, property, musicxml.FidelityPreserved)
+	}
+	input19FidelityState(t, r.Input, "", f.Address.Path, "origin", musicxml.FidelityUnavailable)
 	assert.Equal(t, "100000000000000000001/1600000000000000000000", material(t, r.Notation, "a").Time.Length.String())
 }
 
