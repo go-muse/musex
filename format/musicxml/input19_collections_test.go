@@ -3,6 +3,7 @@ package musicxml_test
 import (
 	"bytes"
 	"reflect"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -225,17 +226,69 @@ func TestInput19UnresolvedLinksAndRootRelativePartLink(t *testing.T) {
 	assert.Equal(t, "f", links[0].Fragment)
 	assert.Equal(t, musicxml.CheckNotPerformed, links[0].Interpretation)
 	f := onePart(materialBar(c4("4", "quarter")))
-	f.scoreParts = []string{scorePart("P1", "Part", `<part-link xmlns:xlink="http://www.w3.org/1999/xlink" xlink:href="/parts/part.xml#solo"/>`)}
-	b := input19Archive(t, input19Container(`<rootfile full-path="scores/main.xml"/>`), input19Entry{"scores/main.xml", f.partwise()}, input19Entry{"parts/part.xml", `<opus/>`})
-	r, err := musicxml.ImportMXL(bytes.NewReader(b))
-	require.NoError(t, err)
-	links = r.Input.Links()
-	require.Len(t, links, 1)
-	assert.Equal(t, "part-link", links[0].Element)
-	assert.Equal(t, "parts/part.xml", links[0].Target)
-	assert.Equal(t, "solo", links[0].Fragment)
-	assert.Equal(t, musicxml.LinkAvailable, links[0].State)
-	assert.Equal(t, musicxml.CheckNotPerformed, links[0].Interpretation)
+	f.scoreParts = []string{`<score-part id="P1"><part-link xmlns:xlink="http://www.w3.org/1999/xlink" xlink:href="parts/part.xml#solo"/><part-name>Part</part-name></score-part>`}
+	// A relative part-link is based at the ZIP root, even though the pinned
+	// loader's SourceLink currently resolves it against the primary directory.
+	// Both files exist, so merely copying the upstream available state is not
+	// sufficient: the target must identify the required root resource.
+	const rootPart = `<opus><title>ZIP root part</title></opus>`
+	const decoyPart = `<opus><title>Primary-directory decoy</title></opus>`
+	for _, rootPresent := range []bool{true, false} {
+		t.Run(map[bool]string{true: "root resource present", false: "root resource absent"}[rootPresent], func(t *testing.T) {
+			t.Parallel()
+			entries := []input19Entry{{"scores/main.xml", f.partwise()}, {"scores/parts/part.xml", decoyPart}}
+			if rootPresent {
+				entries = append(entries, input19Entry{"parts/part.xml", rootPart})
+			}
+			b := input19Archive(t, input19Container(`<rootfile full-path="scores/main.xml"/>`), entries...)
+			r, err := musicxml.ImportMXL(bytes.NewReader(b))
+			require.NoError(t, err)
+			require.NotNil(t, r)
+			require.NotNil(t, r.Input)
+			links := r.Input.Links()
+			require.Len(t, links, 1)
+			assert.Equal(t, "part-link", links[0].Element)
+			assert.Equal(t, "parts/part.xml#solo", links[0].Href)
+			assert.Equal(t, "parts/part.xml", links[0].Target)
+			assert.Equal(t, "solo", links[0].Fragment)
+			if rootPresent {
+				assert.Equal(t, musicxml.LinkAvailable, links[0].State)
+			} else {
+				assert.Equal(t, musicxml.LinkMissing, links[0].State, "an available primary-directory decoy cannot supply the ZIP-root target")
+				assert.NotEmpty(t, links[0].Reason)
+			}
+			assert.Equal(t, musicxml.CheckNotPerformed, links[0].Interpretation)
+			resources := map[string]string{}
+			for _, resource := range r.Input.Resources() {
+				resources[resource.Path] = string(resource.Data)
+			}
+			if rootPresent {
+				assert.Equal(t, rootPart, resources["parts/part.xml"])
+			} else {
+				assert.NotContains(t, resources, "parts/part.xml")
+			}
+			assert.Equal(t, decoyPart, resources["scores/parts/part.xml"])
+			if !rootPresent {
+				// The loader's source-value target is different. Preserve its
+				// original reports rather than editing them to fit our derivation.
+				loaded, err := mx.DecodeMXLAssessed(t.Context(), bytes.NewReader(b), mx.DecodeMXLAssessmentOptions{SourceValues: true, Lenient: true})
+				require.NoError(t, err)
+				require.NotNil(t, loaded.SourceValues)
+				require.Len(t, loaded.SourceValues.Links, 1)
+				assert.Equal(t, "scores/parts/part.xml", loaded.SourceValues.Links[0].Target)
+				assert.Equal(t, "archive-entry", string(loaded.SourceValues.Links[0].State))
+				opts := input19InspectionOptions()
+				independent, err := mx.InspectMXL(t.Context(), bytes.NewReader(b), mx.MXLAssessmentOptions{Graph: mx.MXLGraphOptions{
+					Profile: mx.ProfileMXLSourceSemantics, Context: opts.Context, Dictionaries: opts.Dictionaries,
+				}})
+				require.NoError(t, err)
+				checks := r.Input.Checks()
+				input19SameRawBundle(t, independent, checks.SourceMXL)
+				input19SameRawBundle(t, loaded.SourceLine, checks.LoadingMXL)
+				input19SameRawBundle(t, loaded.ModelLine, checks.ModelMXL)
+			}
+		})
+	}
 }
 
 func TestInput19MXLMetadataResourceBound(t *testing.T) {
@@ -256,14 +309,15 @@ func TestInput19EveryHrefFamilyUsesCanonicalOccurrenceAndURIBase(t *testing.T) {
 	f := onePart(materialBar(`<link xmlns:q="http://www.w3.org/1999/xlink" q:href="/assets/./target.xml#first"/>`, c4("4", "quarter"),
 		`<link xmlns:q="http://www.w3.org/1999/xlink" q:href="../assets/target.xml#second"/>`))
 	f.header = `<work><opus xmlns:q="http://www.w3.org/1999/xlink" q:href="../collections/catalog.xml#work"/></work>`
-	f.scoreParts = []string{scorePart("P1", "Part", `<part-link xmlns:q="http://www.w3.org/1999/xlink" q:href="/parts/part.xml#solo"/>`)}
+	f.scoreParts = []string{`<score-part id="P1"><part-link xmlns:q="http://www.w3.org/1999/xlink" q:href="parts/part.xml#solo"/><part-link xmlns:q="http://www.w3.org/1999/xlink" q:href="/parts/part.xml#absolute"/><part-name>Part</part-name></score-part>`}
 	for _, tc := range []struct {
 		name, text string
 		links      []linkWant
 	}{
 		{"score", f.partwise(), []linkWant{
 			{"opus", "/score-partwise/work/opus", "../collections/catalog.xml#work", "collections/catalog.xml", "work"},
-			{"part-link", "/score-partwise/part-list/score-part/part-link", "/parts/part.xml#solo", "parts/part.xml", "solo"},
+			{"part-link", "/score-partwise/part-list/score-part/part-link", "parts/part.xml#solo", "parts/part.xml", "solo"},
+			{"part-link", "/score-partwise/part-list/score-part/part-link[2]", "/parts/part.xml#absolute", "parts/part.xml", "absolute"},
 			{"link", "/score-partwise/part/measure/link", "/assets/./target.xml#first", "assets/target.xml", "first"},
 			{"link", "/score-partwise/part/measure/link[2]", "../assets/target.xml#second", "assets/target.xml", "second"},
 		}},
@@ -291,9 +345,9 @@ func TestInput19EveryHrefFamilyUsesCanonicalOccurrenceAndURIBase(t *testing.T) {
 					case musicxml.InputMXL:
 						entry = "scores/main.xml"
 						b := input19Archive(t, input19Container(`<rootfile full-path="scores/main.xml"/>`), input19Entry{entry, tc.text},
-							input19Entry{"collections/catalog.xml", `<opus><title>Linked only</title></opus>`}, input19Entry{"parts/part.xml", `<opus/>`},
+							input19Entry{"collections/catalog.xml", `<opus><title>Linked only</title></opus>`}, input19Entry{"parts/part.xml", `<opus><title>ZIP root part</title></opus>`},
 							input19Entry{"assets/target.xml", `<opus/>`}, input19Entry{"scores/child.xml", `<opus/>`},
-							input19Entry{"scores/assets/target.xml", `<opus><title>Wrong base</title></opus>`}, input19Entry{"scores/parts/part.xml", `<opus/>`})
+							input19Entry{"scores/assets/target.xml", `<opus><title>Wrong base</title></opus>`}, input19Entry{"scores/parts/part.xml", `<opus><title>Primary-directory decoy</title></opus>`})
 						r, err = musicxml.ImportMXL(bytes.NewReader(b))
 					}
 					require.NoError(t, err)
@@ -336,5 +390,80 @@ func TestInput19EveryHrefFamilyUsesCanonicalOccurrenceAndURIBase(t *testing.T) {
 				})
 			}
 		})
+	}
+}
+
+func TestInput19PartLinkRootBasePreservesURISafetyAndSingleDecoding(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		href, target, fragment string
+		state                  musicxml.InputLinkState
+	}{
+		{"parts/a%20b.xml#s", "parts/a b.xml", "s", musicxml.LinkAvailable},
+		{"parts/a%2Fb.xml#s", "parts/a/b.xml", "s", musicxml.LinkAvailable},
+		{"parts/a%252Fb.xml", "parts/a%2Fb.xml", "", musicxml.LinkAvailable},
+		{"parts/%2e%2e/part.xml#s", "part.xml", "s", musicxml.LinkAvailable},
+		{"parts/a b.xml", "parts/a b.xml", "", musicxml.LinkAvailable},
+		{"../part.xml", "", "", musicxml.LinkInvalid},
+		{"parts/../../part.xml", "", "", musicxml.LinkInvalid},
+		{"/../part.xml", "", "", musicxml.LinkInvalid},
+		{`parts\a.xml`, "", "", musicxml.LinkInvalid},
+		{"parts/", "", "", musicxml.LinkInvalid},
+		{"parts/a%20b.xml?edition=1#s", "", "", musicxml.LinkInvalid},
+		{"#solo", "scores/main.xml", "solo", musicxml.LinkAvailable},
+		{"", "scores/main.xml", "", musicxml.LinkAvailable},
+	}
+	var links strings.Builder
+	links.WriteString(`<score-part id="P1">`)
+	for _, tc := range cases {
+		links.WriteString(`<part-link xmlns:q="http://www.w3.org/1999/xlink" q:href="` + tc.href + `"/>`)
+	}
+	links.WriteString(`<part-name>Part</part-name></score-part>`)
+	f := onePart(materialBar(c4("4", "quarter")))
+	f.scoreParts = []string{links.String()}
+	resources := []input19Entry{
+		{"parts/a b.xml", `<opus><title>Decoded space</title></opus>`},
+		{"parts/a%20b.xml", `<opus><title>Literal percent20</title></opus>`},
+		{"parts/a/b.xml", `<opus><title>Decoded slash</title></opus>`},
+		{"parts/a%2Fb.xml", `<opus><title>Literal percent2F</title></opus>`},
+		{"part.xml", `<opus><title>Root part</title></opus>`},
+		{"parts", "regular file is not a directory reference"},
+		{"scores/parts/a b.xml", `<opus><title>Wrong primary directory</title></opus>`},
+		{"scores/part.xml", `<opus><title>Wrong encoded-dot base</title></opus>`},
+	}
+	entries := append([]input19Entry{{"scores/main.xml", f.partwise()}}, resources...)
+	b := input19Archive(t, input19Container(`<rootfile full-path="scores/main.xml"/>`), entries...)
+	r, err := musicxml.ImportMXL(bytes.NewReader(b))
+	require.NoError(t, err)
+	require.NotNil(t, r)
+	require.NotNil(t, r.Input)
+	got := r.Input.Links()
+	require.Len(t, got, len(cases))
+	for i, tc := range cases {
+		path := "/score-partwise/part-list/score-part/part-link"
+		if i > 0 {
+			path += "[" + strconv.Itoa(i+1) + "]"
+		}
+		path += "/@{http://www.w3.org/1999/xlink}href"
+		assert.Equal(t, "scores/main.xml", got[i].Address.Entry)
+		assert.Equal(t, path, got[i].Address.Path)
+		assert.Equal(t, tc.href, got[i].Href)
+		assert.Equal(t, tc.target, got[i].Target, "href %q", tc.href)
+		assert.Equal(t, tc.fragment, got[i].Fragment)
+		assert.Equal(t, tc.state, got[i].State, "href %q", tc.href)
+		assert.Equal(t, musicxml.CheckNotPerformed, got[i].Interpretation)
+		field := input19Field(t, r.Input, "scores/main.xml", path)
+		assert.Equal(t, new(tc.href), field.Text, "resolution must not rewrite the decoded source href")
+		assert.Equal(t, musicxml.PresencePresent, field.Presence)
+		if tc.state == musicxml.LinkInvalid {
+			assert.NotEmpty(t, got[i].Reason)
+		}
+	}
+	retained := map[string]string{}
+	for _, resource := range r.Input.Resources() {
+		retained[resource.Path] = string(resource.Data)
+	}
+	for _, want := range resources {
+		assert.Equal(t, want.data, retained[want.name], "literal resource names/bytes must not be URI-decoded or renamed")
 	}
 }

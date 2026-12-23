@@ -231,3 +231,42 @@ func TestInput19FidelityRelationshipsUseRealMarkersAndOwnedRelated(t *testing.T)
 		assert.Equal(t, before, r.Input.Fidelity(), "mutation of existing Related elements must not affect later getters")
 	})
 }
+
+// Compare public report facts without treating per-run subject/document IDs as
+// semantic values. In particular URI derivation must not rewrite raw verdicts,
+// findings, counts or locations to agree with the adapter's own InputLink.
+func input19SameRawBundle(t *testing.T, want validation.AssessmentBundle, got *validation.AssessmentBundle) {
+	t.Helper()
+	require.NotNil(t, got)
+	assert.Equal(t, want.ResourceCount(), got.ResourceCount())
+	assert.Equal(t, want.AdoptionCount(), got.AdoptionCount())
+	assert.Equal(t, want.EnumerationComplete(), got.EnumerationComplete())
+	report := func(want, got validation.Report) {
+		t.Helper()
+		axes := func(r validation.Report) []any {
+			return []any{r.Requested, r.Profile, r.Target, r.Syntax, r.Conformance, r.AssessmentComplete, r.Counts,
+				r.BlockingProblems, r.ModelFailures, r.DiagnosticsTruncated, r.InputComplete, r.Rules}
+		}
+		assert.Equal(t, axes(want), axes(got))
+		assert.Len(t, got.Context, len(want.Context))
+		require.Len(t, got.Findings, len(want.Findings))
+		facts := func(f validation.Finding) []any {
+			var related []string
+			for _, location := range f.Related {
+				related = append(related, location.Entry+"\x00"+location.Path)
+			}
+			return []any{f.Rule, f.Category, f.Outcome, f.Reason, f.Expected, f.Actual, f.Location.Entry, f.Location.Path, f.Location.Position, related}
+		}
+		for i, finding := range want.Findings {
+			assert.Equal(t, facts(finding), facts(got.Findings[i]))
+		}
+	}
+	report(want.PackageReport(), got.PackageReport())
+	for i := range want.ResourceCount() {
+		_, w, wok := want.ResourceReport(i)
+		_, g, gok := got.ResourceReport(i)
+		require.True(t, wok)
+		require.True(t, gok)
+		report(w, g)
+	}
+}
