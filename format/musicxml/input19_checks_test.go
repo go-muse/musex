@@ -1,0 +1,186 @@
+package musicxml_test
+
+import (
+	"errors"
+	"strconv"
+	"strings"
+	"testing"
+
+	"github.com/go-muse/musex/format/musicxml"
+
+	mx "github.com/go-muse/musicxml"
+	"github.com/go-muse/musicxml/validation"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+func input19InspectionOptions() mx.SourceOptions {
+	return mx.SourceOptions{
+		Profile: mx.ProfileSourceSemantics, Context: validation.ContextFamilySourceOrigins,
+		Dictionaries: &mx.DictionaryOptions{Source: mx.BundledDictionarySource(), Selections: []validation.DictionarySelection{
+			{Manifest: validation.DictionaryManifestSMuFL14Canonical, Relations: []validation.DictionaryRelation{validation.DictionaryRelationCanonicalName}},
+			{Manifest: validation.DictionaryManifestIPARepresentation2015Unicode13, Relations: []validation.DictionaryRelation{validation.DictionaryRelationIPARepresentation}},
+		}},
+	}
+}
+
+func TestInput19IndependentResourceFailureStillImports(t *testing.T) {
+	// Fixed public upstream witness, measured on the pinned merge. No threshold
+	// search, changed profile/budget, semantic surrogate, or Short skip.
+	text := `<opus version="4.0" xmlns:xlink="http://www.w3.org/1999/xlink">` + strings.Repeat(`<score xlink:href="score.xml"/>`, 6000) + `</opus>`
+	require.Len(t, text, 186070)
+	inspected, inspectionErr := mx.InspectXML(t.Context(), strings.NewReader(text), input19InspectionOptions())
+	var resource *validation.ResourceError
+	require.ErrorAs(t, inspectionErr, &resource)
+	assert.Equal(t, validation.BudgetKind("buffered-bytes"), resource.Kind)
+	assert.Equal(t, int64(64<<20), resource.Limit)
+	assert.Greater(t, resource.Used+resource.Requested, resource.Limit)
+	assert.True(t, inspected.Requested)
+	assert.False(t, inspected.AssessmentComplete)
+	loaded, err := mx.DecodeAssessed(t.Context(), strings.NewReader(text), mx.DecodeAssessmentOptions{SourceValues: true, Lenient: true})
+	require.NoError(t, err)
+	require.NotNil(t, loaded.Document)
+	assert.True(t, loaded.SourceLine.Satisfied())
+	assert.True(t, loaded.ModelLine.Satisfied())
+	require.NotNil(t, loaded.SourceValues)
+	assert.True(t, loaded.SourceValues.Complete)
+	r := input19XML(t, text)
+	input19OpusResult(t, r)
+	c := r.Input.Checks()
+	require.NotNil(t, c.SourceXML)
+	require.NotNil(t, c.LoadingXML)
+	require.NotNil(t, c.ModelXML)
+	assert.Nil(t, c.SourceMXL)
+	assert.Nil(t, c.LoadingMXL)
+	assert.Nil(t, c.ModelMXL)
+	assert.Equal(t, inspected.Syntax, c.SourceXML.Syntax)
+	assert.Equal(t, inspected.Conformance, c.SourceXML.Conformance)
+	assert.Equal(t, inspected.Counts, c.SourceXML.Counts)
+	assert.Equal(t, inspected.InputComplete, c.SourceXML.InputComplete)
+	assert.Equal(t, inspected.DiagnosticsTruncated, c.SourceXML.DiagnosticsTruncated)
+	assert.Equal(t, inspected.Terminal, c.SourceXML.Terminal)
+	assert.Len(t, c.SourceXML.Context, len(inspected.Context))
+	assert.True(t, c.LoadingXML.Satisfied())
+	assert.True(t, c.ModelXML.Satisfied())
+	assert.Equal(t, loaded.Conversion.State, c.Conversion.State)
+	assert.Len(t, r.Input.Links(), 6000)
+	assert.Equal(t, "/opus/score[6000]/@xlink:href", loaded.SourceValues.Links[5999].Location.Path)
+	f := input19Field(t, r.Input, "", "/opus/score[6000]/@{http://www.w3.org/1999/xlink}href")
+	if f.Origin == musicxml.OriginUnknown {
+		assert.NotEmpty(t, f.Reason)
+	}
+	var limitations []musicxml.InputAssessment
+	for _, a := range r.Input.Fidelity() {
+		if a.Reason == "source-assessment-resource-limit" {
+			limitations = append(limitations, a)
+		}
+	}
+	require.NotEmpty(t, limitations)
+	for _, a := range limitations {
+		assert.Contains(t, a.Limit, "buffered-bytes")
+		assert.Contains(t, a.Limit, "67108864")
+		assert.Contains(t, a.Limit, strconv.FormatInt(resource.Used, 10))
+		assert.Contains(t, a.Limit, strconv.FormatInt(resource.Requested, 10))
+		assert.NotEqual(t, musicxml.FidelityPreserved, a.State)
+	}
+}
+
+func TestInput19AssessmentRequestedAxesAndFailures(t *testing.T) {
+	t.Parallel()
+	input19Forms(t, `<opus/>`, func(t *testing.T, r *musicxml.Result, entry string) {
+		c := r.Input.Checks()
+		if entry == "" {
+			require.NotNil(t, c.SourceXML)
+			require.NotNil(t, c.LoadingXML)
+			require.NotNil(t, c.ModelXML)
+			assert.True(t, c.SourceXML.Requested)
+			assert.True(t, c.LoadingXML.Requested)
+			assert.True(t, c.ModelXML.Requested)
+			assert.Empty(t, c.SourceXML.Findings, "empty retained findings are still a requested report")
+			assert.Nil(t, c.SourceMXL)
+			assert.Nil(t, c.LoadingMXL)
+			assert.Nil(t, c.ModelMXL)
+		} else {
+			assert.Nil(t, c.SourceXML)
+			assert.Nil(t, c.LoadingXML)
+			assert.Nil(t, c.ModelXML)
+			require.NotNil(t, c.SourceMXL)
+			require.NotNil(t, c.LoadingMXL)
+			require.NotNil(t, c.ModelMXL)
+		}
+		assert.Nil(t, c.Projection)
+		for _, p := range []string{"source-syntax", "source-schema", "source-semantics"} {
+			input19Assessment(t, r.Input, entry, "", p)
+		}
+	})
+	r, err := musicxml.Import(&mx.OpusDocument{})
+	require.NoError(t, err)
+	c := r.Input.Checks()
+	assert.Nil(t, c.SourceXML)
+	assert.Nil(t, c.SourceMXL)
+	assert.Nil(t, c.LoadingXML)
+	assert.Nil(t, c.LoadingMXL)
+	assert.Nil(t, c.ModelXML)
+	assert.Nil(t, c.ModelMXL)
+	assert.Equal(t, validation.ConversionResult{}, c.Conversion)
+	assert.Nil(t, c.Projection)
+	for _, p := range []string{"source-syntax", "source-schema", "source-semantics"} {
+		for _, a := range input19Assessment(t, r.Input, "", "", p) {
+			assert.Equal(t, musicxml.FidelityNotPerformed, a.State)
+			assert.Contains(t, a.Reason, "model-input")
+		}
+	}
+	bad, err := musicxml.ImportXML(strings.NewReader(`<opus><score`))
+	require.ErrorIs(t, err, musicxml.ErrNotRead)
+	assert.Nil(t, bad)
+	var e *musicxml.Error
+	require.ErrorAs(t, err, &e)
+	require.NotNil(t, e.Input)
+	c = e.Input.Checks()
+	require.NotNil(t, c.SourceXML)
+	require.NotNil(t, c.LoadingXML)
+	assert.True(t, c.SourceXML.Requested)
+	assert.False(t, c.SourceXML.AssessmentComplete)
+	assert.Nil(t, c.ModelXML, "conversion never reached model assessment")
+	assert.NotEqual(t, musicxml.CheckPassed, c.Musex)
+	assert.Nil(t, e.Input.Document())
+}
+
+func TestInput19DiagnosticsTruncationIsNotValidity(t *testing.T) {
+	// A small source with 1100 invalid closed token fields exceeds the fixed
+	// 1000-finding quota without a huge document or altered budget.
+	text := `<opus xmlns:xlink="http://www.w3.org/1999/xlink">` + strings.Repeat(`<score xlink:href="a.xml" new-page="future"/>`, 1100) + `</opus>`
+	r := input19XML(t, text)
+	c := r.Input.Checks()
+	require.NotNil(t, c.SourceXML)
+	assert.True(t, c.SourceXML.DiagnosticsTruncated)
+	assert.False(t, c.SourceXML.Satisfied())
+	var incomplete bool
+	for _, a := range r.Input.Fidelity() {
+		if a.Address.Path == "" && a.State == musicxml.FidelityLimited && a.Reason != "" {
+			incomplete = true
+		}
+	}
+	assert.True(t, incomplete, "truncation must have document-level incompleteness evidence")
+	// Fixed configuration cannot exercise a failed pre-start call through the
+	// public Import API: it supplies neither caller cancellation nor options.
+	// No fake report/hook asserts coverage of that untriggerable path.
+}
+
+func TestInput19MandatoryAssessmentFailurePreservesTypedCause(t *testing.T) {
+	text := `<opus version="4.0" xmlns:xlink="http://www.w3.org/1999/xlink">` + strings.Repeat(`<score xlink:href="score.xml"/>`, 10000) + `</opus>`
+	r, err := musicxml.ImportXML(strings.NewReader(text))
+	require.ErrorIs(t, err, musicxml.ErrNotRead)
+	assert.Nil(t, r)
+	var resource *validation.ResourceError
+	require.ErrorAs(t, err, &resource)
+	assert.Equal(t, int64(64<<20), resource.Limit)
+	assert.Greater(t, resource.Used+resource.Requested, resource.Limit)
+	var e *musicxml.Error
+	require.ErrorAs(t, err, &e)
+	require.NotNil(t, e.Input)
+	assert.Contains(t, e.Limit, string(resource.Kind))
+	assert.NotEmpty(t, e.Reason)
+	assert.NotEqual(t, musicxml.CheckPassed, e.Input.Checks().Musex)
+	assert.True(t, errors.Is(err, musicxml.ErrNotRead))
+}

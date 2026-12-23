@@ -3,7 +3,7 @@ module github.com/go-muse/musex
 go 1.27.4
 
 require (
-	github.com/go-muse/musicxml v0.2.2
+	github.com/go-muse/musicxml v0.2.3-0.20261209144142-80aee7bbc9ba
 	github.com/stretchr/testify v1.11.1
 	golang.org/x/text v0.41.0
 )
