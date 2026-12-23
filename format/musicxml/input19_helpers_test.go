@@ -112,6 +112,16 @@ func input19Assessment(t *testing.T, in *musicxml.Input, entry, path, property s
 	return found
 }
 
+func input19FidelityState(t *testing.T, in *musicxml.Input, entry, path, property string, want musicxml.FidelityState) musicxml.InputAssessment {
+	t.Helper()
+	rows := input19Assessment(t, in, entry, path, property)
+	for _, row := range rows {
+		assert.Equal(t, want, row.State, "%s:%s %s", entry, path, property)
+		assert.Empty(t, row.Limit, "this property is not a resource refusal")
+	}
+	return rows[0]
+}
+
 // Mutate every populated exported branch, including nested interface payloads,
 // map values, locations, evidence causes, slices and byte storage. This never
 // reaches private implementation fields or synthesizes missing evidence.

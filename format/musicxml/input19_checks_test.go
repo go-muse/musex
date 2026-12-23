@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/go-muse/musex/format/musicxml"
+	"github.com/go-muse/musex/score"
 
 	mx "github.com/go-muse/musicxml"
 	"github.com/go-muse/musicxml/validation"
@@ -183,4 +184,50 @@ func TestInput19MandatoryAssessmentFailurePreservesTypedCause(t *testing.T) {
 	assert.NotEmpty(t, e.Reason)
 	assert.NotEqual(t, musicxml.CheckPassed, e.Input.Checks().Musex)
 	assert.True(t, errors.Is(err, musicxml.ErrNotRead))
+}
+
+func TestInput19FidelityRelationshipsUseRealMarkersAndOwnedRelated(t *testing.T) {
+	t.Parallel()
+	f := onePart(materialBar(c4("4", "quarter").withTie("start"), c4("4", "quarter").withTie("stop"),
+		c4("4", "quarter").withNotations(`<tied type="let-ring"/>`)))
+	input19Forms(t, f.partwise(), func(t *testing.T, r *musicxml.Result, entry string) {
+		relations := nrRelations(t, r.Notation)
+		require.Len(t, relations, 2)
+		assert.Equal(t, score.ResolutionResolved, relations[0].Endpoints.Resolution)
+		assert.Equal(t, score.ResolutionResolved, relations[0].Connection.Resolution)
+		assert.Equal(t, score.ResolutionUnavailable, relations[0].Membership.Resolution)
+		markers := nrMarkers(t, r.Notation)
+		require.Len(t, markers, 3)
+		want := []musicxml.InputAddress{
+			{Entry: entry, Path: "/score-partwise/part/measure/note/tie", Node: markers[0].Node},
+			{Entry: entry, Path: "/score-partwise/part/measure/note[2]/tie", Node: markers[1].Node},
+		}
+		for _, address := range want {
+			a := input19FidelityState(t, r.Input, entry, address.Path, "relationship", musicxml.FidelityLimited)
+			assert.Equal(t, address, a.Address)
+			assert.Equal(t, "note-relation-membership-unavailable", a.Reason)
+			assert.Equal(t, want, a.Related)
+		}
+		ring := musicxml.InputAddress{Entry: entry, Path: "/score-partwise/part/measure/note[3]/notations/tied", Node: markers[2].Node}
+		a := input19FidelityState(t, r.Input, entry, ring.Path, "relationship", musicxml.FidelityPreserved)
+		assert.Equal(t, []musicxml.InputAddress{ring}, a.Related)
+		assert.Empty(t, a.Reason)
+		assert.Equal(t, score.ResolutionResolved, relations[1].Connection.Resolution)
+		assert.Equal(t, score.ResolutionResolved, relations[1].Membership.Resolution)
+		before := r.Input.Fidelity()
+		rows := r.Input.Fidelity()
+		var paired []int
+		for i, row := range rows {
+			if row.Property == "relationship" && (row.Address.Path == want[0].Path || row.Address.Path == want[1].Path) {
+				paired = append(paired, i)
+			}
+		}
+		require.Len(t, paired, 2)
+		require.Len(t, rows[paired[0]].Related, 2)
+		rows[paired[0]].Related[0].Path = "/caller"
+		rows[paired[0]].Related[1].Entry = "caller.xml"
+		rows[paired[0]].Related[1].Node = 999
+		assert.Equal(t, want, rows[paired[1]].Related, "assessments returned together must not alias each other's populated Related")
+		assert.Equal(t, before, r.Input.Fidelity(), "mutation of existing Related elements must not affect later getters")
+	})
 }

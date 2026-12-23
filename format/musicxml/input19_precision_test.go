@@ -35,7 +35,14 @@ func TestInput19PrecisionEndToEnd(t *testing.T) {
 	input19Forms(t, text, func(t *testing.T, r *musicxml.Result, entry string) {
 		root := "/score-partwise/part/measure"
 		input19Number(t, input19Field(t, r.Input, entry, root+"/note/duration"), "1", "1")
-		input19Number(t, input19Field(t, r.Input, entry, root+"/note[2]/duration"), long, "100000000000000000001/100000000000000000000")
+		field := input19Field(t, r.Input, entry, root+"/note[2]/duration")
+		input19Number(t, field, long, "100000000000000000001/100000000000000000000")
+		assert.Equal(t, mx.ModelValueRounded, field.Model)
+		for _, property := range []string{"content", "number", "presence", "origin", "occurrence"} {
+			input19FidelityState(t, r.Input, entry, field.Address.Path, property, musicxml.FidelityPreserved)
+		}
+		projection := input19FidelityState(t, r.Input, entry, field.Address.Path, "model-projection", musicxml.FidelityTransformed)
+		assert.NotEmpty(t, projection.Reason)
 		a, b := material(t, r.Notation, "short"), material(t, r.Notation, "long")
 		assertMaterialTime(t, a, "0/1", "1/4", "1/4")
 		assertMaterialTime(t, b, "1/4", "100000000000000000001/400000000000000000000", "200000000000000000001/400000000000000000000")
@@ -183,25 +190,183 @@ func TestInput19NotationEqualityIncludesExactPitchOperands(t *testing.T) {
 func TestInput19RepeatedVisitsUseExactImmutableOperands(t *testing.T) {
 	t.Parallel()
 	const tiny = "0.00000000000000000001"
+	const length = "1.00000000000000000001"
 	f := onePart(form15Bar("A", form15Forward(), attributes(divisions("1")),
-		c4("1.00000000000000000001", "quarter").withAttrs(` id="a" attack="`+tiny+`"`), form15Backward(` times="2"`)))
+		c4(length, "quarter").withAttrs(` id="a" attack="`+tiny+`" release="`+tiny+`"`), form15Backward(` times="2"`)))
 	r := input19XML(t, f.partwise())
 	p, pd := form15Performance(t, r.Notation, musicxml.PerformanceOptions{})
 	local := form15Local(t, pd)
 	require.Len(t, local.Notes, 2)
 	assert.NotEqual(t, local.Notes[0].ID, local.Notes[1].ID)
 	assert.Equal(t, local.Notes[0].Note, local.Notes[1].Note)
-	for _, visit := range local.Notes {
-		v, err := p.NotePerformanceTime(visit.ID)
+	// The slightly overfull source measure has this exact length; each pass
+	// adds it again. The oracle uses decimal rational arithmetic, never floats.
+	duration := new(big.Rat).Quo(input19Rat(t, length), big.NewRat(4, 1))
+	adjustment := new(big.Rat).Quo(input19Rat(t, tiny), big.NewRat(4, 1))
+	check := func() {
+		t.Helper()
+		fresh, err := p.Data()
 		require.NoError(t, err)
-		require.NotNil(t, v.Attack)
-		assert.Equal(t, "1/400000000000000000000", v.Attack.String())
+		part := form15Local(t, fresh)
+		require.True(t, part.Complete)
+		require.NotNil(t, part.Duration)
+		input19Fraction(t, *part.Duration, new(big.Rat).Mul(duration, big.NewRat(2, 1)))
+		require.Len(t, part.Notes, 2)
+		for i, visit := range part.Notes {
+			start := new(big.Rat).Mul(duration, big.NewRat(int64(i), 1))
+			end := new(big.Rat).Add(start, duration)
+			require.NotNil(t, visit.Start)
+			require.NotNil(t, visit.End)
+			input19Fraction(t, *visit.Start, start)
+			input19Fraction(t, *visit.End, end)
+			assert.Equal(t, score.ResolutionResolved, visit.Timing.Resolution)
+			v, err := p.NotePerformanceTime(visit.ID)
+			require.NoError(t, err)
+			for _, bound := range []struct {
+				got  *fraction.Fraction
+				want *big.Rat
+			}{{v.WrittenStart, start}, {v.WrittenEnd, end}, {v.Attack, adjustment}, {v.Release, adjustment},
+				{v.Start, new(big.Rat).Add(start, adjustment)}, {v.End, new(big.Rat).Add(end, adjustment)}} {
+				require.NotNil(t, bound.got)
+				input19Fraction(t, *bound.got, bound.want)
+			}
+			assert.Equal(t, score.ResolutionResolved, v.Bounds.Resolution)
+		}
+		require.NotEmpty(t, part.Steps)
+		require.NotNil(t, part.Steps[0].Start)
+		input19Fraction(t, *part.Steps[0].Start, big.NewRat(0, 1))
+		elapsed := big.NewRat(0, 1)
+		for _, step := range part.Steps {
+			require.NotNil(t, step.Start)
+			require.NotNil(t, step.End)
+			input19Fraction(t, *step.Start, elapsed)
+			assert.False(t, step.End.Less(*step.Start))
+			elapsed = input19Rat(t, step.End.String())
+		}
+		assert.Zero(t, elapsed.Cmp(new(big.Rat).Mul(duration, big.NewRat(2, 1))))
 	}
+	check()
 	r.Input = new(musicxml.Input)
-	for _, visit := range local.Notes {
-		v, err := p.NotePerformanceTime(visit.ID)
+	r.Parts = nil
+	r.Score = nil
+	local.Notes[0].Start = new(fraction.FromInt(99))
+	local.Notes[1].End = new(fraction.FromInt(99))
+	local.Duration = new(fraction.FromInt(99))
+	check()
+}
+
+func TestInput19ExactPlaybackBoundaryChangesStateAndApplicability(t *testing.T) {
+	t.Parallel()
+	const offset = "1.00000000000000000001"
+	f := onePart(meas("1", form15Forward(), attributes(divisions("1"), timeSig("4", "4")),
+		`<sound pizzicato="no"/>`,
+		`<direction><direction-type><words>later</words></direction-type><sound pizzicato="yes"><offset>`+offset+`</offset></sound></direction>`,
+		c4("1", "quarter").withAttrs(` id="a"`), pitched("E", 4, "1", "quarter").withAttrs(` id="b"`),
+		pitched("G", 4, "1", "quarter").withAttrs(` id="c"`), form15Backward(` times="2"`)))
+	input19Forms(t, f.partwise(), func(t *testing.T, r *musicxml.Result, _ string) {
+		part := notationID(t, r.Notation, "P1")
+		data, err := r.Notation.PerformanceNotation(part)
 		require.NoError(t, err)
-		assert.Equal(t, "1/400000000000000000000", v.Attack.String())
+		var future score.StructureID
+		for _, declaration := range data.Declarations {
+			for _, field := range declaration.Fields {
+				if declaration.Kind == "sound" && field.Name == "@pizzicato" && field.Value != nil && field.Value.Flag != nil && *field.Value.Flag {
+					future = declaration.Node
+				}
+			}
+		}
+		require.NotZero(t, future)
+		p, pd := form15Performance(t, r.Notation, musicxml.PerformanceOptions{})
+		require.Len(t, form15Local(t, pd).Notes, 6)
+		check := func() {
+			t.Helper()
+			for _, tc := range []struct {
+				id     string
+				active bool
+			}{{"b", false}, {"c", true}} {
+				query := musicxml.PlaybackQuery{Part: part, Note: notationID(t, r.Notation, tc.id)}
+				context, err := r.Notation.SourcePlayback(query)
+				require.NoError(t, err)
+				perf17Flag(t, perf17Slot(t, context.State, "pizzicato").Value, tc.active)
+				app, err := r.Notation.PerformanceApplies(future, query)
+				require.NoError(t, err)
+				assert.Equal(t, new(tc.active), app.Reached)
+				assert.Equal(t, new(tc.active), app.Active)
+				for index, visit := range form15Local(t, pd).Notes {
+					if visit.Note != query.Note {
+						continue
+					}
+					replay, err := p.PlaybackForVisit(visit.ID, musicxml.PlaybackSelection{})
+					require.NoError(t, err)
+					perf17Flag(t, perf17Slot(t, replay.State, "pizzicato").Value, tc.active)
+					app, err = p.PerformanceApplies(future, visit.ID, musicxml.PlaybackSelection{})
+					require.NoError(t, err)
+					// On the second pass the previous pass's future declaration
+					// has been reached, even though the newly visited "no" reset
+					// now controls State. Applicability is not effective state.
+					reached := tc.active || index >= 3
+					assert.Equal(t, new(reached), app.Reached)
+					assert.Equal(t, new(reached), app.Active)
+				}
+			}
+			at := *material(t, r.Notation, "b").Time.Start
+			for _, tc := range []struct {
+				at   *big.Rat
+				want bool
+			}{
+				{big.NewRat(1, 4), false}, {new(big.Rat).Quo(input19Rat(t, offset), big.NewRat(4, 1)), true},
+			} {
+				x, err := fraction.FromBigRat(tc.at)
+				require.NoError(t, err)
+				q := musicxml.PlaybackQuery{Part: part, At: &musicxml.FormBoundary{Measure: at.Measure, Edge: "point", Offset: &x}}
+				context, err := r.Notation.SourcePlayback(q)
+				require.NoError(t, err)
+				perf17Flag(t, perf17Slot(t, context.State, "pizzicato").Value, tc.want)
+			}
+		}
+		check()
+		r.Input = nil
+		r.Parts = nil
+		for i := range data.Declarations {
+			data.Declarations[i].Fields = nil
+			data.Declarations[i].Position.Boundary = nil
+		}
+		check()
+	})
+}
+
+func TestInput19TieMatchingUsesExactPitchAndEnd(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name        string
+		first, last xnote
+		between     []any
+	}{
+		{"pitch", c4("1", "quarter").withAlter("0.5"), c4("1", "quarter").withAlter("0.50000000000000000001"), nil},
+		{"time", c4("1", "quarter"), c4("1", "quarter"), []any{forward("0.00000000000000000001", "1")}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			items := []any{attributes(divisions("1"), timeSig("4", "4")), tc.first.withTie("start").withAttrs(` id="a"`)}
+			items = append(items, tc.between...)
+			items = append(items, tc.last.withTie("stop").withAttrs(` id="b"`))
+			input19Forms(t, onePart(meas("1", items...)).partwise(), func(t *testing.T, r *musicxml.Result, _ string) {
+				relations := nrRelations(t, r.Notation)
+				require.Len(t, relations, 2, "distinct exact operands cannot form a complete tie through float equality")
+				for _, relation := range relations {
+					assert.Equal(t, musicxml.NoteRelationUnresolved, relation.Form)
+					assert.NotEqual(t, score.ResolutionResolved, relation.Endpoints.Resolution)
+					assert.Zero(t, relation.Start)
+					assert.Zero(t, relation.Stop)
+				}
+				_, pd := form15Performance(t, r.Notation, musicxml.PerformanceOptions{})
+				for _, tie := range form15Local(t, pd).Ties {
+					assert.NotEqual(t, score.ResolutionResolved, tie.Reading.Resolution)
+					assert.Nil(t, tie.Start)
+					assert.Nil(t, tie.Stop)
+				}
+			})
+		})
 	}
 }
 
@@ -250,7 +415,7 @@ func TestInput19ExactIntegerComparisonsInTransposeAndHarmony(t *testing.T) {
 	f := onePart(materialBar(`<attributes><transpose><diatonic>1</diatonic><chromatic>2.00000000000000000001</chromatic></transpose></attributes>`,
 		`<harmony><root><root-step>C</root-step><root-alter>1.00000000000000000001</root-alter></root><kind>major</kind></harmony>`,
 		c4("4", "quarter").withAttrs(` id="a"`), pitched("E", 4, "4", "quarter").withChord(), pitched("G", 4, "4", "quarter").withChord()))
-	input19Forms(t, f.partwise(), func(t *testing.T, r *musicxml.Result, _ string) {
+	input19Forms(t, f.partwise(), func(t *testing.T, r *musicxml.Result, entry string) {
 		transposes, err := r.Notation.Transposes(score.StructureScope{})
 		require.NoError(t, err)
 		require.Len(t, transposes, 1)
@@ -262,6 +427,7 @@ func TestInput19ExactIntegerComparisonsInTransposeAndHarmony(t *testing.T) {
 		require.NoError(t, err)
 		assert.Equal(t, musicxml.HarmonyUnavailable, comparison.Status)
 		assert.Equal(t, "unsupported-pitch", comparison.Reason, "nonintegral exact root alteration cannot become an integral sharp")
+		input19FidelityState(t, r.Input, entry, "/score-partwise/part/measure/harmony/root/root-alter", "interpretation", musicxml.FidelityUnavailable)
 	})
 }
 
