@@ -1,0 +1,251 @@
+package musicxml_test
+
+import (
+	"bytes"
+	"reflect"
+	"strings"
+	"testing"
+
+	"github.com/go-muse/musex/format/musicxml"
+
+	mx "github.com/go-muse/musicxml"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+func input19OpusResult(t *testing.T, r *musicxml.Result) {
+	t.Helper()
+	require.NotNil(t, r.Input)
+	assert.True(t, r.Input.IsSet())
+	assert.Equal(t, "opus", r.Input.Root())
+	assert.NotNil(t, r.Report)
+	assert.Nil(t, r.Notation)
+	assert.Nil(t, r.Parts)
+	assert.Nil(t, r.Score)
+	assert.Nil(t, r.Tracks())
+	assert.False(t, r.TempoMap.IsSet())
+	assert.Equal(t, musicxml.CheckPassed, r.Input.Checks().Musex)
+	for _, a := range input19Assessment(t, r.Input, r.Input.Entry(), "", "interpretation") {
+		assert.Equal(t, musicxml.FidelityNotApplicable, a.State)
+	}
+}
+
+func TestInput19OpusAllEntryPoints(t *testing.T) {
+	t.Parallel()
+	for _, text := range []string{`<opus/>`, `<opus><title/></opus>`, `<opus version="3.1" xmlns:xlink="http://www.w3.org/1999/xlink"><title>Collection</title><opus><title>Nested</title><score xlink:href="a.xml#one" xlink:type="simple" xlink:role="urn:role" xlink:title="First" xlink:show="replace" xlink:actuate="onRequest" new-page="no"/></opus><score xlink:href="a.xml#one"/><score xlink:href="a.xml#two"/></opus>`} {
+		t.Run(text, func(t *testing.T) {
+			t.Parallel()
+			input19Forms(t, text, func(t *testing.T, r *musicxml.Result, _ string) {
+				input19OpusResult(t, r)
+				if strings.Contains(text, "Nested") {
+					d, ok := mx.AsOpusDocument(r.Input.Document())
+					require.True(t, ok)
+					require.Len(t, d.Content, 3)
+					require.NotNil(t, d.Content[0].Opus)
+					assert.Equal(t, new("Nested"), d.Content[0].Opus.Title)
+					assert.Equal(t, "a.xml#one", d.Content[0].Opus.Content[0].Score.Href)
+					assert.Equal(t, new("3.1"), d.Version)
+					links := r.Input.Links()
+					require.Len(t, links, 3)
+					assert.Equal(t, "one", links[0].Fragment)
+					assert.Equal(t, "two", links[2].Fragment)
+				}
+			})
+			r, err := musicxml.Import(decodeText(t, text))
+			require.NoError(t, err)
+			input19OpusResult(t, r)
+			assert.Equal(t, musicxml.InputModel, r.Input.Kind())
+			if strings.Contains(text, "Nested") {
+				doc, ok := mx.AsOpusDocument(r.Input.Document())
+				require.True(t, ok)
+				require.Len(t, doc.Content, 3)
+				require.NotNil(t, doc.Content[0].Opus)
+				s := doc.Content[0].Opus.Content[0].Score
+				require.NotNil(t, s)
+				assert.Equal(t, "a.xml#one", s.Href)
+				assert.Equal(t, new("First"), s.Title)
+				assert.Equal(t, new("urn:role"), s.Role)
+				assert.Equal(t, new("replace"), s.Show)
+				assert.Equal(t, new("onRequest"), s.Actuate)
+				links := r.Input.Links()
+				require.Len(t, links, 3)
+				assert.NotEqual(t, links[0].Address.Path, links[1].Address.Path)
+				assert.Equal(t, "one", links[0].Fragment)
+				assert.Equal(t, "two", links[2].Fragment)
+			}
+		})
+	}
+}
+
+func TestInput19ArchiveDeclarationsResourcesAndFields(t *testing.T) {
+	t.Parallel()
+	const primary = `<opus xmlns:xlink="http://www.w3.org/1999/xlink"><score xlink:href="child.xml#one"/><score xlink:href="child.xml#one"/><score xlink:href="absent.xml"/><score xlink:href="../../escape.xml"/><score xlink:href="https://example.invalid/never-fetch.xml#f"/></opus>`
+	container := input19Container(`<rootfile full-path="scores/main.xml"/><rootfile full-path="alternate.xml" media-type=""/><rootfile full-path="print.pdf" media-type="application/pdf"/><rootfile full-path="audio.ogg" media-type="audio/ogg"/>`)
+	b := input19Archive(t, container, input19Entry{"audio.ogg", "audio\x00bytes"}, input19Entry{"alternate.xml", `<opus><title>Alternate</title></opus>`}, input19Entry{"print.pdf", "%PDF-\x00all bytes"}, input19Entry{"scores/child.xml", `<opus/>`}, input19Entry{"scores/main.xml", primary}, input19Entry{"mimetype", "application/vnd.recordare.musicxml"})
+	r, err := musicxml.ImportMXL(bytes.NewReader(b))
+	require.NoError(t, err)
+	input19OpusResult(t, r)
+	assert.Equal(t, "scores/main.xml", r.Input.Entry())
+	roots := r.Input.RootFiles()
+	require.Len(t, roots, 4)
+	assert.Equal(t, "scores/main.xml", roots[0].FullPath)
+	assert.Nil(t, roots[0].MediaType)
+	require.NotNil(t, roots[1].MediaType)
+	assert.Empty(t, *roots[1].MediaType)
+	resources := r.Input.Resources()
+	var names []string
+	got := map[string]string{}
+	for _, resource := range resources {
+		names = append(names, resource.Path)
+		got[resource.Path] = string(resource.Data)
+	}
+	assert.Equal(t, []string{"audio.ogg", "alternate.xml", "print.pdf", "scores/child.xml"}, names)
+	assert.Equal(t, map[string]string{"audio.ogg": "audio\x00bytes", "alternate.xml": `<opus><title>Alternate</title></opus>`, "print.pdf": "%PDF-\x00all bytes", "scores/child.xml": `<opus/>`}, got)
+	for i, root := range roots {
+		path := "/container/rootfiles/rootfile"
+		if i > 0 {
+			path += "[" + string(rune('1'+i)) + "]"
+		}
+		for _, slot := range []string{"FullPath", "MediaType"} {
+			attribute := "@full-path"
+			if slot == "MediaType" {
+				attribute = "@media-type"
+			}
+			f := input19Field(t, r.Input, "META-INF/container.xml", path+"/"+attribute)
+			assert.Equal(t, "MXLRootFile", f.OwnerType)
+			assert.Equal(t, slot, f.Field)
+			assert.Zero(t, f.Address.Node)
+			assert.Nil(t, f.Lexical)
+			assert.Nil(t, f.Number)
+			assert.Nil(t, f.EffectiveNumber)
+			if slot == "FullPath" {
+				require.NotNil(t, f.Text)
+				assert.Equal(t, root.FullPath, *f.Text)
+			} else if root.MediaType == nil {
+				assert.Equal(t, musicxml.PresenceAbsent, f.Presence)
+				assert.Nil(t, f.Text)
+				assert.Equal(t, musicxml.OriginUnknown, f.Origin)
+				assert.Equal(t, "absent", f.Reason)
+				assert.Equal(t, musicxml.DefaultDescription, f.Default)
+				assert.Equal(t, new("application/vnd.recordare.musicxml+xml"), f.EffectiveText)
+			} else {
+				assert.Equal(t, musicxml.PresencePresent, f.Presence)
+				assert.Equal(t, root.MediaType, f.Text)
+				assert.Equal(t, musicxml.DefaultNone, f.Default)
+			}
+			if f.Origin != musicxml.OriginUnknown {
+				require.NotNil(t, f.OriginEvidence)
+			}
+			for _, property := range []string{"content", "presence", "origin", "occurrence"} {
+				input19Assessment(t, r.Input, "META-INF/container.xml", path+"/"+attribute, property)
+			}
+		}
+	}
+	fields := r.Input.Fields()
+	require.GreaterOrEqual(t, len(fields), 8)
+	for i := 0; i < 8; i++ {
+		assert.Equal(t, "META-INF/container.xml", fields[i].Address.Entry)
+		assert.Equal(t, []string{"FullPath", "MediaType"}[i%2], fields[i].Field)
+	}
+	links := r.Input.Links()
+	require.Len(t, links, 5)
+	for i, state := range []musicxml.InputLinkState{musicxml.LinkAvailable, musicxml.LinkAvailable, musicxml.LinkMissing, musicxml.LinkInvalid, musicxml.LinkExternal} {
+		assert.Equal(t, state, links[i].State)
+		assert.NotEqual(t, musicxml.CheckPassed, links[i].Interpretation)
+		if i < 2 {
+			assert.Equal(t, "scores/child.xml", links[i].Target)
+			assert.Equal(t, "one", links[i].Fragment)
+		}
+	}
+	assert.NotEqual(t, links[0].Address, links[1].Address)
+	_, ok := r.Input.Field(musicxml.InputAddress{Entry: "print.pdf"})
+	assert.False(t, ok)
+	input19Assessment(t, r.Input, "print.pdf", "", "content")
+	// Envelope getters, container fields, and source evidence are all distinct.
+	*roots[1].MediaType = "caller"
+	roots[0].FullPath = "changed"
+	*freshStringPointer(t, input19Field(t, r.Input, "META-INF/container.xml", "/container/rootfiles/rootfile[2]/@media-type").Text) = "field mutation"
+	resources[0].Data[0] = 'X'
+	assert.Equal(t, "scores/main.xml", r.Input.RootFiles()[0].FullPath)
+	assert.Equal(t, "", *r.Input.RootFiles()[1].MediaType)
+	assert.Equal(t, "", *input19Field(t, r.Input, "META-INF/container.xml", "/container/rootfiles/rootfile[2]/@media-type").Text)
+	assert.Equal(t, byte('a'), r.Input.Resources()[0].Data[0])
+	control, err := musicxml.ImportMXL(bytes.NewReader(b), musicxml.WithReport(false))
+	require.NoError(t, err)
+	assert.True(t, r.Input.Equal(control.Input), "WithReport does not affect the MXL snapshot")
+	checks := r.Input.Checks()
+	assert.Positive(t, input19Damage(reflect.ValueOf(&checks)))
+	links = r.Input.Links()
+	assert.Positive(t, input19Damage(reflect.ValueOf(links)))
+	assert.True(t, r.Input.Equal(control.Input), "MXL bundles, nested evidence and links must be owned deeply")
+}
+
+func freshStringPointer(t *testing.T, p *string) *string { t.Helper(); require.NotNil(t, p); return p }
+
+func TestInput19FirstRootRefusalHasNoFallback(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct{ name, root, attribute string }{
+		{"missing", `full-path="missing.xml"`, "full-path"},
+		{"unsafe", `full-path="../bad.xml"`, "full-path"},
+		{"PDF primary", `full-path="print.pdf" media-type="application/pdf"`, "media-type"},
+		{"empty media", `full-path="main.xml" media-type=""`, "media-type"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			b := input19Archive(t, input19Container(`<rootfile `+tc.root+`/><rootfile full-path="valid.xml"/>`), input19Entry{"valid.xml", `<opus/>`}, input19Entry{"main.xml", `<opus/>`}, input19Entry{"print.pdf", "%PDF"})
+			r, err := musicxml.ImportMXL(bytes.NewReader(b))
+			require.ErrorIs(t, err, musicxml.ErrNotRead)
+			assert.Nil(t, r)
+			var e *musicxml.Error
+			require.ErrorAs(t, err, &e)
+			require.NotNil(t, e.Input)
+			require.NotNil(t, e.Field)
+			assert.Equal(t, "META-INF/container.xml", e.Field.Address.Entry)
+			assert.Equal(t, "/container/rootfiles/rootfile/@"+tc.attribute, e.Field.Address.Path)
+			assert.NotNil(t, e.Unwrap())
+		})
+	}
+	broken := input19Archive(t, "not XML", input19Entry{"valid.xml", `<opus/>`})
+	r, err := musicxml.ImportMXL(bytes.NewReader(broken))
+	require.ErrorIs(t, err, musicxml.ErrNotRead)
+	assert.Nil(t, r)
+	var e *musicxml.Error
+	require.ErrorAs(t, err, &e)
+	if e.Field != nil {
+		assert.NotContains(t, e.Field.Address.Path, "rootfile[", "whole-container failure has no invented index")
+	}
+}
+
+func TestInput19UnresolvedLinksAndRootRelativePartLink(t *testing.T) {
+	t.Parallel()
+	opus := input19XML(t, `<opus xmlns:xlink="http://www.w3.org/1999/xlink"><score xlink:href="local.xml#f"/></opus>`)
+	links := opus.Input.Links()
+	require.Len(t, links, 1)
+	assert.Equal(t, musicxml.LinkUnresolved, links[0].State)
+	assert.Equal(t, "f", links[0].Fragment)
+	assert.Equal(t, musicxml.CheckNotPerformed, links[0].Interpretation)
+	f := onePart(materialBar(c4("4", "quarter")))
+	f.scoreParts = []string{scorePart("P1", "Part", `<part-link xmlns:xlink="http://www.w3.org/1999/xlink" xlink:href="parts/part.xml#solo"/>`)}
+	b := input19Archive(t, input19Container(`<rootfile full-path="scores/main.xml"/>`), input19Entry{"scores/main.xml", f.partwise()}, input19Entry{"parts/part.xml", `<opus/>`})
+	r, err := musicxml.ImportMXL(bytes.NewReader(b))
+	require.NoError(t, err)
+	links = r.Input.Links()
+	require.Len(t, links, 1)
+	assert.Equal(t, "part-link", links[0].Element)
+	assert.Equal(t, "parts/part.xml", links[0].Target)
+	assert.Equal(t, "solo", links[0].Fragment)
+	assert.Equal(t, musicxml.LinkAvailable, links[0].State)
+	assert.Equal(t, musicxml.CheckNotPerformed, links[0].Interpretation)
+}
+
+func TestInput19MXLMetadataResourceBound(t *testing.T) {
+	container := input19Container(`<rootfile full-path="main.xml"/>`) + strings.Repeat(" ", 1<<20)
+	b := input19Archive(t, container, input19Entry{"main.xml", `<opus/>`})
+	r, err := musicxml.ImportMXL(bytes.NewReader(b))
+	require.ErrorIs(t, err, musicxml.ErrNotRead)
+	assert.Nil(t, r)
+	var e *musicxml.Error
+	require.ErrorAs(t, err, &e)
+	assert.NotEmpty(t, e.Reason)
+	assert.Contains(t, e.Limit, "1048576")
+}
