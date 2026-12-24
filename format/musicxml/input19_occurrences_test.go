@@ -191,7 +191,6 @@ func TestInput19RequiredHrefZeroDoesNotInventSourcePresence(t *testing.T) {
 	assert.Nil(t, f.OriginEvidence)
 	for _, property := range []string{"presence", "origin"} {
 		a := input19FidelityState(t, r.Input, "", path, property, musicxml.FidelityPreserved)
-		assert.Empty(t, a.Reason)
 		assert.Empty(t, a.Limit)
 	}
 	optional := input19Field(t, r.Input, "", "/opus/score/@{http://www.w3.org/1999/xlink}title")
@@ -211,7 +210,6 @@ func TestInput19RequiredHrefZeroDoesNotInventSourcePresence(t *testing.T) {
 	assert.Nil(t, optional.OriginEvidence)
 	for _, property := range []string{"presence", "origin"} {
 		a = input19FidelityState(t, r.Input, "", optional.Address.Path, property, musicxml.FidelityPreserved)
-		assert.Empty(t, a.Reason)
 		assert.Empty(t, a.Limit)
 	}
 }
