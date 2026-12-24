@@ -21,7 +21,32 @@ for _, e := range res.Report.ByKind(musicxml.EntryLoss) {
 
 ## Input
 
-A document can come in four forms: already parsed by [go-muse/musicxml](https://github.com/go-muse/musicxml), as an uncompressed `.musicxml` stream, as a compressed `.mxl` stream, or as a file path, where the extension `.mxl` in any letter case means a compressed file. Both kinds of MusicXML score are read: score-partwise, written part by part, and score-timewise, written measure by measure. Equal content gives the same result in both. An opus, a collection of scores, is not imported. The package never reads XML itself: parsing belongs to go-muse/musicxml, whose package is also named musicxml and is usually imported as `gomusicxml`.
+A document can come in four forms: already parsed by [go-muse/musicxml](https://github.com/go-muse/musicxml), as an uncompressed `.musicxml` stream, as a compressed `.mxl` stream, or as a file path, where the extension `.mxl` in any letter case means a compressed file. Both kinds of MusicXML score are read: score-partwise, written part by part, and score-timewise, written measure by measure. Equivalent scores have the same executable projection while their source paths remain distinct. An Opus collection, including an empty one, returns Input and a non-nil Report without Notation, parts, a score, or a tempo map. The package never reads XML itself: parsing belongs to go-muse/musicxml, whose package is also named musicxml and is usually imported as `gomusicxml`.
+
+### Exact source facts
+
+Every success includes `Result.Input`, an immutable snapshot with independently
+editable getter results. `Fields` and `Field` expose canonical entry/path
+addresses, decoded text or exact rational numbers, source spelling when known,
+presence, occurrence origin, and effective defaults. XML and MXL numbers are
+bound before model copies and remain exact in musical arithmetic and deferred
+readers. The existing raw MusicXML DTOs retain their generated numeric types.
+A supplied model records its current values; its earlier XML spelling cannot be
+recovered.
+
+`Checks` keeps independent source inspection, assessed loading, model validation,
+conversion, and projection evidence. `Fidelity` distinguishes preservation,
+transformation, limitations, and unavailable or inapplicable interpretation.
+An incomplete report does not prove validity. `WithReport(false)` leaves this
+snapshot and exact musical state available. An import refusal may retain a
+partial snapshot in `Error.Input`, with the implicated `Field`, `Reason`,
+`Limit`, and related addresses.
+
+For MXL, `RootFiles` preserves declaration order and `Resources` returns ordinary
+non-primary resource bytes. The first declared rootfile is mandatory; the
+adapter does not fall back to another rendition. `Links` distinguishes local,
+missing, invalid, external, and unresolved targets without external fetching.
+Local `part-link` paths resolve from the ZIP root.
 
 ## What becomes a track
 

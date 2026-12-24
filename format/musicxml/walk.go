@@ -63,6 +63,7 @@ var typeTable = sync.OnceValue(func() map[reflect.Type]*typeMeta {
 	table := make(map[reflect.Type]*typeMeta)
 	collectTypes(reflect.TypeFor[gomusicxml.ScorePartwise](), table)
 	collectTypes(reflect.TypeFor[gomusicxml.ScoreTimewise](), table)
+	collectTypes(reflect.TypeFor[gomusicxml.OpusDocument](), table)
 	return table
 })
 

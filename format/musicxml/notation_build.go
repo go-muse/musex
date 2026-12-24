@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strconv"
 
+	"github.com/go-muse/musex/common/fraction"
 	"github.com/go-muse/musex/score"
 	"github.com/go-muse/musex/track"
 
@@ -15,6 +16,8 @@ import (
 // sourceElement records the parsed model's tree, including choice order. It
 // exists only while importing; no reflection value escapes into Notation.
 type sourceElement struct {
+	exact        exactInput
+	inputFields  map[string]InputField
 	checked      *checkedTime
 	measure      int
 	name         string
@@ -328,6 +331,10 @@ func (b *notationBuilder) finish(doc gomusicxml.Document, im *importer, res *Res
 		rootName = "score-timewise"
 	}
 	b.root = sourceTree(rootName, reflect.ValueOf(doc), nil, []SourceStep{{Element: rootName, Ordinal: 1}}, &b.elements)
+	for _, e := range b.elements {
+		e.inputFields = im.cfg.inputFields
+		e.exact = im.cfg.exact
+	}
 	for _, in := range im.doc.parts {
 		b.parts[in.scorePart.ID] = &notationPart{input: in, voices: make(map[string]score.StructureID), layers: make(map[int]score.StructureID), staves: make(map[uint64]score.StructureID), measures: make(map[int]*sourceElement), notes: make(map[noteAddress]*sourceElement), count: new(uint64(1))}
 	}
@@ -427,6 +434,41 @@ func (b *notationBuilder) finish(doc gomusicxml.Document, im *importer, res *Res
 	}
 	b.state.structure = structure
 	b.state.index()
+	b.state.exactDivisions = make(map[score.StructureID]fraction.Fraction)
+	b.state.exactPitches = make(map[score.StructureID]string)
+	for _, e := range b.elements {
+		if e.name == "divisions" {
+			if f, err := e.exactNumber("#text"); err == nil {
+				b.state.exactDivisions[e.id] = f
+			}
+		}
+		if e.name == "note" {
+			v := "0/1"
+			if p := e.child("pitch"); p != nil {
+				if a := p.child("alter"); a != nil {
+					f, err := a.exactNumber("#text")
+					if err == nil {
+						v = f.String()
+					} else {
+						v = "unavailable"
+					}
+				}
+			}
+			b.state.exactPitches[e.id] = v
+		}
+	}
+	// Store mathematical values in structural field order, independently of lexical Input data.
+	slots, _ := catalogueInput(doc)
+	for _, slot := range slots {
+		if !slot.numeric {
+			continue
+		}
+		f := im.cfg.inputFields[slot.path]
+		if f.EffectiveNumber != nil {
+			b.state.exactValues = append(b.state.exactValues, slot.path+"="+f.EffectiveNumber.Numerator+"/"+f.EffectiveNumber.Denominator)
+		}
+	}
+	b.inputCarriers(im.cfg.snapshot)
 	return &Notation{state: b.state}, nil
 }
 func (b *notationBuilder) assignPart(e *sourceElement, p *notationPart) {

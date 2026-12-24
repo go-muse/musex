@@ -3,8 +3,6 @@ package musicxml
 import (
 	"errors"
 	"math"
-	"math/big"
-	"strconv"
 
 	"github.com/go-muse/musex/alteration"
 	"github.com/go-muse/musex/cents"
@@ -19,49 +17,12 @@ import (
 	"github.com/go-muse/musex/tuplet"
 )
 
-// errNotFinite is the cause of a decimal value of the document that is not a
-// finite number.
-var errNotFinite = errors.New("format/musicxml: value is not a finite number")
-
 // errNotPositive is the cause of divisions or a duration that is not
 // positive.
 var errNotPositive = errors.New("format/musicxml: value is not positive")
 
 // errNegative is the cause of a negative tempo of a sound.
 var errNegative = errors.New("format/musicxml: value is negative")
-
-// decimal converts a decimal value of the document, which go-muse/musicxml
-// keeps as a float64, to the exact fraction of its shortest decimal text that
-// reads back as the same float64: 0.5 is 1/2 and 0.1 is 1/10. It returns
-// ErrInconsistent for a value that is not finite and ErrOutOfRange for a value
-// outside the range of common/fraction.
-func decimal(x float64) (fraction.Fraction, error) {
-	if math.IsNaN(x) || math.IsInf(x, 0) {
-		return fraction.Fraction{}, refuse(ErrInconsistent, errNotFinite)
-	}
-	r, ok := new(big.Rat).SetString(strconv.FormatFloat(x, 'g', -1, 64))
-	if !ok {
-		return fraction.Fraction{}, refuse(ErrInconsistent, errNotFinite)
-	}
-	f, err := fraction.FromBigRat(r)
-	if err != nil {
-		return fraction.Fraction{}, refuse(ErrOutOfRange, err)
-	}
-	return f, nil
-}
-
-// positiveDecimal is decimal for divisions and durations, which also must be
-// positive.
-func positiveDecimal(x float64) (fraction.Fraction, error) {
-	f, err := decimal(x)
-	if err != nil {
-		return f, err
-	}
-	if f.Sign() <= 0 {
-		return fraction.Fraction{}, refuse(ErrInconsistent, errNotPositive)
-	}
-	return f, nil
-}
 
 // toInt converts an integer of the document to int; it returns ErrOutOfRange
 // for a value outside int.

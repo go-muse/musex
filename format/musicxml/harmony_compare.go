@@ -98,7 +98,7 @@ func (r *Result) CompareHarmony(id HarmonyID, sel ...HarmonySelection) (*Harmony
 			res.Analysis = analysis
 		}
 	}
-	chord, reason := parseHarmony(mark.source)
+	chord, reason := mark.chord, mark.chordReason
 	if reason != "" {
 		res.Reason = reason
 		return res, nil

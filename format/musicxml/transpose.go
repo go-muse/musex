@@ -2,10 +2,8 @@ package musicxml
 
 import (
 	"cmp"
-	"math"
 	"math/big"
 	"slices"
-	"strconv"
 
 	"github.com/go-muse/musex/common/fraction"
 	"github.com/go-muse/musex/letter"
@@ -49,8 +47,8 @@ func (tr *transposition) identity(l letter.Letter, withOctave bool) bool {
 // applicable (П-26в): a chromatic that is not an integer, a missing diatonic
 // with a chromatic that is not a multiple of 12, or a change of an alteration
 // by more than 2.
-func transpositionOf(t *gomusicxml.Transpose) *transposition {
-	c, ok := integerOf(float64(t.Chromatic))
+func transpositionOf(t *gomusicxml.Transpose, exact exactInput) *transposition {
+	c, ok := exact.integer(t, "Chromatic")
 	if !ok {
 		return nil
 	}
@@ -94,42 +92,28 @@ func transpositionOf(t *gomusicxml.Transpose) *transposition {
 	return tr
 }
 
-// integerOf returns the integer value of the decimal value x of the document,
-// read by its shortest decimal text (П-33), and false when x is not a finite
-// integer.
-func integerOf(x float64) (*big.Int, bool) {
-	if math.IsNaN(x) || math.IsInf(x, 0) {
-		return nil, false
-	}
-	r, ok := new(big.Rat).SetString(strconv.FormatFloat(x, 'g', -1, 64))
-	if !ok || !r.IsInt() {
-		return nil, false
-	}
-	return new(big.Int).Set(r.Num()), true
-}
-
 // nonOctave reports whether the transpose t is not an octave transposition: a
 // diatonic other than 0, or a chromatic other than 0, including one that is
 // not finite (П-26г).
-func nonOctave(t *gomusicxml.Transpose) bool {
+func nonOctave(t *gomusicxml.Transpose, exact exactInput) bool {
 	if t.Diatonic != nil && *t.Diatonic != 0 {
 		return true
 	}
-	c := float64(t.Chromatic)
-	return c != 0 || math.IsNaN(c)
+	c, err := exact.number(t, "Chromatic")
+	return err != nil || c.Sign() != 0
 }
 
 // applicable reports whether every transpose of the part in is applicable
 // (П-26в): the look at the transpositions of a part before its measures
 // (КР-MX-26в). It gives no refusals and no entries.
-func applicable(in *partInput) bool {
+func applicable(in *partInput, exact exactInput) bool {
 	for _, m := range in.measures {
 		for _, c := range m.content {
 			if c.Attributes == nil {
 				continue
 			}
 			for i := range c.Attributes.Transpose {
-				if transpositionOf(&c.Attributes.Transpose[i]) == nil {
+				if transpositionOf(&c.Attributes.Transpose[i], exact) == nil {
 					return false
 				}
 			}

@@ -135,7 +135,7 @@ func (mw *measureWalk) keyElement(b *block, source *gomusicxml.Key, at where) er
 		}
 		at.staff = staff
 	}
-	signature, known := keySignatureOf(source)
+	signature, known := keySignatureOf(source, mw.im.cfg.exact)
 	mw.ms.keys = append(mw.ms.keys, pendingKey{source: source, at: at, signature: signature, known: known})
 	// Source preserves the complete parsed key even when its normalized
 	// signature is unavailable; that state is exposed by Signature and KeyAt.

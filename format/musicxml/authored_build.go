@@ -86,7 +86,7 @@ func (b *notationBuilder) authoredPosition(e, owner *sourceElement) FormPosition
 		if off := owner.child("offset"); off != nil {
 			if owner.checked == nil || point == nil {
 				point = nil
-			} else if delta, err := notationDuration(off.value, owner.checked.divisions); err != nil {
+			} else if delta, err := notationDuration(off, owner.checked.divisions); err != nil {
 				point = nil
 			} else if sum, err := point.Offset.Add(delta); err != nil {
 				point = nil

@@ -37,20 +37,20 @@ func (b *notationBuilder) measure(e *sourceElement, p *notationPart, ordinal int
 
 }
 
-func decimalNumber(v reflect.Value) (fraction.Fraction, error) {
-	v = scalar(v)
+func decimalNumber(e *sourceElement) (fraction.Fraction, error) {
+	v := scalar(e.value)
 	if v.IsValid() {
 		if v.Kind() == reflect.Struct {
 			v = scalar(v.FieldByName("Value"))
 		}
 		if v.IsValid() && (v.Kind() == reflect.Float64 || v.Kind() == reflect.Float32) {
-			return decimal(v.Float())
+			return e.exactNumber("#text")
 		}
 	}
 	return fraction.Fraction{}, ErrNotation
 }
-func notationDuration(v reflect.Value, div fraction.Fraction) (fraction.Fraction, error) {
-	d, err := decimalNumber(v)
+func notationDuration(e *sourceElement, div fraction.Fraction) (fraction.Fraction, error) {
+	d, err := decimalNumber(e)
 	if err != nil {
 		return d, err
 	}
@@ -141,7 +141,7 @@ func (b *notationBuilder) musical(e *sourceElement, parent score.StructureID, p 
 	if e.name == "direction" || e.name == "sound" {
 		off := e.child("offset")
 		if off != nil {
-			if d, err := notationDuration(off.value, div); err == nil && e.point != nil {
+			if d, err := notationDuration(off, div); err == nil && e.point != nil {
 				v, err := base.Offset.Add(d)
 				if err == nil {
 					e.point.Offset = v
@@ -157,7 +157,7 @@ func (b *notationBuilder) musical(e *sourceElement, parent score.StructureID, p 
 	}
 	if e.name == "offset" {
 		var value *fraction.Fraction
-		if d, err := notationDuration(e.value, div); err == nil {
+		if d, err := notationDuration(e, div); err == nil {
 			value = new(d)
 		} else {
 			b.problem(e, "position-unavailable")

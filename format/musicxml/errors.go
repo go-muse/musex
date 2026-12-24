@@ -20,8 +20,7 @@ var (
 	// file system or of go-muse/musicxml, which the refusal holds as its
 	// Cause.
 	ErrNotRead = errors.New("format/musicxml: document not read")
-	// ErrUnsupportedKind reports a document kind that is not imported, such as
-	// an opus.
+	// ErrUnsupportedKind reports an unknown document implementation.
 	ErrUnsupportedKind = errors.New("format/musicxml: unsupported document kind")
 	// ErrInconsistent reports a document whose content that the import reads
 	// contradicts itself: the references of the parts, the divisions, the
@@ -61,6 +60,11 @@ const refusedText = "format/musicxml: import refused"
 // Kind is read with errors.AsType[*Error] and its Kind field, which names the
 // refusal unambiguously; errors.Is also finds the kind and the cause.
 type Error struct {
+	Input   *Input
+	Field   *InputField
+	Reason  string
+	Limit   string
+	Related []InputAddress
 	// Kind is the kind of the refusal: exactly one of the twelve Err values.
 	Kind error
 	// Place is the address of the refusal: the zero Place when the kind names

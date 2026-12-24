@@ -2,7 +2,6 @@ package musicxml
 
 import (
 	"cmp"
-	"math"
 	"slices"
 
 	"github.com/go-muse/musex/common/fraction"
@@ -283,7 +282,7 @@ type relationContext struct {
 	cue         bool
 	step        string
 	octave      uint64
-	alter       float64
+	alter       string
 }
 
 func (b *notationBuilder) noteRelationContext(note score.StructureID) (relationContext, bool) {
@@ -293,10 +292,17 @@ func (b *notationBuilder) noteRelationContext(note score.StructureID) (relationC
 		return k, false
 	}
 	k.step, k.octave = string(m.Pitch.Step), uint64(m.Pitch.Octave)
-	if m.Pitch.Alter != nil {
-		k.alter = float64(*m.Pitch.Alter)
+	k.alter = "0/1"
+	if p := e.child("pitch"); p != nil {
+		if a := p.child("alter"); a != nil {
+			f, err := a.exactNumber("#text")
+			if err != nil {
+				return k, false
+			}
+			k.alter = f.String()
+		}
 	}
-	return k, !math.IsNaN(k.alter) && !math.IsInf(k.alter, 0)
+	return k, true
 }
 func (b *notationBuilder) graceAttachment(g *GraceNotation, mains []*sourceElement) {
 	own := b.byNode[g.Note]

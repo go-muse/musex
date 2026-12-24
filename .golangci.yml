@@ -700,6 +700,7 @@ linters:
           allow:
             - $gostd
             - github.com/go-muse/musicxml$
+            - github.com/go-muse/musicxml/validation$
             - github.com/go-muse/musex/alteration$
             - github.com/go-muse/musex/cents$
             - github.com/go-muse/musex/chord$

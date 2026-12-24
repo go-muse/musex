@@ -36,12 +36,15 @@ import (
 
 // config is the applied settings of an import.
 type config struct {
-	pitchMode  PitchMode
-	microtones MicrotoneMode
-	rule       InstrumentRule
-	fallback   meter.Meter
-	initial    tempo.Tempo // unset without WithInitialTempo
-	report     bool
+	snapshot    *inputState
+	inputFields map[string]InputField
+	exact       exactInput
+	pitchMode   PitchMode
+	microtones  MicrotoneMode
+	rule        InstrumentRule
+	fallback    meter.Meter
+	initial     tempo.Tempo // unset without WithInitialTempo
+	report      bool
 }
 
 // importer holds the state of one import.
@@ -81,6 +84,7 @@ type sourceVoiceAssignment struct {
 }
 
 type partState struct {
+	exact             exactInput
 	sourceVoices      []sourceVoiceAssignment
 	sourceProjections []sourceProjection
 	notationPlaces    map[track.Place]int
@@ -226,7 +230,7 @@ func (im *importer) walkHeader() {
 // first refusal.
 func (im *importer) walkParts() error {
 	for _, in := range im.doc.parts {
-		p := &partState{
+		p := &partState{exact: im.cfg.exact,
 			in:                    in,
 			id:                    in.scorePart.ID,
 			pitches:               im.cfg.pitchMode,
@@ -273,7 +277,7 @@ func (im *importer) walkPart(p *partState) error {
 		return err
 	}
 	p.pitches = PitchWritten
-	if im.cfg.pitchMode == PitchSounding && applicable(p.in) {
+	if im.cfg.pitchMode == PitchSounding && applicable(p.in, im.cfg.exact) {
 		p.pitches = PitchSounding
 	}
 	if im.cfg.fallback.IsSet() {
@@ -368,7 +372,7 @@ type measureWalk struct {
 // octave in a concert score, reports the transpose as a loss and remembers it
 // for the pitches of the notes.
 func (mw *measureWalk) transposeElement(b *block, t *gomusicxml.Transpose, w where, order int) error {
-	if mw.im.concert && nonOctave(t) {
+	if mw.im.concert && nonOctave(t, mw.im.cfg.exact) {
 		return mw.refuse(ErrInconsistent, nil, w)
 	}
 	reason := Reason(0)
@@ -376,7 +380,7 @@ func (mw *measureWalk) transposeElement(b *block, t *gomusicxml.Transpose, w whe
 		reason = ReasonTranspositionNotApplied
 	}
 	mw.im.structuralLoss(b, Element{"attributes", "transpose"}, reflect.ValueOf(t), w, reason)
-	table := transpositionOf(t)
+	table := transpositionOf(t, mw.im.cfg.exact)
 	if table == nil {
 		table = unresolvedTranspose
 	}
@@ -553,11 +557,11 @@ func (mw *measureWalk) advance(d fraction.Fraction, w where) error {
 
 // length returns the length of the duration value dur in divisions of the
 // current divisions, in whole notes.
-func (mw *measureWalk) length(dur float64, w where) (fraction.Fraction, error) {
+func (mw *measureWalk) length(owner any, field string, w where) (fraction.Fraction, error) {
 	if !mw.p.hasDivisions {
 		return fraction.Fraction{}, mw.refuse(ErrInconsistent, nil, w)
 	}
-	d, err := positiveDecimal(dur)
+	d, err := mw.im.cfg.exact.positive(owner, field)
 	if err != nil {
 		return fraction.Fraction{}, mw.placed(err, w)
 	}
@@ -616,7 +620,7 @@ func (mw *measureWalk) elementValue(j int, c content) error {
 	case c.Note != nil:
 		return mw.note(j, c.Note)
 	case c.Backup != nil:
-		l, err := mw.length(float64(c.Backup.Duration), at)
+		l, err := mw.length(c.Backup, "Duration", at)
 		if err != nil {
 			return err
 		}
@@ -631,7 +635,7 @@ func (mw *measureWalk) elementValue(j int, c content) error {
 		mw.counter = next
 	case c.Forward != nil:
 		w := at.withVoice(c.Forward.Voice).withStaff(staffOf(c.Forward.Staff))
-		l, err := mw.length(float64(c.Forward.Duration), w)
+		l, err := mw.length(c.Forward, "Duration", w)
 		if err != nil {
 			return err
 		}
@@ -715,7 +719,7 @@ func (mw *measureWalk) attributes(j int, a *gomusicxml.Attributes, at where) err
 		w := at.withStaff(numberAttr(c.value))
 		switch c.name {
 		case "divisions":
-			d, err := positiveDecimal(float64(*a.Divisions))
+			d, err := mw.im.cfg.exact.positive(a, "Divisions")
 			if err != nil {
 				return mw.placed(err, w)
 			}
@@ -940,15 +944,17 @@ func meterError(err error) error {
 // position of the counter plus its offset, its voice and its staff (П-31).
 func (mw *measureWalk) direction(d *gomusicxml.Direction, at where) error {
 	w := at.withVoice(d.Voice).withStaff(staffOf(d.Staff))
-	if d.Offset != nil && nonFinite(float64(d.Offset.Value)) {
-		return mw.refuse(ErrInconsistent, errNotFinite, w)
+	if d.Offset != nil {
+		if _, err := mw.im.cfg.exact.number(d.Offset, "Value"); err != nil {
+			return mw.placed(err, w)
+		}
 	}
 	read, err := mw.directionTempo(d, w)
 	if err != nil {
 		return err
 	}
 	if d.Offset != nil {
-		off, err := decimal(float64(d.Offset.Value))
+		off, err := mw.im.cfg.exact.number(d.Offset, "Value")
 		if err != nil {
 			return mw.placed(err, w)
 		}
@@ -1064,9 +1070,13 @@ func (mw *measureWalk) note(j int, n *gomusicxml.Note) error {
 	}
 	mw.noteStaves = max(mw.noteStaves, noteStaff)
 	if n.Duration == nil {
-		return mw.refuse(ErrInconsistent, nil, at)
+		if mw.im.cfg.snapshot.kind == InputModel {
+			return mw.refuse(ErrInconsistent, nil, at)
+		}
+		_, err := mw.im.cfg.exact.number(n, "Duration")
+		return mw.placed(err, at)
 	}
-	length, err := mw.length(float64(*n.Duration), at)
+	length, err := mw.length(n, "Duration", at)
 	if err != nil {
 		return err
 	}
@@ -1399,7 +1409,7 @@ type writtenPitch struct {
 func (mw *measureWalk) readPitch(pe *gomusicxml.Pitch, at where) (writtenPitch, bool, error) {
 	a := fraction.Zero()
 	if pe.Alter != nil {
-		v, err := decimal(float64(*pe.Alter))
+		v, err := mw.im.cfg.exact.number(pe, "Alter")
 		if err != nil {
 			return writtenPitch{}, false, mw.placed(err, at)
 		}
@@ -1455,11 +1465,8 @@ func (mw *measureWalk) buildPitch(wp writtenPitch, tr *transposition, at where) 
 			if merr != nil {
 				return note.Note{}, mw.placed(merr, at)
 			}
-			num, den, ferr := fractionInts(hundredths)
-			if ferr != nil {
-				return note.Note{}, mw.placed(ferr, at)
-			}
-			c, err = cents.FromFraction(num, den)
+			rat, _ := hundredths.BigRat()
+			c, err = cents.FromComposition(rat.Num(), rat.Denom())
 		}
 	}
 	if err != nil {

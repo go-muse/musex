@@ -69,13 +69,13 @@ func equalOptional[T comparable](a, b *T) bool {
 	return *a == *b
 }
 
-func keySignatureOf(source *gomusicxml.Key) (KeySignature, bool) {
+func keySignatureOf(source *gomusicxml.Key, exact exactInput) (KeySignature, bool) {
 	var sig KeySignature
 	var known bool
 	if source.Fifths != nil {
 		sig, known = traditionalKey(source)
 	} else if source.Mode == nil && source.Cancel == nil {
-		sig.Signs, known = nontraditionalSigns(source.Content)
+		sig.Signs, known = nontraditionalSigns(source.Content, exact)
 	}
 	if !known {
 		return KeySignature{}, false
@@ -109,7 +109,7 @@ func traditionalKey(source *gomusicxml.Key) (KeySignature, bool) {
 	return sig, true
 }
 
-func nontraditionalSigns(content gomusicxml.KeyContents) ([]KeySign, bool) {
+func nontraditionalSigns(content gomusicxml.KeyContents, exact exactInput) ([]KeySign, bool) {
 	var signs []KeySign
 	for len(content) > 0 {
 		if len(content) < 2 {
@@ -121,7 +121,7 @@ func nontraditionalSigns(content gomusicxml.KeyContents) ([]KeySign, bool) {
 			return nil, false
 		}
 		l := letters[*step.KeyStep]
-		f, err := decimal(float64(*alter.KeyAlter))
+		f, err := exact.number(&content[1], "KeyAlter")
 		if !l.IsValid() || err != nil {
 			return nil, false
 		}

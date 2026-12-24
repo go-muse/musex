@@ -11,13 +11,13 @@ import (
 )
 
 // Import imports a parsed document of go-muse/musicxml with the options opts:
-// a *ScorePartwise or a *ScoreTimewise. It returns the complete result or a
+// a *ScorePartwise, *ScoreTimewise, or an Opus collection. It returns the complete result or a
 // refusal, a new *Error, and never a partial result.
 //
 // A nil document, and a nil pointer of any of the three document kinds, is
 // refused with ErrNoDocument before the options are checked; then an invalid
-// option is refused with ErrInvalidSetting; an opus, or any other
-// implementation of Document, with ErrUnsupportedKind. The document is only
+// option is refused with ErrInvalidSetting; an unknown implementation of
+// Document is refused with ErrUnsupportedKind. The document is only
 // read: the import does not change it, and the result does not refer to it.
 func Import(doc gomusicxml.Document, opts ...Option) (*Result, error) {
 	if noDocument(doc) {
@@ -27,7 +27,7 @@ func Import(doc gomusicxml.Document, opts ...Option) (*Result, error) {
 	if err != nil {
 		return nil, err
 	}
-	return importDocument(doc, cfg)
+	return finishInput(doc, cfg, &Input{state: &inputState{kind: InputModel, checks: InputChecks{Musex: CheckNotPerformed}}}, nil, nil)
 }
 
 // ImportXML imports a .musicxml stream, which go-muse/musicxml reads and
@@ -37,13 +37,13 @@ func Import(doc gomusicxml.Document, opts ...Option) (*Result, error) {
 // with ErrNotRead, which holds it as its Cause. Then the document is imported
 // as by Import. The reader is not closed.
 func ImportXML(r io.Reader, opts ...Option) (*Result, error) {
-	return importStream(r, opts, gomusicxml.Decode)
+	return importStream(r, opts, InputXML)
 }
 
 // ImportMXL imports a compressed .mxl stream, which go-muse/musicxml reads and
 // parses, with the options opts, as ImportXML does for a .musicxml stream.
 func ImportMXL(r io.Reader, opts ...Option) (*Result, error) {
-	return importStream(r, opts, gomusicxml.DecodeMXL)
+	return importStream(r, opts, InputMXL)
 }
 
 // ImportFile imports the file at path with the options opts: a file with the
@@ -67,15 +67,11 @@ func ImportFile(path string, opts ...Option) (*Result, error) {
 	}
 	// The file is only read: an error of Close cannot change the result.
 	defer func() { _ = f.Close() }()
-	decode := gomusicxml.Decode
+	kind := InputXML
 	if strings.EqualFold(filepath.Ext(path), ".mxl") {
-		decode = gomusicxml.DecodeMXL
+		kind = InputMXL
 	}
-	doc, err := decode(f)
-	if err != nil {
-		return nil, &Error{Kind: ErrNotRead, Cause: err}
-	}
-	return importDocument(doc, cfg)
+	return importAssessed(f, cfg, kind)
 }
 
 // MustImport is like Import but panics with the *Error that Import returns.
@@ -141,7 +137,7 @@ func noReader(r io.Reader) bool {
 }
 
 // importStream imports the stream r, which decode reads and parses.
-func importStream(r io.Reader, opts []Option, decode func(io.Reader) (gomusicxml.Document, error)) (*Result, error) {
+func importStream(r io.Reader, opts []Option, kind InputKind) (*Result, error) {
 	if noReader(r) {
 		return nil, &Error{Kind: ErrNoDocument}
 	}
@@ -149,11 +145,7 @@ func importStream(r io.Reader, opts []Option, decode func(io.Reader) (gomusicxml
 	if err != nil {
 		return nil, err
 	}
-	doc, err := decode(r)
-	if err != nil {
-		return nil, &Error{Kind: ErrNotRead, Cause: err}
-	}
-	return importDocument(doc, cfg)
+	return importAssessed(r, cfg, kind)
 }
 
 // settingsOf checks the options in argument order and returns the applied

@@ -173,7 +173,7 @@ func (b *notationBuilder) formPosition(e *sourceElement, f FormData) FormPositio
 				}
 			}
 			if own != nil {
-				d, err := notationDuration(own.value, top.checked.divisions)
+				d, err := notationDuration(own, top.checked.divisions)
 				if err != nil {
 					point = nil
 				} else {
