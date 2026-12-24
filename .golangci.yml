@@ -431,10 +431,10 @@ linters:
             - github.com/go-muse/musex/interval$
             - github.com/go-muse/musex/template$
             - github.com/go-muse/musex/mode$
-        problemsolving-scalechoice:
+        problemsolving-modal-scalechoice:
           list-mode: strict
           files:
-            - "**/problemsolving/scalechoice/*.go"
+            - "**/problemsolving/modal/scalechoice/*.go"
             - "!$test"
           allow:
             - $gostd
@@ -458,10 +458,10 @@ linters:
             - github.com/go-muse/musex/interval$
             - github.com/go-muse/musex/degree$
             - github.com/go-muse/musex/mode$
-        problemsolving-tendency:
+        problemsolving-modal-tendency:
           list-mode: strict
           files:
-            - "**/problemsolving/tendency/*.go"
+            - "**/problemsolving/modal/tendency/*.go"
             - "!$test"
           allow:
             - $gostd
@@ -470,10 +470,10 @@ linters:
             - github.com/go-muse/musex/alteration$
             - github.com/go-muse/musex/mode$
             - github.com/go-muse/musex/modal$
-        problemsolving-voiceleading:
+        problemsolving-polyphony-voiceleading:
           list-mode: strict
           files:
-            - "**/problemsolving/voiceleading/*.go"
+            - "**/problemsolving/polyphony/voiceleading/*.go"
             - "!$test"
           allow:
             - $gostd
@@ -487,20 +487,20 @@ linters:
             - github.com/go-muse/musex/chord$
             - github.com/go-muse/musex/spelling$
             - github.com/go-muse/musex/pitchclass$
-        problemsolving-hindemith:
+        problemsolving-sonority-hindemith:
           list-mode: strict
           files:
-            - "**/problemsolving/hindemith/*.go"
+            - "**/problemsolving/sonority/hindemith/*.go"
             - "!$test"
           allow:
             - $gostd
             - github.com/go-muse/musex/common/
             - github.com/go-muse/musex/note$
             - github.com/go-muse/musex/system$
-        problemsolving-sonance:
+        problemsolving-sonority-sonance:
           list-mode: strict
           files:
-            - "**/problemsolving/sonance/*.go"
+            - "**/problemsolving/sonority/sonance/*.go"
             - "!$test"
           allow:
             - $gostd

@@ -44,9 +44,33 @@ What you can do with `musex` today. Each use case links to the package guide cha
 
 ## Problem solving
 
-- **Choose a collection and try a change** ([`problemsolving/scalechoice`](packages/problemsolving/scalechoice.md)). Compare collection groups and readings, filter them by added notes, or branch into a replacement trial with observed-set differences and local written/chromatic motions. Analyses snapshot source contexts and preserve the original material.
-- **Ask where a degree tends and how two voices resolve** ([`problemsolving/tendency`](packages/problemsolving/tendency.md)). Choose a built-in or a user scheme explicitly to read supports, degree labels, tendencies, and preferred goals, classify an interval under one of seven consonance tables, resolve two voices of a mode or a specific interval, check a proposed move, filter the answers, and compare the same question under several schemes. Missing context and uncertainty stay visible instead of being guessed.
-- **Inspect how parts move together** ([`problemsolving/voiceleading`](packages/problemsolving/voiceleading.md)). Analyze two or more existing lines on independent pairwise grids. Keep the original notes and element boundaries, choose interval-family filters explicitly, and supply nominal order when looking for crossings or overlaps.
-- **Check leaps, spacing, and chord connections** ([`problemsolving/voiceleading`](packages/problemsolving/voiceleading.md)). List the moves of a voice and runs of leaps under a chosen leap definition, apply OMT, Fux, or MT21 melodic norms, classify the spacing of a chord by three definitions, check distances between adjacent voices, read doublings and missing or extra chord members by spelling or by sound, split chord sequences into lines, and describe a connection, check it against the MT21 norm, or list every upper-voice choice toward a target chord under selected conditions.
-- **Classify chords and progressions by Hindemith** ([`problemsolving/hindemith`](packages/problemsolving/hindemith.md)). Read a dyad's Series II position and root, a voiced chord's group, subgroup, bass, and root with its intra-chord evidence, and a progression's harmonic fluctuation. A chord is classified by the lowest note of each pitch class, so higher doublings and the listing order never change the result; groups V and VI report no root in isolation.
-- **Score consonance of sets and voicings** ([`problemsolving/sonance`](packages/problemsolving/sonance.md)). Score a pitch-class set's interval-class vector or the actual pitch pairs of a voicing under Huron's published weights or a caller-supplied profile, and inspect which intervals drive the value.
+### Modal organization
+
+- **Choose a collection and try a change** ([`problemsolving/modal/scalechoice`](packages/problemsolving/modal/scalechoice.md)). Compare collection groups and readings, filter them by added notes, or branch into a replacement trial with observed-set differences and local written/chromatic motions. Analyses snapshot source contexts and preserve the original material.
+- **Ask where a degree tends and how two voices resolve** ([`problemsolving/modal/tendency`](packages/problemsolving/modal/tendency.md)). Choose a built-in or a user scheme explicitly to read supports, degree labels, tendencies, and preferred goals, classify an interval under one of seven consonance tables, resolve two voices of a mode or a specific interval, check a proposed move, filter the answers, and compare the same question under several schemes. Missing context and uncertainty stay visible instead of being guessed.
+
+### Polyphony
+
+- **Inspect how parts move together** ([`problemsolving/polyphony/voiceleading`](packages/problemsolving/polyphony/voiceleading.md)). Analyze two or more existing lines on independent pairwise grids. Keep the original notes and element boundaries, choose interval-family filters explicitly, and supply nominal order when looking for crossings or overlaps.
+- **Check leaps, spacing, and chord connections** ([`problemsolving/polyphony/voiceleading`](packages/problemsolving/polyphony/voiceleading.md)). List the moves of a voice and runs of leaps under a chosen leap definition, apply OMT, Fux, or MT21 melodic norms, classify the spacing of a chord by three definitions, check distances between adjacent voices, read doublings and missing or extra chord members by spelling or by sound, split chord sequences into lines, and describe a connection, check it against the MT21 norm, or list every upper-voice choice toward a target chord under selected conditions.
+
+### Sonority analysis
+
+- **Classify chords and progressions by Hindemith** ([`problemsolving/sonority/hindemith`](packages/problemsolving/sonority/hindemith.md)). Read a dyad's Series II position and root, a voiced chord's group, subgroup, bass, and root with its intra-chord evidence, and a progression's harmonic fluctuation. A chord is classified by the lowest note of each pitch class, so higher doublings and the listing order never change the result; groups V and VI report no root in isolation.
+- **Score consonance of sets and voicings** ([`problemsolving/sonority/sonance`](packages/problemsolving/sonority/sonance.md)). Score a pitch-class set's interval-class vector or the actual pitch pairs of a voicing under Huron's published weights or a caller-supplied profile, and inspect which intervals drive the value.
+
+<a id="problemsolving-import-migration"></a>
+
+### Problem-solving import migration
+
+Update each import using the table below. The five packages moved intact: package names, exported symbols, behavior, errors, ordering, ownership, and concurrency guarantees remain the same. The old locations have no compatibility packages. The three area directories provide no Go API. The top-level `modal` and `search` packages remain in place.
+
+Paths below are relative to `github.com/go-muse/musex/`.
+
+| Previous import | Current import |
+|---|---|
+| `problemsolving/scalechoice` | `problemsolving/modal/scalechoice` |
+| `problemsolving/tendency` | `problemsolving/modal/tendency` |
+| `problemsolving/voiceleading` | `problemsolving/polyphony/voiceleading` |
+| `problemsolving/hindemith` | `problemsolving/sonority/hindemith` |
+| `problemsolving/sonance` | `problemsolving/sonority/sonance` |

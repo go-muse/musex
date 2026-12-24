@@ -37,7 +37,7 @@
 - [x] **22. [`scale`](guide/packages/scale.md)** — finite note lists with circular traversal, snapshot iterators, comparisons, melody transformations, editing, and multi-octave expansion through modes.
 - [x] **23. [`search`](guide/packages/search.md)** — finding mode-and-tonic hypotheses from sets of notes by exact spelling or pitch class, with containment and full match, tonic families, matching degrees, and stable groupings.
 - [x] **24. [`modal`](guide/packages/modal.md)** — relative categories with full specific intervals; absolute quality counts, scores, comparisons, and equal-score groups for closed perfect-octave modes; relations from any degree and degree-by-degree comparison of two modes.
-- [x] **25. [`problemsolving/tendency`](guide/packages/problemsolving/tendency.md)** — supports, roles, tendencies, classifications, and two-voice resolutions under explicit built-in or finite user rules, with coverage, explanations, filtering, and comparisons.
+- [x] **25. [`problemsolving/modal/tendency`](guide/packages/problemsolving/modal/tendency.md)** — supports, roles, tendencies, classifications, and two-voice resolutions under explicit built-in or finite user rules, with coverage, explanations, filtering, and comparisons.
 
 ## 3. Long-term plans
 
@@ -60,9 +60,11 @@
 
 ## 4. Problem Solving
 
-- [x] **32. [`problemsolving/scalechoice`](guide/packages/problemsolving/scalechoice.md)** — choosing pitch collections and modal readings from notes, distinguishing alternatives with added notes, and comparing a replacement throughout a set or at one phrase position, including local written and chromatic motions.
-- [x] **33. [`problemsolving/voiceleading`](guide/packages/problemsolving/voiceleading.md)** — pairwise verticals and transitions over melodic lines, written and chromatic measurements, motion, perfect parallels, consecutive perfect families, direct arrivals, crossings and overlaps, and an explicit OMT first-species consecutive-perfect-family assessment; moves, runs of leaps, and explicit OMT, Fux, and MT21 melodic norms of one voice; sonorities of chords and of parts in time with spacing classes, distance norms, doublings, and expected chord members; decomposition of chord sequences into lines; and description, MT21 checking, and enumeration of chord connections.
-- [x] **34. [`problemsolving/hindemith`](guide/packages/problemsolving/hindemith.md)** — Hindemith's Series II positions and interval roots, the chord groups I-VI with subgroups, bass and root with the intra-chord evidence, and harmonic fluctuation of progressions, under a documented twelve-tone equal-temperament model.
-- [x] **35. [`problemsolving/sonance`](guide/packages/problemsolving/sonance.md)** — aggregate dyadic consonance of pitch-class sets and of actual pitch pairs under explicit weight profiles, with Huron's published weights and per-interval contributions.
+The existing directions are grouped into modal organization (items 25 and 32), polyphony (33), and sonority analysis (34–35). See the [import migration guide](guide/use-cases.md#problemsolving-import-migration).
+
+- [x] **32. [`problemsolving/modal/scalechoice`](guide/packages/problemsolving/modal/scalechoice.md)** — choosing pitch collections and modal readings from notes, distinguishing alternatives with added notes, and comparing a replacement throughout a set or at one phrase position, including local written and chromatic motions.
+- [x] **33. [`problemsolving/polyphony/voiceleading`](guide/packages/problemsolving/polyphony/voiceleading.md)** — pairwise verticals and transitions over melodic lines, written and chromatic measurements, motion, perfect parallels, consecutive perfect families, direct arrivals, crossings and overlaps, and an explicit OMT first-species consecutive-perfect-family assessment; moves, runs of leaps, and explicit OMT, Fux, and MT21 melodic norms of one voice; sonorities of chords and of parts in time with spacing classes, distance norms, doublings, and expected chord members; decomposition of chord sequences into lines; and description, MT21 checking, and enumeration of chord connections.
+- [x] **34. [`problemsolving/sonority/hindemith`](guide/packages/problemsolving/sonority/hindemith.md)** — Hindemith's Series II positions and interval roots, the chord groups I-VI with subgroups, bass and root with the intra-chord evidence, and harmonic fluctuation of progressions, under a documented twelve-tone equal-temperament model.
+- [x] **35. [`problemsolving/sonority/sonance`](guide/packages/problemsolving/sonority/sonance.md)** — aggregate dyadic consonance of pitch-class sets and of actual pitch pairs under explicit weight profiles, with Huron's published weights and per-interval contributions.
 
 Package order and scope are derived from the local research in `docs/package-roadmap.md`. That detailed source is excluded from Git; this file is the project-facing overview.
