@@ -8,6 +8,7 @@ import (
 	"github.com/go-muse/musex/score"
 
 	mx "github.com/go-muse/musicxml"
+	"github.com/go-muse/musicxml/validation"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -318,4 +319,115 @@ func lenKeyChoiceFields(fields []musicxml.InputField, base string) int {
 		}
 	}
 	return n
+}
+
+func input19PrimarySourceReport(t *testing.T, in *musicxml.Input) validation.Report {
+	t.Helper()
+	checks := in.Checks()
+	if in.Kind() == musicxml.InputXML {
+		require.NotNil(t, checks.SourceXML)
+		return *checks.SourceXML
+	}
+	require.NotNil(t, checks.SourceMXL)
+	for adoption := range checks.SourceMXL.AdoptionContexts() {
+		if adoption.ArchiveEntry != in.Entry() {
+			continue
+		}
+		for id, report := range checks.SourceMXL.Resources() {
+			if id == adoption.Assessment {
+				return report
+			}
+		}
+	}
+	require.FailNow(t, "missing primary source report", "%s", in.Entry())
+	return validation.Report{}
+}
+
+func TestInput19SyntheticOriginsSurviveUnrelatedSemanticViolation(t *testing.T) {
+	t.Parallel()
+	first := c4("1.00000000000000000001", "quarter").withAttrs(` id="first"`).String()
+	first = strings.Replace(first, "</note>", `<beam number="1">begin</beam><beam number="1">end</beam></note>`, 1)
+	second := pitched("D", 4, "2", "half").withAttrs(` id="second"`).String()
+	for _, dtd := range []bool{false, true} {
+		t.Run(map[bool]string{false: "entity", true: "DTD attribute"}[dtd], func(t *testing.T) {
+			t.Parallel()
+			declarations := `<!ENTITY first '` + first + `'><!ENTITY second '` + second + `'>`
+			body := "&first;&second;"
+			if dtd {
+				declarations = `<!ATTLIST note print-object CDATA "yes">`
+				body = first + second
+			}
+			text := onePart(meas("1", attributes(divisions("1"), timeSig("4", "4")), body)).partwise()
+			text = `<!DOCTYPE score-partwise [` + declarations + `]>` + strings.TrimPrefix(text, xmlDeclaration)
+			input19Forms(t, text, func(t *testing.T, r *musicxml.Result, entry string) {
+				report := input19PrimarySourceReport(t, r.Input)
+				assert.True(t, report.Requested)
+				assert.Equal(t, "well-formed", string(report.Syntax))
+				assert.Equal(t, "violated", string(report.Conformance))
+				assert.True(t, report.InputComplete)
+				assert.True(t, report.AssessmentComplete)
+				assert.False(t, report.DiagnosticsTruncated)
+				semanticFailure := false
+				for _, f := range report.Findings {
+					assert.False(t, strings.HasPrefix(string(f.Rule.ID), "MX40-XSD-musicxml-"), "positive schema gate cannot contain a negative XSD finding")
+					if f.Rule.ID == "MX40-LOCAL-beam-number-distinct" && f.Outcome == "fail" {
+						semanticFailure = true
+					}
+				}
+				require.True(t, semanticFailure)
+				for _, suffix := range []string{"binding", "declaration", "attributes", "scalar", "content", "identity"} {
+					key := validation.RuleKey{ID: validation.RuleID("MX40-XSD-musicxml-" + suffix), Revision: 2}
+					assert.Contains(t, report.Profile.Required, key)
+					matched := 0
+					for _, support := range report.Profile.Support {
+						if support.Rule == key {
+							matched++
+							assert.Equal(t, "available", string(support.State))
+						}
+					}
+					assert.Equal(t, 1, matched, "active exact schema rule support must be explicit")
+				}
+				seen := map[validation.NodeRef]bool{}
+				for i, entity := range []string{"first", "second"} {
+					base := "/score-partwise/part/measure/note"
+					if i > 0 {
+						base += "[2]"
+					}
+					path := base + "/duration"
+					origin := musicxml.OriginEntity
+					if dtd {
+						path = base + "/@print-object"
+						origin = musicxml.OriginDTDDefault
+					}
+					field := input19Field(t, r.Input, entry, path)
+					assert.Equal(t, musicxml.PresencePresent, field.Presence)
+					assert.Equal(t, origin, field.Origin)
+					require.NotNil(t, field.OriginEvidence)
+					assert.False(t, seen[field.OriginEvidence.Subject], "synthetic siblings require distinct origin subjects")
+					seen[field.OriginEvidence.Subject] = true
+					assert.Equal(t, "known", string(field.OriginEvidence.Specified.State))
+					assert.False(t, field.OriginEvidence.Specified.Value)
+					assert.Equal(t, "known", string(field.OriginEvidence.AncestryComplete.State))
+					assert.True(t, field.OriginEvidence.AncestryComplete.Value)
+					assert.Equal(t, "absent", string(field.OriginEvidence.Physical.State))
+					assert.Empty(t, field.OriginEvidence.Physical.Value.Path)
+					assert.Nil(t, field.OriginEvidence.Physical.Value.Position)
+					assert.Equal(t, "known", string(field.OriginEvidence.Declaration.State))
+					if dtd {
+						assert.Equal(t, "default", string(field.OriginEvidence.Kind))
+						assert.Equal(t, new("yes"), field.Text)
+						require.NotNil(t, field.OriginEvidence.Attribute)
+						assert.Equal(t, "print-object", field.OriginEvidence.Attribute.Local)
+					} else {
+						assert.Equal(t, "entity", string(field.OriginEvidence.Kind))
+						require.NotEmpty(t, field.OriginEvidence.Ancestry)
+						assert.Equal(t, entity, field.OriginEvidence.Ancestry[0].Entity, "repeated synthetic occurrences must not borrow a sibling's evidence")
+						assert.Equal(t, "known", string(field.OriginEvidence.Use.State))
+					}
+					input19FidelityState(t, r.Input, entry, path, "origin", musicxml.FidelityPreserved)
+				}
+				input19Number(t, input19Field(t, r.Input, entry, "/score-partwise/part/measure/note/duration"), "1.00000000000000000001", "100000000000000000001/100000000000000000000")
+			})
+		})
+	}
 }

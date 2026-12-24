@@ -43,9 +43,6 @@ func TestImportInputRefusals(t *testing.T) {
 		{"Import typed nil opus", func(*testing.T) (*musicxml.Result, error) {
 			return musicxml.Import((*gomusicxml.OpusDocument)(nil))
 		}, musicxml.ErrNoDocument},
-		{"Import opus", func(*testing.T) (*musicxml.Result, error) {
-			return musicxml.Import(gomusicxml.NewOpusDocument())
-		}, musicxml.ErrUnsupportedKind},
 		{"Import structure with an embedded score-partwise", func(t *testing.T) (*musicxml.Result, error) {
 			doc, ok := gomusicxml.AsScorePartwise(decodeText(t, kp11().partwise()))
 			require.True(t, ok)
@@ -68,9 +65,6 @@ func TestImportInputRefusals(t *testing.T) {
 		{"ImportXML MXL bytes", func(t *testing.T) (*musicxml.Result, error) {
 			return musicxml.ImportXML(bytes.NewReader(mxlBytes(t, decodeText(t, kp11().partwise()))))
 		}, musicxml.ErrNotRead},
-		{"ImportXML opus", func(*testing.T) (*musicxml.Result, error) {
-			return musicxml.ImportXML(strings.NewReader(opusXML))
-		}, musicxml.ErrUnsupportedKind},
 		{"ImportMXL nil", func(*testing.T) (*musicxml.Result, error) { return musicxml.ImportMXL(nil) }, musicxml.ErrNoDocument},
 		{"ImportMXL typed nil file", func(*testing.T) (*musicxml.Result, error) {
 			var r io.Reader = (*os.File)(nil)
@@ -95,9 +89,6 @@ func TestImportInputRefusals(t *testing.T) {
 		{"ImportFile .mxl with XML text", func(t *testing.T) (*musicxml.Result, error) {
 			return musicxml.ImportFile(writeFile(t, "score.mxl", []byte(kp11().partwise())))
 		}, musicxml.ErrNotRead},
-		{"ImportFile opus", func(t *testing.T) (*musicxml.Result, error) {
-			return musicxml.ImportFile(writeFile(t, "opus.musicxml", []byte(opusXML)))
-		}, musicxml.ErrUnsupportedKind},
 	}
 
 	for _, tt := range tests {
@@ -112,6 +103,35 @@ func TestImportInputRefusals(t *testing.T) {
 			} else {
 				assert.Nil(t, refusal.Cause)
 			}
+		})
+	}
+}
+
+// Opus is a supported collection input under Issue 203 / M19-9. It has
+// an immutable Input and report rather than a synthetic executable score.
+func TestImportOpusInput(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name string
+		kind musicxml.InputKind
+		call func(*testing.T) (*musicxml.Result, error)
+	}{
+		{"model", musicxml.InputModel, func(*testing.T) (*musicxml.Result, error) { return musicxml.Import(gomusicxml.NewOpusDocument()) }},
+		{"xml", musicxml.InputXML, func(*testing.T) (*musicxml.Result, error) { return musicxml.ImportXML(strings.NewReader(opusXML)) }},
+		{"mxl", musicxml.InputMXL, func(t *testing.T) (*musicxml.Result, error) {
+			return musicxml.ImportMXL(bytes.NewReader(mxlBytes(t, gomusicxml.NewOpusDocument())))
+		}},
+		{"file", musicxml.InputXML, func(t *testing.T) (*musicxml.Result, error) {
+			return musicxml.ImportFile(writeFile(t, "opus.musicxml", []byte(opusXML)))
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			r, err := tc.call(t)
+			require.NoError(t, err)
+			require.NotNil(t, r)
+			input19OpusResult(t, r)
+			assert.Equal(t, tc.kind, r.Input.Kind())
 		})
 	}
 }
