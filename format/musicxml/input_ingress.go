@@ -269,7 +269,7 @@ func finishInput(doc gomusicxml.Document, cfg config, in *Input, values *gomusic
 					return nil, &Error{Kind: ErrNotRead, Input: in, Field: new(f), Reason: "incomplete-source-values", Cause: loadErr}
 				}
 			}
-			if !slot.numeric && !absent && v.IsZero() {
+			if !slot.numeric && slot.value.Kind() != reflect.Pointer && !absent && v.IsZero() {
 				f.Presence = PresenceUnknown
 				f.Reason = "source-presence-unavailable"
 			}
