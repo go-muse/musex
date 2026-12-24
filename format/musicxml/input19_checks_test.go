@@ -87,6 +87,77 @@ func TestInput19IndependentResourceFailureStillImports(t *testing.T) {
 	}
 }
 
+func TestInput19OptionalEmptyTitlePresenceSurvivesIncompleteOrigins(t *testing.T) {
+	const path = "/opus/score/@{http://www.w3.org/1999/xlink}title"
+	t.Run("physical empty", func(t *testing.T) {
+		input19Forms(t, `<opus xmlns:xlink="http://www.w3.org/1999/xlink"><score xlink:href="score.xml" xlink:title=""/></opus>`, func(t *testing.T, r *musicxml.Result, entry string) {
+			f := input19Field(t, r.Input, entry, path)
+			assert.Equal(t, musicxml.PresencePresent, f.Presence)
+			assert.Equal(t, new(""), f.Text)
+			assert.Equal(t, new(""), f.EffectiveText)
+			assert.Equal(t, musicxml.OriginWritten, f.Origin)
+			require.NotNil(t, f.OriginEvidence)
+			assert.Equal(t, "known", string(f.OriginEvidence.Physical.State))
+			assert.Equal(t, path, f.OriginEvidence.Physical.Value.Path)
+			assert.NotContains(t, f.Reason, "source-presence-unavailable")
+			a := input19FidelityState(t, r.Input, entry, path, "presence", musicxml.FidelityPreserved)
+			assert.NotContains(t, a.Reason, "source-presence-unavailable")
+			assert.Empty(t, a.Limit)
+		})
+	})
+	t.Run("synthetic after incomplete inspection", func(t *testing.T) {
+		// Keep the original fixed resource witness unchanged. This separate
+		// fixed variant tests presence independently of synthetic-origin proof.
+		// It is sequential, with no threshold search or repeated upstream run.
+		text := `<!DOCTYPE opus [<!ENTITY tail "<score xlink:href='score.xml' xlink:title=''/>">]><opus version="4.0" xmlns:xlink="http://www.w3.org/1999/xlink">` + strings.Repeat(`<score xlink:href="score.xml"/>`, 5999) + `&tail;</opus>`
+		require.Len(t, text, 186126)
+		r := input19XML(t, text)
+		checks := r.Input.Checks()
+		require.NotNil(t, checks.SourceXML)
+		assert.True(t, checks.SourceXML.Requested)
+		assert.False(t, checks.SourceXML.AssessmentComplete)
+		assert.False(t, checks.SourceXML.InputComplete)
+		resourceStop := false
+		for _, a := range r.Input.Fidelity() {
+			if a.Address.Path == "" && a.Reason == "source-assessment-resource-limit" {
+				resourceStop = true
+				assert.Contains(t, a.Limit, "buffered-bytes")
+				assert.Contains(t, a.Limit, "67108864")
+			}
+		}
+		require.True(t, resourceStop, "the independent inspection stopped at its real fixed budget")
+		require.NotNil(t, checks.LoadingXML)
+		require.NotNil(t, checks.ModelXML)
+		assert.True(t, checks.LoadingXML.Satisfied())
+		assert.True(t, checks.LoadingXML.AssessmentComplete)
+		assert.True(t, checks.LoadingXML.InputComplete)
+		assert.True(t, checks.ModelXML.Satisfied())
+		assert.Equal(t, "converted", string(checks.Conversion.State))
+		decoded, ok := mx.AsOpusDocument(r.Input.Document())
+		require.True(t, ok)
+		require.Len(t, decoded.Content, 6000)
+		require.NotNil(t, decoded.Content[5999].Score)
+		assert.Equal(t, new(""), decoded.Content[5999].Score.Title, "complete conversion retained a nonnil optional pointer")
+		const last = "/opus/score[6000]/@{http://www.w3.org/1999/xlink}title"
+		f := input19Field(t, r.Input, "", last)
+		assert.Equal(t, musicxml.PresencePresent, f.Presence)
+		assert.Equal(t, new(""), f.Text)
+		assert.Equal(t, new(""), f.EffectiveText)
+		assert.Equal(t, musicxml.OriginUnknown, f.Origin)
+		assert.NotEmpty(t, f.Reason, "the missing synthetic origin proof must have a reason")
+		assert.NotContains(t, f.Reason, "source-presence-unavailable")
+		if f.OriginEvidence != nil {
+			assert.NotEqual(t, "known", string(f.OriginEvidence.Physical.State), "synthetic title has no physical attribute occurrence")
+		}
+		a := input19FidelityState(t, r.Input, "", last, "presence", musicxml.FidelityPreserved)
+		assert.NotContains(t, a.Reason, "source-presence-unavailable")
+		assert.Empty(t, a.Limit)
+		a = input19FidelityState(t, r.Input, "", last, "origin", musicxml.FidelityUnavailable)
+		assert.NotEmpty(t, a.Reason)
+		assert.Empty(t, a.Limit)
+	})
+}
+
 func TestInput19AssessmentRequestedAxesAndFailures(t *testing.T) {
 	t.Parallel()
 	input19Forms(t, `<opus/>`, func(t *testing.T, r *musicxml.Result, entry string) {
