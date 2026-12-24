@@ -145,6 +145,9 @@ func (s *inputState) sourceOrigin(f *InputField) {
 	}
 	o := fact.origin
 	f.Presence = PresencePresent
+	if f.Reason == "source-presence-unavailable" {
+		f.Reason = ""
+	}
 	f.OriginEvidence = new(inputCopy(o))
 	if fact.location != nil {
 		f.Location = new(inputCopy(*fact.location))
