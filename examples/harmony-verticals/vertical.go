@@ -9,7 +9,7 @@ import (
 	"github.com/go-muse/musex/cents"
 	"github.com/go-muse/musex/duration"
 	"github.com/go-muse/musex/note"
-	"github.com/go-muse/musex/problemsolving/hindemith"
+	"github.com/go-muse/musex/problemsolving/sonority/hindemith"
 	"github.com/go-muse/musex/spelling"
 	"github.com/go-muse/musex/system"
 )
