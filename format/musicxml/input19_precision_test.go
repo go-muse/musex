@@ -155,10 +155,13 @@ func TestInput19AllNumericConsumerFamilies(t *testing.T) {
 		}
 		assert.True(t, checked, "deferred performance reader must consume the exact bend operand")
 		dynamics := 0
+		velocity := new(big.Rat).Mul(input19Rat(t, v), big.NewRat(9, 10))
 		for _, declaration := range perf.Declarations {
 			for _, field := range declaration.Fields {
 				if field.Name == "@dynamics" && field.Value != nil && field.Value.Number != nil {
-					input19Fraction(t, *field.Value.Number, input19Rat(t, v))
+					assert.Equal(t, "number", field.Value.Kind)
+					assert.Equal(t, "midi1-velocity", field.Value.Unit)
+					input19Fraction(t, *field.Value.Number, velocity)
 					dynamics++
 				}
 			}
@@ -168,14 +171,19 @@ func TestInput19AllNumericConsumerFamilies(t *testing.T) {
 		require.NoError(t, err)
 		checked = false
 		for _, declaration := range authored.Declarations {
+			if declaration.Kind != "root-alter" {
+				continue
+			}
 			for _, field := range declaration.Fields {
-				if field.Name == "@default-x" && field.Value != nil && field.Value.Number != nil {
+				if field.Name == "#text" && field.Value != nil && field.Value.Number != nil {
+					assert.Equal(t, "number", field.Value.Kind)
+					assert.Equal(t, "semitones", field.Value.Unit)
 					input19Fraction(t, *field.Value.Number, input19Rat(t, v))
 					checked = true
 				}
 			}
 		}
-		assert.True(t, checked, "authored normalization must consume the exact scalar")
+		assert.True(t, checked, "authored root-alter normalization must consume the exact semitone scalar")
 	})
 }
 
@@ -259,12 +267,14 @@ func TestInput19ExactPlaybackBoundaryChangesStateAndApplicability(t *testing.T) 
 	t.Parallel()
 	const offset = "1.00000000000000000001"
 	f := onePart(meas("1", form15Forward(), attributes(divisions("1"), timeSig("4", "4")),
-		`<sound pizzicato="no"/>`,
-		`<direction><direction-type><words>later</words></direction-type><sound pizzicato="yes"><offset>`+offset+`</offset></sound></direction>`,
+		`<direction><direction-type><words>initial</words></direction-type><staff>1</staff><sound pizzicato="no"/></direction>`,
+		`<direction><direction-type><words>later</words></direction-type><staff>1</staff><sound pizzicato="yes"><offset>`+offset+`</offset></sound></direction>`,
 		c4("1", "quarter").withAttrs(` id="a"`), pitched("E", 4, "1", "quarter").withAttrs(` id="b"`),
 		pitched("G", 4, "1", "quarter").withAttrs(` id="c"`), form15Backward(` times="2"`)))
 	input19Forms(t, f.partwise(), func(t *testing.T, r *musicxml.Result, _ string) {
 		part := notationID(t, r.Notation, "P1")
+		staff := rhythmStaffScope(t, r.Notation, "b").Staff
+		require.NotZero(t, staff)
 		data, err := r.Notation.PerformanceNotation(part)
 		require.NoError(t, err)
 		var future score.StructureID
@@ -318,7 +328,7 @@ func TestInput19ExactPlaybackBoundaryChangesStateAndApplicability(t *testing.T) 
 			} {
 				x, err := fraction.FromBigRat(tc.at)
 				require.NoError(t, err)
-				q := musicxml.PlaybackQuery{Part: part, At: &musicxml.FormBoundary{Measure: at.Measure, Edge: "point", Offset: &x}}
+				q := musicxml.PlaybackQuery{Part: part, At: &musicxml.FormBoundary{Measure: at.Measure, Edge: "point", Offset: &x}, Selection: musicxml.PlaybackSelection{Staff: staff}}
 				context, err := r.Notation.SourcePlayback(q)
 				require.NoError(t, err)
 				perf17Flag(t, perf17Slot(t, context.State, "pizzicato").Value, tc.want)
