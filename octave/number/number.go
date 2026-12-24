@@ -207,8 +207,8 @@ func (n Numbering) Matches(observations ...Observation) bool {
 	}
 
 	for _, obs := range observations {
-		num, err := n.FromASPN(obs.ASPN)
-		if err != nil || num != obs.Number {
+		num, ok := n.fromASPN(obs.ASPN)
+		if !ok || num != obs.Number {
 			return false
 		}
 	}
@@ -236,7 +236,7 @@ func (n Numbering) Matches(observations ...Observation) bool {
 // callers. MatchBuiltins cannot fail, so it has no Must variant.
 func MatchBuiltins(observations ...Observation) []Numbering {
 	builtins := Builtins()
-	matches := make([]Numbering, 0, len(builtins))
+	matches := builtins[:0]
 
 	for _, n := range builtins {
 		if n.Matches(observations...) {
@@ -352,12 +352,18 @@ func (n Numbering) FromASPN(aspn int) (int, error) {
 		return 0, ErrUndefined
 	}
 
-	result, ok := n.unrank(int128Of(aspn).add(n.offset)).toInt()
+	result, ok := n.fromASPN(aspn)
 	if !ok {
 		return 0, fmt.Errorf("%w: ASPN %d in %s", ErrOutOfRange, aspn, n.errorDescription())
 	}
 
 	return result, nil
+}
+
+// fromASPN computes the exact number and reports whether it fits in an int.
+// The caller must ensure that n is defined; no diagnostic is constructed.
+func (n Numbering) fromASPN(aspn int) (int, bool) {
+	return n.unrank(int128Of(aspn).add(n.offset)).toInt()
 }
 
 // MustFromASPN is like [Numbering.FromASPN] but panics if FromASPN returns
