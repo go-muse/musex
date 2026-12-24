@@ -479,6 +479,72 @@ func TestInput19EveryHrefFamilyUsesCanonicalOccurrenceAndURIBase(t *testing.T) {
 	}
 }
 
+func TestInput19PartLinkRejectsDirectoryAndNULTargets(t *testing.T) {
+	t.Parallel()
+	type linkCase struct {
+		href, target, fragment string
+		state                  musicxml.InputLinkState
+	}
+	var cases []linkCase
+	for _, href := range []string{"parts/.", ".", "parts/..", "parts/../.", "%00.xml"} {
+		for _, suffix := range []string{"", "#section"} {
+			cases = append(cases, linkCase{href: href + suffix, state: musicxml.LinkInvalid})
+		}
+	}
+	for _, fragment := range []string{"", "section"} {
+		href := "part.xml"
+		if fragment != "" {
+			href += "#" + fragment
+		}
+		cases = append(cases, linkCase{href, "part.xml", fragment, musicxml.LinkAvailable})
+	}
+	var links strings.Builder
+	links.WriteString(`<score-part id="P1">`)
+	for _, tc := range cases {
+		links.WriteString(`<part-link xmlns:q="http://www.w3.org/1999/xlink" q:href="` + tc.href + `"/>`)
+	}
+	links.WriteString(`<part-name>Part</part-name></score-part>`)
+	f := onePart(materialBar(rest("4", "quarter")))
+	f.scoreParts = []string{links.String()}
+	// Both entries are regular files. In particular, cleaning a directory
+	// reference to "parts" must not make it an alias of these available bytes.
+	const data = `<opus/>`
+	b := input19Archive(t, input19Container(`<rootfile full-path="scores/main.xml"/>`),
+		input19Entry{"scores/main.xml", f.partwise()}, input19Entry{"parts", data}, input19Entry{"part.xml", data})
+	r, err := musicxml.ImportMXL(bytes.NewReader(b))
+	require.NoError(t, err)
+	require.NotNil(t, r)
+	got := r.Input.Links()
+	require.Len(t, got, len(cases))
+	for i, tc := range cases {
+		path := "/score-partwise/part-list/score-part/part-link"
+		if i > 0 {
+			path += "[" + strconv.Itoa(i+1) + "]"
+		}
+		path += "/@{http://www.w3.org/1999/xlink}href"
+		assert.Equal(t, "part-link", got[i].Element)
+		assert.Equal(t, "scores/main.xml", got[i].Address.Entry)
+		assert.Equal(t, path, got[i].Address.Path)
+		assert.Equal(t, tc.href, got[i].Href)
+		assert.Equal(t, tc.state, got[i].State, "href %q", tc.href)
+		assert.Equal(t, tc.target, got[i].Target, "href %q", tc.href)
+		assert.Equal(t, tc.fragment, got[i].Fragment, "href %q", tc.href)
+		assert.Equal(t, musicxml.CheckNotPerformed, got[i].Interpretation)
+		if tc.state == musicxml.LinkInvalid {
+			assert.NotEmpty(t, got[i].Reason)
+		}
+		field := input19Field(t, r.Input, "scores/main.xml", path)
+		assert.Equal(t, got[i].Address, field.Address)
+		assert.Equal(t, new(tc.href), field.Text, "invalid resolution must preserve the exact decoded Href")
+		assert.Equal(t, musicxml.PresencePresent, field.Presence)
+	}
+	resources := map[string]string{}
+	for _, resource := range r.Input.Resources() {
+		resources[resource.Path] = string(resource.Data)
+	}
+	assert.Equal(t, map[string]string{"parts": data, "part.xml": data}, resources)
+}
+
 func TestInput19PartLinkRootBasePreservesURISafetyAndSingleDecoding(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
