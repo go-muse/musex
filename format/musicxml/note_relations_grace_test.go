@@ -221,8 +221,8 @@ func TestNoteRelationGraceUnknownAbsolutePositionAndNonfiniteDeclarations(t *tes
 	t.Parallel()
 	// Only the unprojected grace's absolute A+B requires a denominator
 	// above fraction's bound. Main at A and the end A+1 remain representable.
-	f := onePart(meas("1", attributes(divisions("1e76"), timeSig("4", "4")), c4("1", "")).implicit(),
-		meas("2", attributes(divisions("7.5e75")), forward("1", "1"), nrGraceNote("g", "").withoutType(), backup("1"), attributes(divisions("0.25")), c4("1", "").withAttrs(" id=\"main\"")))
+	f := onePart(meas("1", attributes(divisions("10000000000000000000000000000000000000000000000000000000000000000000000000000"), timeSig("4", "4")), c4("1", "")).implicit(),
+		meas("2", attributes(divisions("7500000000000000000000000000000000000000000000000000000000000000000000000000")), forward("1", "1"), nrGraceNote("g", "").withoutType(), backup("1"), attributes(divisions("0.25")), c4("1", "").withAttrs(" id=\"main\"")))
 
 	rhythmForms(t, f, func(t *testing.T, r *musicxml.Result) {
 		g := nrGrace(t, r.Notation, "g")

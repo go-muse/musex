@@ -261,8 +261,8 @@ func TestNoteRelationRawContextInvalidityAndNumberedEnharmonicTied(t *testing.T)
 }
 
 func nrUnknownOnsetFixture(kind, typ string) xdoc {
-	return onePart(meas("1", attributes(divisions("1.0000000000000001e65"), timeSig("4", "4")), c4("1", "")).implicit(),
-		meas("2", attributes(divisions("1.0000000000000003e65")), unpitchedNote("1", ""), unpitchedNote("1", "").withAttrs(" id=\"u\"").withNotations(nrMark(kind, typ, " number=\"1\"", "")), backup("2"), forward("1.0000000000000003e65", "1"), unpitchedNote("1.0000000000000003e65", "").withAttrs(" id=\"z\"").withNotations(nrMark(kind, "stop", " number=\"1\"", ""))))
+	return onePart(meas("1", attributes(divisions("100000000000000010000000000000000000000000000000000000000000000000"), timeSig("4", "4")), c4("1", "")).implicit(),
+		meas("2", attributes(divisions("100000000000000030000000000000000000000000000000000000000000000000")), unpitchedNote("1", ""), unpitchedNote("1", "").withAttrs(" id=\"u\"").withNotations(nrMark(kind, typ, " number=\"1\"", "")), backup("2"), forward("100000000000000030000000000000000000000000000000000000000000000000", "1"), unpitchedNote("100000000000000030000000000000000000000000000000000000000000000000", "").withAttrs(" id=\"z\"").withNotations(nrMark(kind, "stop", " number=\"1\"", ""))))
 }
 func TestNoteRelationUnknownAbsolutePositionAndContinuationCompetitor(t *testing.T) {
 	t.Parallel()
@@ -280,7 +280,7 @@ func TestNoteRelationUnknownAbsolutePositionAndContinuationCompetitor(t *testing
 		})
 	}
 	f := nrUnknownOnsetFixture("slur", "start")
-	f.parts[0].measures[0] = meas("1", attributes(divisions("1.0000000000000001e65"), timeSig("4", "4")), c4("1", "").withNotations(nrMark("slur", "start", " number=\"1\"", "")), c4("1", "").withChord().withNotations(nrMark("slur", "stop", " number=\"1\"", "")+nrMark("slur", "continue", " number=\"1\"", ""))).implicit()
+	f.parts[0].measures[0] = meas("1", attributes(divisions("100000000000000010000000000000000000000000000000000000000000000000"), timeSig("4", "4")), c4("1", "").withNotations(nrMark("slur", "start", " number=\"1\"", "")), c4("1", "").withChord().withNotations(nrMark("slur", "stop", " number=\"1\"", "")+nrMark("slur", "continue", " number=\"1\"", ""))).implicit()
 	rhythmForms(t, f, func(t *testing.T, r *musicxml.Result) {
 		gs := nrRelations(t, r.Notation)
 		require.Len(t, gs, 3)
@@ -338,8 +338,8 @@ func TestNoteRelationTieAcrossMeasureAndGracePreservesLegacyProjection(t *testin
 
 func TestNoteRelationTieUnknownOwnTimeKeepsPotentialComponent(t *testing.T) {
 	t.Parallel()
-	f := onePart(meas("1", attributes(divisions("1.0000000000000001e65"), timeSig("4", "4")), c4("1", "").asCue().withAttrs(" id=\"a\"").withTie("start")).implicit(),
-		meas("2", attributes(divisions("1.0000000000000003e65")), unpitchedNote("1", ""), c4("1", "").asCue().withAttrs(" id=\"z\"").withTie("stop")))
+	f := onePart(meas("1", attributes(divisions("100000000000000010000000000000000000000000000000000000000000000000"), timeSig("4", "4")), c4("1", "").asCue().withAttrs(" id=\"a\"").withTie("start")).implicit(),
+		meas("2", attributes(divisions("100000000000000030000000000000000000000000000000000000000000000000")), unpitchedNote("1", ""), c4("1", "").asCue().withAttrs(" id=\"z\"").withTie("stop")))
 	rhythmForms(t, f, func(t *testing.T, r *musicxml.Result) {
 		gs := nrRelations(t, r.Notation)
 		require.Len(t, gs, 1)
@@ -384,9 +384,9 @@ func TestNoteRelationImplicitLocalIsolationDoesNotRequireKnownTime(t *testing.T)
 			t.Parallel()
 			f := nrUnknownOnsetFixture("tied", "start")
 			f.parts[0].measures[1].content[2] = unpitchedNote("1", "").withAttrs(" id=\"u\"").withNotations("<tied type=\"stop\"/><tied type=\"start\"/><arpeggiate/>").String()
-			z := unpitchedNote("1.0000000000000003e65", "").withAttrs(" id=\"z\"")
+			z := unpitchedNote("100000000000000030000000000000000000000000000000000000000000000000", "").withAttrs(" id=\"z\"")
 			if extraEnd {
-				z = pitched("D", 4, "1.0000000000000003e65", "").asCue().withVoice("2").withAttrs(" id=\"z\"").withNotations("<tied type=\"stop\"/>")
+				z = pitched("D", 4, "100000000000000030000000000000000000000000000000000000000000000000", "").asCue().withVoice("2").withAttrs(" id=\"z\"").withNotations("<tied type=\"stop\"/>")
 			}
 			f.parts[0].measures[1].content[5] = z.String()
 			rhythmForms(t, f, func(t *testing.T, r *musicxml.Result) {
@@ -461,8 +461,8 @@ func TestNoteRelationTieNeedsOnlyItsConnectingBoundaryTimes(t *testing.T) {
 	// A=1/(4e76) is the pickup length and B=1/(3e76) is the first
 	// cue's length. Its onset A+1-B is out of range; the shared boundary
 	// A+1 and the complete part end 1+2A both remain representable.
-	f := onePart(meas("1", attributes(divisions("1e76"), timeSig("4", "4")), c4("1", "").withAttrs(" id=\"pickup\"")).implicit(),
-		meas("2", attributes(divisions("7.5e75")), forward("3e76", "1"), backup("1"), c4("1", "").asCue().withAttrs(" id=\"a\"").withTie("start"), attributes(divisions("1e76")), c4("1", "").asCue().withAttrs(" id=\"z\"").withTie("stop")))
+	f := onePart(meas("1", attributes(divisions("10000000000000000000000000000000000000000000000000000000000000000000000000000"), timeSig("4", "4")), c4("1", "").withAttrs(" id=\"pickup\"")).implicit(),
+		meas("2", attributes(divisions("7500000000000000000000000000000000000000000000000000000000000000000000000000")), forward("30000000000000000000000000000000000000000000000000000000000000000000000000000", "1"), backup("1"), c4("1", "").asCue().withAttrs(" id=\"a\"").withTie("start"), attributes(divisions("10000000000000000000000000000000000000000000000000000000000000000000000000000")), c4("1", "").asCue().withAttrs(" id=\"z\"").withTie("stop")))
 	rhythmForms(t, f, func(t *testing.T, r *musicxml.Result) {
 		n := r.Notation
 		pickup, a, z := material(t, n, "pickup"), material(t, n, "a"), material(t, n, "z")

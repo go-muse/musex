@@ -205,7 +205,7 @@ func TestNoteRelationUnknownArpeggiationPositionIsNotGroupedByXML(t *testing.T) 
 			f.parts[0].measures[1].content[i] = unpitchedNote("1", "").withAttrs(" id=\"u\"").withNotations("<arpeggiate/>").String()
 		}
 		if i == 5 {
-			f.parts[0].measures[1].content[i] = unpitchedNote("1.0000000000000003e65", "").withAttrs(" id=\"z\"").withNotations("<arpeggiate/>").String()
+			f.parts[0].measures[1].content[i] = unpitchedNote("100000000000000030000000000000000000000000000000000000000000000000", "").withAttrs(" id=\"z\"").withNotations("<arpeggiate/>").String()
 		}
 	}
 	rhythmForms(t, f, func(t *testing.T, r *musicxml.Result) {
@@ -299,7 +299,7 @@ func TestNoteRelationNonArpeggiateUnknownGroupingAndReasonPriority(t *testing.T)
 				effective = nil
 			}
 			f.parts[0].measures[1].content[2] = unpitchedNote("1", "").withAttrs(" id=\"u\"").withNotations("<non-arpeggiate type=\"top\"" + number + "/>").String()
-			f.parts[0].measures[1].content[5] = unpitchedNote("1.0000000000000003e65", "").withAttrs(" id=\"z\"").withNotations("<non-arpeggiate type=\"bottom\"/>").String()
+			f.parts[0].measures[1].content[5] = unpitchedNote("100000000000000030000000000000000000000000000000000000000000000000", "").withAttrs(" id=\"z\"").withNotations("<non-arpeggiate type=\"bottom\"/>").String()
 			rhythmForms(t, f, func(t *testing.T, r *musicxml.Result) {
 				gs := nrArps(t, r.Notation)
 				require.Len(t, gs, 2)

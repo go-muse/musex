@@ -1,6 +1,7 @@
 package musicxml_test
 
 import (
+	"bytes"
 	"errors"
 	"strconv"
 	"strings"
@@ -203,6 +204,7 @@ func TestInput19FidelityRelationshipsUseRealMarkersAndOwnedRelated(t *testing.T)
 	f := onePart(materialBar(c4("4", "quarter").withTie("start"), c4("4", "quarter").withTie("stop"),
 		c4("4", "quarter").withNotations(`<tied type="let-ring"/>`)))
 	input19Forms(t, f.partwise(), func(t *testing.T, r *musicxml.Result, entry string) {
+		input19FidelityOrder(t, r.Input)
 		relations := nrRelations(t, r.Notation)
 		require.Len(t, relations, 2)
 		assert.Equal(t, score.ResolutionResolved, relations[0].Endpoints.Resolution)
@@ -242,6 +244,85 @@ func TestInput19FidelityRelationshipsUseRealMarkersAndOwnedRelated(t *testing.T)
 		assert.Equal(t, want, rows[paired[1]].Related, "assessments returned together must not alias each other's populated Related")
 		assert.Equal(t, before, r.Input.Fidelity(), "mutation of existing Related elements must not affect later getters")
 	})
+}
+
+func input19FidelityOrder(t *testing.T, in *musicxml.Input) {
+	t.Helper()
+	propertyOrder := map[musicxml.InputProperty]int{}
+	for i, p := range []musicxml.InputProperty{"content", "number", "presence", "origin", "occurrence", "relationship", "interpretation", "source-syntax", "source-schema", "source-semantics"} {
+		propertyOrder[p] = i
+	}
+	lastProperty := map[musicxml.InputAddress]int{}
+	lastScope := -1
+	docRows := 0
+	for _, a := range in.Fidelity() {
+		scope := 3
+		switch {
+		case a.Address.Entry == in.Entry() && a.Address.Path == "":
+			scope = 0
+			docRows++
+		case a.Address.Entry == "META-INF/container.xml":
+			scope = 1
+		case a.Address.Entry != in.Entry() && a.Address.Path == "":
+			scope = 2
+		}
+		assert.GreaterOrEqual(t, scope, lastScope, "document/container/resource/material order at %+v", a.Address)
+		lastScope = scope
+		if rank, ok := propertyOrder[a.Property]; ok {
+			address := musicxml.InputAddress{Entry: a.Address.Entry, Path: a.Address.Path}
+			if before, seen := lastProperty[address]; seen {
+				assert.GreaterOrEqual(t, rank, before, "property order at %+v: %s", a.Address, a.Property)
+			}
+			lastProperty[address] = rank
+		}
+	}
+	assert.Positive(t, docRows, "document assessments must actually be present")
+}
+
+func TestInput19FidelityOrderIncludesContainerResourcesAndRelationships(t *testing.T) {
+	t.Parallel()
+	text := onePart(materialBar(c4("4", "quarter").withTie("start"), c4("4", "quarter").withTie("stop"),
+		`<link xlink:href="../resources/first.txt"/>`)).partwise()
+	text = strings.Replace(text, "<score-partwise", `<score-partwise xmlns:xlink="http://www.w3.org/1999/xlink"`, 1)
+	const primary = "scores/main.xml"
+	b := input19Archive(t, input19Container(`<rootfile full-path="scores/main.xml"/><rootfile full-path="resources/second.txt" media-type="text/plain"/>`),
+		input19Entry{"resources/first.txt", "first"}, input19Entry{primary, text}, input19Entry{"resources/second.txt", "second"})
+	r, err := musicxml.ImportMXL(bytes.NewReader(b))
+	require.NoError(t, err)
+	require.NotNil(t, r)
+	input19FidelityOrder(t, r.Input)
+	want := []musicxml.InputAddress{
+		{Entry: "META-INF/container.xml", Path: "/container/rootfiles/rootfile/@full-path"},
+		{Entry: "META-INF/container.xml", Path: "/container/rootfiles/rootfile/@media-type"},
+		{Entry: "META-INF/container.xml", Path: "/container/rootfiles/rootfile[2]/@full-path"},
+		{Entry: "META-INF/container.xml", Path: "/container/rootfiles/rootfile[2]/@media-type"},
+		{Entry: "resources/first.txt"}, {Entry: "resources/second.txt"},
+		{Entry: primary, Path: "/score-partwise/part/measure/note/duration"},
+		{Entry: primary, Path: "/score-partwise/part/measure/note/tie"},
+		{Entry: primary, Path: "/score-partwise/part/measure/note[2]/duration"},
+		{Entry: primary, Path: "/score-partwise/part/measure/note[2]/tie"},
+		{Entry: primary, Path: "/score-partwise/part/measure/link/@{http://www.w3.org/1999/xlink}href"},
+	}
+	ranks := map[musicxml.InputAddress]int{}
+	for i, a := range want {
+		ranks[a] = i
+	}
+	seen := map[musicxml.InputAddress]bool{}
+	last := -1
+	relationships := 0
+	for _, a := range r.Input.Fidelity() {
+		address := musicxml.InputAddress{Entry: a.Address.Entry, Path: a.Address.Path}
+		if rank, ok := ranks[address]; ok {
+			assert.GreaterOrEqual(t, rank, last, "assessment traversal order at %+v", address)
+			last = rank
+			seen[address] = true
+		}
+		if a.Property == "relationship" {
+			relationships++
+		}
+	}
+	assert.Len(t, seen, len(want), "all ordered witness scopes must have assessments")
+	assert.GreaterOrEqual(t, relationships, 2, "order witness must include actual relationship rows")
 }
 
 // Compare public report facts without treating per-run subject/document IDs as
