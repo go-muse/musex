@@ -1,6 +1,7 @@
 package musicxml_test
 
 import (
+	"bytes"
 	"strings"
 	"testing"
 
@@ -132,6 +133,151 @@ func TestInput19EntityAndDTDProvenance(t *testing.T) {
 	f := input19Field(t, r.Input, "", "/score-partwise/part/measure/@width")
 	input19Number(t, f, "1.00000000000000000001", "100000000000000000001/100000000000000000000")
 	assert.Equal(t, musicxml.OriginWritten, f.Origin, "numeric entity changes value text, not the physical occurrence")
+}
+
+func TestInput19RequiredHrefZeroDoesNotInventSourcePresence(t *testing.T) {
+	t.Parallel()
+	const path = "/opus/score/@{http://www.w3.org/1999/xlink}href"
+	for _, explicit := range []bool{false, true} {
+		t.Run(map[bool]string{false: "missing", true: "explicit empty"}[explicit], func(t *testing.T) {
+			attribute := ""
+			if explicit {
+				attribute = ` xlink:href=""`
+			}
+			input19Forms(t, `<opus xmlns:xlink="http://www.w3.org/1999/xlink"><score`+attribute+`/></opus>`, func(t *testing.T, r *musicxml.Result, entry string) {
+				f := input19Field(t, r.Input, entry, path)
+				assert.Equal(t, new(""), f.Text, "decoded nonpointer zero remains available")
+				if explicit {
+					assert.Equal(t, musicxml.PresencePresent, f.Presence)
+					assert.Equal(t, musicxml.OriginWritten, f.Origin)
+					require.NotNil(t, f.OriginEvidence)
+					assert.Equal(t, "physical", string(f.OriginEvidence.Kind))
+					assert.Equal(t, "known", string(f.OriginEvidence.Specified.State))
+					assert.True(t, f.OriginEvidence.Specified.Value)
+					assert.Equal(t, "known", string(f.OriginEvidence.Physical.State))
+					assert.Equal(t, path, f.OriginEvidence.Physical.Value.Path)
+					assert.Equal(t, entry, f.OriginEvidence.Physical.Value.Entry)
+					for _, property := range []string{"presence", "origin"} {
+						input19FidelityState(t, r.Input, entry, path, property, musicxml.FidelityPreserved)
+					}
+				} else {
+					assert.Equal(t, musicxml.PresenceUnknown, f.Presence)
+					assert.Equal(t, musicxml.OriginUnknown, f.Origin)
+					assert.NotEmpty(t, f.Reason)
+					for _, a := range input19Assessment(t, r.Input, entry, path, "presence") {
+						assert.Contains(t, []musicxml.FidelityState{musicxml.FidelityUnavailable, musicxml.FidelityLimited}, a.State)
+						assert.NotEmpty(t, a.Reason)
+					}
+					input19FidelityState(t, r.Input, entry, path, "origin", musicxml.FidelityUnavailable)
+				}
+				optional := input19Field(t, r.Input, entry, "/opus/score/@{http://www.w3.org/1999/xlink}title")
+				assert.Equal(t, musicxml.PresenceAbsent, optional.Presence)
+				assert.Nil(t, optional.Text)
+				assert.Equal(t, musicxml.OriginUnknown, optional.Origin)
+				assert.Equal(t, "absent", optional.Reason)
+				input19FidelityState(t, r.Input, entry, optional.Address.Path, "presence", musicxml.FidelityPreserved)
+			})
+		})
+	}
+	doc := &mx.OpusDocument{}
+	doc.AddScore(&mx.OpusScore{})
+	doc.AddScore(&mx.OpusScore{Title: new("")})
+	r, err := musicxml.Import(doc)
+	require.NoError(t, err)
+	f := input19Field(t, r.Input, "", path)
+	assert.Equal(t, musicxml.PresencePresent, f.Presence)
+	assert.Equal(t, musicxml.OriginModel, f.Origin)
+	assert.Equal(t, new(""), f.Text)
+	assert.Nil(t, f.OriginEvidence)
+	for _, property := range []string{"presence", "origin"} {
+		a := input19FidelityState(t, r.Input, "", path, property, musicxml.FidelityPreserved)
+		assert.Empty(t, a.Reason)
+		assert.Empty(t, a.Limit)
+	}
+	optional := input19Field(t, r.Input, "", "/opus/score/@{http://www.w3.org/1999/xlink}title")
+	assert.Equal(t, musicxml.PresenceAbsent, optional.Presence)
+	assert.Nil(t, optional.Text)
+	assert.Equal(t, musicxml.OriginUnknown, optional.Origin)
+	assert.Equal(t, "absent", optional.Reason)
+	a := input19FidelityState(t, r.Input, "", optional.Address.Path, "presence", musicxml.FidelityPreserved)
+	assert.Empty(t, a.Limit)
+	a = input19FidelityState(t, r.Input, "", optional.Address.Path, "origin", musicxml.FidelityUnavailable)
+	assert.Equal(t, "absent", a.Reason)
+	assert.Empty(t, a.Limit)
+	optional = input19Field(t, r.Input, "", "/opus/score[2]/@{http://www.w3.org/1999/xlink}title")
+	assert.Equal(t, musicxml.PresencePresent, optional.Presence)
+	assert.Equal(t, musicxml.OriginModel, optional.Origin)
+	assert.Equal(t, new(""), optional.Text)
+	assert.Nil(t, optional.OriginEvidence)
+	for _, property := range []string{"presence", "origin"} {
+		a = input19FidelityState(t, r.Input, "", optional.Address.Path, property, musicxml.FidelityPreserved)
+		assert.Empty(t, a.Reason)
+		assert.Empty(t, a.Limit)
+	}
+}
+
+func TestInput19SyntheticMXLOriginUsesPrimaryAdoption(t *testing.T) {
+	t.Parallel()
+	texts := map[string]string{
+		"scores/first.xml":  `<!DOCTYPE opus [<!ENTITY first "<score xlink:href='first-child.xml'/>">]><opus xmlns:xlink="http://www.w3.org/1999/xlink">&first;</opus>`,
+		"scores/second.xml": `<!DOCTYPE opus [<!ENTITY second "<score xlink:href='second-child.xml'/>">]><opus xmlns:xlink="http://www.w3.org/1999/xlink">&second;</opus>`,
+	}
+	for _, primary := range []string{"scores/first.xml", "scores/second.xml"} {
+		t.Run(primary, func(t *testing.T) {
+			t.Parallel()
+			other, entity := "scores/second.xml", "first"
+			if primary == other {
+				other, entity = "scores/first.xml", "second"
+			}
+			b := input19Archive(t, input19Container(`<rootfile full-path="`+primary+`"/><rootfile full-path="`+other+`"/>`),
+				input19Entry{other, texts[other]}, input19Entry{primary, texts[primary]})
+			r, err := musicxml.ImportMXL(bytes.NewReader(b))
+			require.NoError(t, err)
+			assert.Equal(t, primary, r.Input.Entry())
+			field := input19Field(t, r.Input, primary, "/opus/score/@{http://www.w3.org/1999/xlink}href")
+			assert.Equal(t, new(entity+"-child.xml"), field.Text)
+			assert.Equal(t, musicxml.OriginEntity, field.Origin)
+			require.NotNil(t, field.OriginEvidence)
+			require.Len(t, field.OriginEvidence.Ancestry, 1)
+			assert.Equal(t, entity, field.OriginEvidence.Ancestry[0].Entity)
+			primaryReport := input19PrimarySourceReport(t, r.Input)
+			matches := 0
+			for _, c := range primaryReport.Context {
+				if o := c.SourceOrigin; o != nil && o.Attribute != nil && o.Attribute.Local == "href" && o.Attribute.Space == "http://www.w3.org/1999/xlink" {
+					matches++
+					assert.Equal(t, o, field.OriginEvidence)
+				}
+			}
+			require.Equal(t, 1, matches)
+			opts := input19InspectionOptions()
+			independent, err := mx.InspectMXL(t.Context(), bytes.NewReader(b), mx.MXLAssessmentOptions{Graph: mx.MXLGraphOptions{
+				Profile: mx.ProfileMXLSourceSemantics, Context: opts.Context, Dictionaries: opts.Dictionaries,
+			}})
+			require.NoError(t, err)
+			input19SameRawBundle(t, independent, r.Input.Checks().SourceMXL)
+			entries := map[string]bool{}
+			for a := range independent.AdoptionContexts() {
+				if a.ArchiveEntry != primary && a.ArchiveEntry != other {
+					continue
+				}
+				entries[a.ArchiveEntry] = true
+				for id, report := range independent.Resources() {
+					if id != a.Assessment {
+						continue
+					}
+					root := false
+					for _, c := range report.Context {
+						if o := c.SourceOrigin; o != nil && o.Attribute == nil && o.Physical.Value.Path == "/opus" {
+							root = true
+							assert.Equal(t, a.ArchiveEntry, o.Physical.Value.Entry)
+						}
+					}
+					assert.True(t, root, "the competing report has its own physical root anchor")
+				}
+			}
+			assert.Equal(t, map[string]bool{primary: true, other: true}, entries)
+		})
+	}
 }
 
 func TestInput19CanonicalNamespaceAddressesAcrossPrefixesAndModel(t *testing.T) {

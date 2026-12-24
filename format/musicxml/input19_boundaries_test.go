@@ -1,6 +1,8 @@
 package musicxml_test
 
 import (
+	"archive/zip"
+	"bytes"
 	"errors"
 	"io"
 	"math/big"
@@ -249,4 +251,52 @@ func TestInput19MandatoryResourceFailures(t *testing.T) {
 			assert.Contains(t, e.Limit, tc.limit)
 		})
 	}
+}
+
+func TestInput19BoundedIngressSnapshotDoesNotRetainRejectedResources(t *testing.T) {
+	// This fixed witness intentionally runs sequentially. The compressed input
+	// is small; generating it never allocates either full-size binary body.
+	var archive bytes.Buffer
+	z := zip.NewWriter(&archive)
+	for _, entry := range []input19Entry{
+		{"META-INF/container.xml", input19Container(`<rootfile full-path="scores/main.xml"/>`)},
+		{"scores/main.xml", `<opus version="4.0"/>`},
+	} {
+		w, err := z.Create(entry.name)
+		require.NoError(t, err)
+		_, err = io.WriteString(w, entry.data)
+		require.NoError(t, err)
+	}
+	const resourceBytes = 256 << 20
+	var zero [64 << 10]byte
+	for _, path := range []string{"one.bin", "two.bin"} {
+		w, err := z.Create(path)
+		require.NoError(t, err)
+		for range resourceBytes / len(zero) {
+			_, err = w.Write(zero[:])
+			require.NoError(t, err)
+		}
+	}
+	require.NoError(t, z.Close())
+	r, err := musicxml.ImportMXL(bytes.NewReader(archive.Bytes()))
+	require.ErrorIs(t, err, musicxml.ErrNotRead)
+	assert.Nil(t, r)
+	var e *musicxml.Error
+	require.ErrorAs(t, err, &e)
+	assert.Equal(t, "snapshot-resource-limit", e.Reason, "mandatory upstream loading must have reached snapshot admission")
+	assert.Contains(t, e.Limit, "snapshot-bytes")
+	assert.Contains(t, e.Limit, "536870912")
+	require.NotNil(t, e.Input)
+	// One getter is necessary to observe the retained public payload. Do not
+	// clone its bytes again or prescribe how the private ledger batches work.
+	resources := e.Input.Resources()
+	var total uint64
+	for _, resource := range resources {
+		assert.Contains(t, []string{"one.bin", "two.bin"}, resource.Path)
+		assert.Len(t, resource.Data, resourceBytes, "an unadmitted resource must not be represented by fabricated empty bytes")
+		total += uint64(len(resource.Data))
+	}
+	// Both complete bodies alone exhaust the cap. Their nonempty paths and
+	// other retained records make retaining both strictly exceed admission.
+	assert.Less(t, total, uint64(512<<20), "partial error Input must not retain the entire rejected resource tail")
 }
