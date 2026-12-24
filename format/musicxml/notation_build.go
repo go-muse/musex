@@ -458,7 +458,7 @@ func (b *notationBuilder) finish(doc gomusicxml.Document, im *importer, res *Res
 		}
 	}
 	// Store mathematical values in structural field order, independently of lexical Input data.
-	slots, _ := catalogueInput(doc)
+	slots, _, _ := catalogueInput(doc)
 	for _, slot := range slots {
 		if !slot.numeric {
 			continue
