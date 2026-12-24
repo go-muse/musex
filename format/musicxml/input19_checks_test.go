@@ -277,7 +277,9 @@ func TestInput19EmptyCueAndChordHaveOwnFidelity(t *testing.T) {
 	with := input19XML(t, text, musicxml.WithReport(true))
 	assert.Empty(t, without.Report.Entries())
 	assert.True(t, without.Input.Equal(with.Input), "optional diagnostics do not remove occurrence fidelity")
-	for _, r := range []*musicxml.Result{without, with} {
+	model, err := musicxml.Import(decodeText(t, text))
+	require.NoError(t, err)
+	for _, r := range []*musicxml.Result{without, with, model} {
 		rows, err := r.Notation.Notes(score.StructureScope{})
 		require.NoError(t, err)
 		require.Len(t, rows, 2)
@@ -288,17 +290,24 @@ func TestInput19EmptyCueAndChordHaveOwnFidelity(t *testing.T) {
 		assert.NotNil(t, doc.Part[0].Measure[0].Content[1].Note.Cue)
 		assert.NotNil(t, doc.Part[0].Measure[0].Content[2].Note.Chord)
 		assessments := r.Input.Fidelity()
-		for _, path := range []string{"/score-partwise/part/measure/note/cue", "/score-partwise/part/measure/note[2]/chord"} {
+		for _, a := range assessments {
+			if a.Address.Entry == "" && a.Address.Path == "" {
+				assert.Zero(t, a.Address.Node, "document scope has no notation carrier")
+			}
+		}
+		for i, path := range []string{"/score-partwise/part/measure/note/cue", "/score-partwise/part/measure/note[2]/chord"} {
+			require.NotZero(t, rows[i].Node)
 			_, found := r.Input.Field(musicxml.InputAddress{Path: path})
 			assert.False(t, found, "an empty element has no invented scalar field")
 			for _, field := range r.Input.Fields() {
 				assert.False(t, field.Address.Path == path || strings.HasPrefix(field.Address.Path, path+"/"), "no invented scalar/provenance payload under %s", path)
 			}
-			for _, property := range []string{"content", "presence", "occurrence"} {
+			for _, property := range []string{"content", "presence", "origin", "occurrence"} {
 				found := false
 				for _, a := range assessments {
 					if a.Address.Entry == "" && a.Address.Path == path && string(a.Property) == property {
 						found = true
+						assert.Equal(t, rows[i].Node, a.Address.Node, "nearest existing note carrier for %s %s", path, property)
 						assert.Equal(t, musicxml.FidelityPreserved, a.State)
 						assert.Empty(t, a.Limit)
 					}
@@ -313,7 +322,7 @@ func TestInput19FidelityRelationshipsUseRealMarkersAndOwnedRelated(t *testing.T)
 	t.Parallel()
 	f := onePart(materialBar(c4("4", "quarter").withTie("start"), c4("4", "quarter").withTie("stop"),
 		c4("4", "quarter").withNotations(`<tied type="let-ring"/>`)))
-	input19Forms(t, f.partwise(), func(t *testing.T, r *musicxml.Result, entry string) {
+	check := func(t *testing.T, r *musicxml.Result, entry string) {
 		input19FidelityOrder(t, r.Input)
 		relations := nrRelations(t, r.Notation)
 		require.Len(t, relations, 2)
@@ -331,6 +340,10 @@ func TestInput19FidelityRelationshipsUseRealMarkersAndOwnedRelated(t *testing.T)
 			assert.Equal(t, address, a.Address)
 			assert.Equal(t, "note-relation-membership-unavailable", a.Reason)
 			assert.Equal(t, want, a.Related)
+			for _, property := range []string{"content", "presence", "origin", "occurrence"} {
+				own := input19FidelityState(t, r.Input, entry, address.Path, property, musicxml.FidelityPreserved)
+				assert.Equal(t, a.Address, own.Address, "own and relationship rows use the same existing marker carrier")
+			}
 		}
 		ring := musicxml.InputAddress{Entry: entry, Path: "/score-partwise/part/measure/note[3]/notations/tied", Node: markers[2].Node}
 		a := input19FidelityState(t, r.Input, entry, ring.Path, "relationship", musicxml.FidelityPreserved)
@@ -353,7 +366,11 @@ func TestInput19FidelityRelationshipsUseRealMarkersAndOwnedRelated(t *testing.T)
 		rows[paired[0]].Related[1].Node = 999
 		assert.Equal(t, want, rows[paired[1]].Related, "assessments returned together must not alias each other's populated Related")
 		assert.Equal(t, before, r.Input.Fidelity(), "mutation of existing Related elements must not affect later getters")
-	})
+	}
+	input19Forms(t, f.partwise(), check)
+	model, err := musicxml.Import(decodeText(t, f.partwise()))
+	require.NoError(t, err)
+	check(t, model, "")
 }
 
 func input19FidelityOrder(t *testing.T, in *musicxml.Input) {
