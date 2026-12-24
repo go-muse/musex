@@ -154,10 +154,12 @@ func (l Letter) DistanceDown(to Letter) int {
 // Shift returns the letter reached from l by moving the given number of
 // letter steps around the circle of the seven-letter set: upward for positive
 // steps and downward for negative steps. The shift has period 7, so
-// l.Shift(n+7) equals l.Shift(n).
+// l.Shift(n+7) equals l.Shift(n) when the mathematical sum n+7 is representable
+// as an int.
 //
 // Any int value of steps is accepted, including [math.MinInt] and
-// [math.MaxInt], without overflow.
+// [math.MaxInt]. Shift's internal arithmetic does not overflow. Arithmetic
+// used by the caller to compute steps happens before the call and may overflow.
 //
 // For an invalid l, Shift returns the zero Letter, which is invalid.
 func (l Letter) Shift(steps int) Letter {
