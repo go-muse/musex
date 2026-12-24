@@ -270,6 +270,45 @@ func TestInput19MandatoryAssessmentFailurePreservesTypedCause(t *testing.T) {
 	assert.True(t, errors.Is(err, musicxml.ErrNotRead))
 }
 
+func TestInput19EmptyCueAndChordHaveOwnFidelity(t *testing.T) {
+	t.Parallel()
+	text := onePart(materialBar(c4("4", "quarter").asCue(), c4("4", "quarter").withChord())).partwise()
+	without := input19XML(t, text, musicxml.WithReport(false))
+	with := input19XML(t, text, musicxml.WithReport(true))
+	assert.Empty(t, without.Report.Entries())
+	assert.True(t, without.Input.Equal(with.Input), "optional diagnostics do not remove occurrence fidelity")
+	for _, r := range []*musicxml.Result{without, with} {
+		rows, err := r.Notation.Notes(score.StructureScope{})
+		require.NoError(t, err)
+		require.Len(t, rows, 2)
+		assert.True(t, rows[0].Cue)
+		assert.True(t, rows[1].Chord)
+		doc, ok := mx.AsScorePartwise(r.Input.Document())
+		require.True(t, ok)
+		assert.NotNil(t, doc.Part[0].Measure[0].Content[1].Note.Cue)
+		assert.NotNil(t, doc.Part[0].Measure[0].Content[2].Note.Chord)
+		assessments := r.Input.Fidelity()
+		for _, path := range []string{"/score-partwise/part/measure/note/cue", "/score-partwise/part/measure/note[2]/chord"} {
+			_, found := r.Input.Field(musicxml.InputAddress{Path: path})
+			assert.False(t, found, "an empty element has no invented scalar field")
+			for _, field := range r.Input.Fields() {
+				assert.False(t, field.Address.Path == path || strings.HasPrefix(field.Address.Path, path+"/"), "no invented scalar/provenance payload under %s", path)
+			}
+			for _, property := range []string{"content", "presence", "occurrence"} {
+				found := false
+				for _, a := range assessments {
+					if a.Address.Entry == "" && a.Address.Path == path && string(a.Property) == property {
+						found = true
+						assert.Equal(t, musicxml.FidelityPreserved, a.State)
+						assert.Empty(t, a.Limit)
+					}
+				}
+				assert.True(t, found, "own empty-element assessment %s %s", path, property)
+			}
+		}
+	}
+}
+
 func TestInput19FidelityRelationshipsUseRealMarkersAndOwnedRelated(t *testing.T) {
 	t.Parallel()
 	f := onePart(materialBar(c4("4", "quarter").withTie("start"), c4("4", "quarter").withTie("stop"),
