@@ -196,3 +196,33 @@ func TestMatchesKeepsNumbering(t *testing.T) {
 	assert.True(t, n.Equal(before))
 	assert.Equal(t, before.String(), n.String())
 }
+
+// Only the caller-owned result slice may allocate, including when another
+// built-in candidate cannot represent the observed ASPN octave.
+func TestMatchBuiltinsBoundaryAllocations(t *testing.T) {
+	cases := []struct {
+		name string
+		aspn int
+	}{
+		{name: "ordinary", aspn: 4},
+		{name: "smallest int", aspn: math.MinInt},
+		{name: "largest int", aspn: math.MaxInt},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			observations := []number.Observation{{ASPN: tc.aspn, Number: tc.aspn}}
+			got := number.MatchBuiltins(observations...)
+			require.NotNil(t, got)
+			require.Equal(t, []string{"ASPN"}, labels(got))
+
+			allocations := testing.AllocsPerRun(100, func() {
+				got = number.MatchBuiltins(observations...)
+			})
+
+			require.NotNil(t, got)
+			assert.Equal(t, []string{"ASPN"}, labels(got))
+			assert.LessOrEqual(t, allocations, float64(1), "only the result slice may allocate")
+		})
+	}
+}
