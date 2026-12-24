@@ -1,6 +1,6 @@
 module example.org/harmony-verticals
 
-go 1.27.4
+go 1.27.5
 
 require github.com/go-muse/musex v0.50.0
 
