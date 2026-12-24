@@ -257,6 +257,54 @@ func TestInput19ModelCycleAndSnapshotLimits(t *testing.T) {
 	}
 }
 
+func TestInput19ModelScalarChildDepthBoundary(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name   string
+		depth  int
+		title  bool
+		refuse bool
+	}{
+		{"scalar at 256", 255, true, false},
+		{"absent child at 256", 256, false, false},
+		{"scalar at 257", 256, true, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			doc := &mx.OpusDocument{}
+			leaf := doc
+			for range tc.depth - 1 {
+				leaf = leaf.AddOpus(&mx.OpusDocument{})
+			}
+			// Attributes do not add element depth, and an absent optional
+			// title is not an occurrence. A present empty title is one.
+			leaf.Version = new("4.0")
+			if tc.title {
+				leaf.Title = new("")
+			}
+			r, err := musicxml.Import(doc)
+			if !tc.refuse {
+				require.NoError(t, err)
+				require.NotNil(t, r)
+				input19OpusResult(t, r)
+				return
+			}
+			require.ErrorIs(t, err, musicxml.ErrNotRead)
+			assert.Nil(t, r)
+			var e *musicxml.Error
+			require.ErrorAs(t, err, &e)
+			assert.Equal(t, "snapshot-resource-limit", e.Reason)
+			assert.Contains(t, e.Limit, "snapshot-depth")
+			assert.Contains(t, e.Limit, "256")
+			require.NotNil(t, e.Field)
+			assert.Equal(t, strings.Repeat("/opus", 256)+"/title", e.Field.Address.Path)
+			assert.Empty(t, e.Field.Address.Entry)
+			require.NotNil(t, e.Input)
+			assert.NotEqual(t, musicxml.CheckPassed, e.Input.Checks().Musex)
+		})
+	}
+}
+
 func TestInput19ErrorCopiesAndConcurrentGetters(t *testing.T) {
 	t.Parallel()
 	e := input19Failure(t, input19Width("NaN"), musicxml.ErrNotRead, "numeric-lexical", "/score-partwise/part/measure/@width")

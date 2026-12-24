@@ -60,7 +60,25 @@ func TestUnavailableKeyReplacesKnownSignatureUntilRecovery(t *testing.T) {
 				t.Run(run.name, func(t *testing.T) {
 					t.Parallel()
 
-					got := importChordDocument(t, fixture, run.options...)
+					// A model may retain a raw key alteration outside Fraction, while
+					// XML must pass the mandatory exact source-number gate.
+					text := fixture.partwise()
+					got, err := musicxml.Import(decodeText(t, text), run.options...)
+					require.NoError(t, err)
+					require.NotNil(t, got)
+					refused, err := musicxml.ImportXML(strings.NewReader(text), run.options...)
+					e := requireRefusal(t, refused, err, musicxml.ErrOutOfRange)
+					assert.Equal(t, "fraction-range", e.Reason)
+					require.NotNil(t, e.Field)
+					assert.Equal(t, "/score-partwise/part/measure/attributes[3]/key/key-alter", e.Field.Address.Path)
+					assert.Empty(t, e.Field.Address.Entry)
+					assert.Equal(t, new(huge), e.Field.Lexical)
+					require.NotNil(t, e.Field.Number)
+					assert.Equal(t, huge, e.Field.Number.Numerator)
+					assert.Equal(t, "1", e.Field.Number.Denominator)
+					assert.False(t, e.Field.Number.Exact.IsValid())
+					assert.Contains(t, e.Limit, "fraction-component")
+					require.NotNil(t, e.Input)
 					require.Len(t, got.Parts, 1)
 					checkKeyAvailability(t, got.Parts[0], tc.firstStaffUnavailable)
 					assert.Equal(t, tc.staff, got.Parts[0].Keys[1].Place().Staff)

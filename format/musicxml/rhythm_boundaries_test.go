@@ -21,9 +21,9 @@ func rhythmUnrepresentableOnsetFixture(voice string, cue, beam bool) xdoc {
 	if beam {
 		u = rhythmBeamed(u, rhythmBeam("continue", ""))
 	}
-	return onePart(meas("1", attributes(divisions("1.0000000000000001e65"), timeSig("4", "4")), c4("1", "").withAttrs(` id="pickup"`)).implicit(),
-		meas("2", attributes(divisions("1.0000000000000003e65")), rhythmBeamed(unpitchedNote("1", "").withAttrs(` id="a"`).withNotations(rhythmTuplet("start", "1", "")), rhythmBeam("begin", "")), u, backup("2"), forward("1.0000000000000003e65", "1"),
-			rhythmBeamed(unpitchedNote("1.0000000000000003e65", "").withAttrs(` id="z"`).withNotations(rhythmTuplet("stop", "1", "")), rhythmBeam("end", ""))))
+	return onePart(meas("1", attributes(divisions("100000000000000010000000000000000000000000000000000000000000000000"), timeSig("4", "4")), c4("1", "").withAttrs(` id="pickup"`)).implicit(),
+		meas("2", attributes(divisions("100000000000000030000000000000000000000000000000000000000000000000")), rhythmBeamed(unpitchedNote("1", "").withAttrs(` id="a"`).withNotations(rhythmTuplet("start", "1", "")), rhythmBeam("begin", "")), u, backup("2"), forward("100000000000000030000000000000000000000000000000000000000000000000", "1"),
+			rhythmBeamed(unpitchedNote("100000000000000030000000000000000000000000000000000000000000000000", "").withAttrs(` id="z"`).withNotations(rhythmTuplet("stop", "1", "")), rhythmBeam("end", ""))))
 }
 
 func TestRhythmUnrepresentablePotentialMemberIsNotSilentlyOmitted(t *testing.T) {
@@ -82,7 +82,7 @@ func TestRhythmTupletUnavailableEndpointAndReversedMusicalOrder(t *testing.T) {
 	f := rhythmUnrepresentableOnsetFixture("1", false, false)
 	// Move the stop marker to the note with an unavailable absolute onset.
 	u := unpitchedNote("1", "").withAttrs(` id="u"`).withNotations(rhythmTuplet("stop", "1", ""))
-	f.parts[0].measures[1] = meas("2", attributes(divisions("1.0000000000000003e65")), unpitchedNote("1", "").withAttrs(` id="a"`).withNotations(rhythmTuplet("start", "1", "")), u)
+	f.parts[0].measures[1] = meas("2", attributes(divisions("100000000000000030000000000000000000000000000000000000000000000000")), unpitchedNote("1", "").withAttrs(` id="a"`).withNotations(rhythmTuplet("start", "1", "")), u)
 	rhythmForms(t, f, func(t *testing.T, r *musicxml.Result) {
 		g := rhythmGroup(t, r.Notation, "a", 1)
 		rhythmStatus(t, g.Endpoints, score.ResolutionUnavailable, "position-unavailable")
@@ -117,7 +117,7 @@ func TestRhythmTupletAcceptsEstablishedDerivedVoice(t *testing.T) {
 func TestRhythmTupletNestingDoesNotInventMembersForAnUnavailableGroup(t *testing.T) {
 	t.Parallel()
 	f := rhythmUnrepresentableOnsetFixture("1", false, false)
-	f.parts[0].measures[0] = meas("1", attributes(divisions("1.0000000000000001e65"), timeSig("4", "4")), c4("1", "").withAttrs(` id="pickup"`).withNotations(rhythmTuplet("start", "2", ""))).implicit()
+	f.parts[0].measures[0] = meas("1", attributes(divisions("100000000000000010000000000000000000000000000000000000000000000000"), timeSig("4", "4")), c4("1", "").withAttrs(` id="pickup"`).withNotations(rhythmTuplet("start", "2", ""))).implicit()
 	rhythmForms(t, f, func(t *testing.T, r *musicxml.Result) {
 		n := r.Notation
 		inner, outer := rhythmGroup(t, n, "a", 1), rhythmGroup(t, n, "pickup", 2)
