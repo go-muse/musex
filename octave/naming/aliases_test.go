@@ -237,7 +237,7 @@ func TestWithAliasesDuplicateErrorChoosesSmallestAlias(t *testing.T) {
 	require.Nil(t, got)
 	require.ErrorIs(t, err, naming.ErrDuplicateName)
 	assert.Contains(t, err.Error(), `"a"`)
-	assert.Contains(t, err.Error(), "1 and 2")
+	assert.True(t, duplicateAliasDiagnostic(err, "a", 1, 2), "diagnostic: %v", err)
 }
 
 // WithAliases does not modify the receiver, on success or on error.
