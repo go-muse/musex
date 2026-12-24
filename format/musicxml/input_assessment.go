@@ -206,9 +206,11 @@ func (b *notationBuilder) inputCarriers(s *inputState) {
 	for _, e := range b.elements {
 		paths[e.inputPath()] = e
 	}
-	for j := range s.fields {
-		f := &s.fields[j]
-		path := f.Address.Path
+	bind := func(a *InputAddress) {
+		if a.Entry != s.entry {
+			return
+		}
+		path := a.Path
 		if i := strings.LastIndex(path, "/@"); i >= 0 {
 			path = path[:i]
 		}
@@ -219,14 +221,20 @@ func (b *notationBuilder) inputCarriers(s *inputState) {
 			}
 		}
 		if e != nil && e.name == "measure" && e.parent != nil && e.parent.name == "score-timewise" {
-			continue
+			return
 		}
 		for e != nil && e.id == 0 {
 			e = e.parent
 		}
 		if e != nil {
-			f.Address.Node = e.id
+			a.Node = e.id
 		}
+	}
+	for j := range s.fields {
+		bind(&s.fields[j].Address)
+	}
+	for j := range s.fidelity {
+		bind(&s.fidelity[j].Address)
 	}
 	for j := range s.links {
 		if i, ok := s.index[inputKey{s.links[j].Address.Entry, s.links[j].Address.Path}]; ok {
