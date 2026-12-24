@@ -61,7 +61,8 @@ func (s *inputState) resolvePartLink(l *InputLink) {
 		return
 	}
 	p := u.Path
-	if strings.Contains(p, "\\") || strings.HasSuffix(p, "/") {
+	last := p[strings.LastIndexByte(p, '/')+1:]
+	if strings.ContainsRune(p, 0) || last == "." || last == ".." || strings.Contains(p, "\\") || strings.HasSuffix(p, "/") {
 		l.State = LinkInvalid
 		l.Target = ""
 		l.Fragment = ""
