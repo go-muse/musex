@@ -5,8 +5,8 @@
 // package [github.com/go-muse/musex/spelling] with an octave from package
 // [github.com/go-muse/musex/octave]. Both parts are required: every valid
 // pitch has a valid spelling and a valid octave, and a note without an octave
-// belongs to a future note package rather than to this package. A pitch is a
-// written specification, independent of any musical system, tuning, frequency
+// belongs to [github.com/go-muse/musex/note]. A pitch is a written
+// specification, independent of any musical system, tuning, frequency
 // in hertz, cent offset, or notation style.
 //
 // The package defines the following operations:
@@ -56,7 +56,10 @@
 // notated "B♯2" and (C♭, ASPN 4) corresponds to notated "C♭5". Converting
 // between a positional octave and a written register number w is the
 // responsibility of package [github.com/go-muse/musex/system], and formatting
-// or parsing notated pitch strings belongs to a future notation package.
+// or parsing notated pitch strings belongs to
+// [github.com/go-muse/musex/notation.Notation.FormatPitch] and
+// [github.com/go-muse/musex/notation.Notation.ParsePitch], with an explicitly
+// selected musical system and octave context.
 //
 // Pitches are compared by how they are written, component by component: two
 // pitches are equal with [Pitch.Equal] and == if and only if they have the
@@ -68,8 +71,10 @@
 // (B♯, ASPN 4) is not equal to (C, ASPN 4) or (C, ASPN 3). System positions
 // and enharmonic equivalence belong to package
 // [github.com/go-muse/musex/system], pitch classes to the pitch-class model,
-// and frequencies in hertz and cent offsets to future tuning and cents
-// packages.
+// and frequencies in hertz and cent offsets to
+// [github.com/go-muse/musex/tuning] and [github.com/go-muse/musex/cents].
+// System-dependent conversions require an explicitly selected musical system;
+// a tuning supplies its configured system.
 //
 // # Working with spelling and octave parts
 //
@@ -127,7 +132,9 @@
 // and unsigned distance between the octaves of two pitches alone, ignoring
 // their spellings. For any two pitches in the same octave—such as (C, ASPN 4)
 // and (B♯, ASPN 4), or (C𝄫, ASPN 4) and (B𝄪, ASPN 4)—both methods return 0.
-// Musical intervals between pitches belong to a future interval package.
+// Musical intervals between pitches are computed by
+// [github.com/go-muse/musex/interval.BetweenPitches] using an explicitly
+// selected musical system.
 //
 // # Conventional order
 //
@@ -141,13 +148,15 @@
 //
 // # Representable pitches
 //
-// Any valid [spelling.Spelling] (with alteration numerator magnitude up to
-// [github.com/go-muse/musex/alteration.MaxMagnitude], 2^24, and denominator up
-// to [github.com/go-muse/musex/alteration.MaxDenominator], 2^16) can be paired
+// Any valid [spelling.Spelling] (with exact alteration value a satisfying
+// abs(a) <= [github.com/go-muse/musex/alteration.MaxMagnitude], 2^24, and a
+// reduced positive denominator up to
+// [github.com/go-muse/musex/alteration.MaxDenominator], 2^16) can be paired
 // with any valid [octave.Octave] (whose ASPN number fits in an int, from
 // math.MinInt to math.MaxInt). These bounds are technical limits of the Go
 // representation, not musical limits. Operations whose exact result exceeds
 // them return an error without truncation, saturation, or wraparound.
+// MaxMagnitude bounds the rational value, not its numerator.
 //
 // # Invalid value
 //
@@ -155,8 +164,8 @@
 // invalid pitch value: it means that no pitch is set. Partial states with only
 // a spelling or only an octave cannot be constructed. The zero value is not
 // C4, C0, or A4, and it does not represent a note without an octave (which
-// belongs to a future note package). No operation silently treats it as a
-// valid pitch:
+// belongs to [github.com/go-muse/musex/note]). No operation silently treats it
+// as a valid pitch:
 //
 //   - [Pitch.IsValid], [Pitch.IsNatural], and [Pitch.IsInteger] report false;
 //   - [Pitch.Spelling] returns spelling.Spelling{}, [Pitch.Octave] returns
@@ -191,7 +200,8 @@
 //   - [ErrInvalid] when a pitch receiver or argument is the zero [Pitch], or
 //     when a supplied [spelling.Spelling] or [octave.Octave] is invalid;
 //   - [github.com/go-muse/musex/alteration.ErrOutOfRange] when raising or
-//     lowering a valid pitch produces an alteration numerator magnitude above
+//     lowering a valid pitch produces an exact alteration value with magnitude
+//     above
 //     [github.com/go-muse/musex/alteration.MaxMagnitude];
 //   - [github.com/go-muse/musex/octave.ErrOutOfRange] when shifting a valid
 //     pitch or computing the octave difference or distance between two valid
@@ -221,11 +231,23 @@
 // printing such as [fmt.Println], and uses [Pitch.GoString] for %#v without
 // exposing unexported fields. These forms are for debugging, logs, and tests:
 // they are not musical score notation, have no parser in this package, and do
-// not define text or JSON serialization ([Pitch] does not implement
-// encoding.TextMarshaler or json.Marshaler, so reflection-based JSON encoders
-// write "{}"). Store or exchange a pitch by its parts ([Pitch.Spelling] and
-// [Pitch.ASPN] or [Pitch.Octave]), or use the future notation package for
-// score text.
+// not define text or JSON serialization. [Pitch] does not implement
+// encoding.TextMarshaler or json.Marshaler. Legacy [encoding/json.Marshal]
+// encodes a Pitch value as "{}". Other encoders may reject it: with default
+// options and no caller-supplied marshaler, [encoding/json/v2.Marshal] returns
+// a *json.SemanticError. Neither behavior is a pitch interchange format.
+//
+// For application-controlled storage or exchange of a valid pitch, use the
+// spelling from [Pitch.Spelling] in its documented machine text/JSON form and
+// the numeric positional ASPN octave from [Pitch.ASPN], checking its error.
+// Reconstruct a validated spelling and that integer with [FromASPN], handling
+// its error. [Pitch.Octave] alone returns an octave value, not a JSON-ready
+// representation. The positional ASPN number is not the written score
+// register. Transport fields, schema, and missing-value policy belong to the
+// application. For score text, use
+// [github.com/go-muse/musex/notation.Notation.FormatPitch] and
+// [github.com/go-muse/musex/notation.Notation.ParsePitch] with an explicitly
+// selected musical system and octave context.
 //
 // # Concurrency
 //

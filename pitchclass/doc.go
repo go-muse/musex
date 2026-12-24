@@ -49,9 +49,11 @@
 // octave: all C's of the traditional system are the class 0 mod 12. A class
 // does not remember the system, the octave, the note name, or the pitch it
 // comes from. Classes of different systems with the same N are equal, and
-// classes of different N are never equal. The class of a note name or a
-// step of a system is computed by the planned musex package system, not by
-// this one.
+// classes of different N are never equal. Convert a spelling to a class with
+// [github.com/go-muse/musex/system.System.Class], or a pitch to a class with
+// [github.com/go-muse/musex/system.System.PitchClass], using an explicitly
+// selected musical system. These conversions belong to system, not to this
+// package.
 //
 // Classes are numbered by the integer notation of their system. In the
 // traditional 12-position system C = 0, C♯ = D♭ = 1, D = 2, and so on to
