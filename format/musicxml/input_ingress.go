@@ -339,6 +339,11 @@ func finishInput(doc gomusicxml.Document, cfg config, in *Input, values *gomusic
 	}
 	s.links = nil
 	s.buildLinks(values)
+	// Material rows must exist when notation assigns the existing carriers.
+	s.assessOccurrences(occurrences)
+	if err := s.retentionError(in); err != nil {
+		return nil, err
+	}
 	var res *Result
 	if s.root == "opus" {
 		res = &Result{Report: &Report{}}
@@ -356,7 +361,6 @@ func finishInput(doc gomusicxml.Document, cfg config, in *Input, values *gomusic
 	s.checks.Musex = CheckPassed
 	s.documentAssessments()
 	s.assessFields()
-	s.assessOccurrences(occurrences)
 	s.orderFidelity(occurrences)
 	if err := s.retentionError(in); err != nil {
 		return nil, err
