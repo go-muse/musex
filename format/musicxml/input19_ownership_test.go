@@ -2,11 +2,13 @@ package musicxml_test
 
 import (
 	"math"
+	"math/big"
 	"reflect"
 	"strings"
 	"sync"
 	"testing"
 
+	"github.com/go-muse/musex/common/fraction"
 	"github.com/go-muse/musex/format/musicxml"
 	"github.com/go-muse/musex/score"
 
@@ -209,6 +211,108 @@ func TestInput19RequiredModelNumbersRefuseNonfiniteAndRange(t *testing.T) {
 			assert.ErrorIs(t, err, musicxml.ErrOutOfRange)
 			assert.Equal(t, "fraction-range", e.Reason)
 		}
+	}
+}
+
+func TestInput19SharedInvalidNoteReportsFirstOccurrence(t *testing.T) {
+	t.Parallel()
+	for _, sameMeasure := range []bool{false, true} {
+		t.Run(map[bool]string{false: "different measures", true: "same measure"}[sameMeasure], func(t *testing.T) {
+			t.Parallel()
+			f := onePart(materialBar(c4("4", "quarter")), meas("2", c4("4", "quarter")))
+			second := "/score-partwise/part/measure[2]/note/duration"
+			if sameMeasure {
+				f = onePart(materialBar(c4("4", "quarter"), c4("4", "quarter")))
+				second = "/score-partwise/part/measure/note[2]/duration"
+			}
+			doc := decodeText(t, f.partwise())
+			pw, ok := mx.AsScorePartwise(doc)
+			require.True(t, ok)
+			shared := pw.Part[0].Measure[0].Content[1].Note
+			require.NotNil(t, shared)
+			shared.Duration = new(mx.PositiveDivisions(math.NaN()))
+			if sameMeasure {
+				pw.Part[0].Measure[0].Content[2].Note = shared
+			} else {
+				pw.Part[0].Measure[1].Content[0].Note = shared
+			}
+			r, err := musicxml.Import(doc)
+			require.ErrorIs(t, err, musicxml.ErrInconsistent)
+			assert.Nil(t, r)
+			var e *musicxml.Error
+			require.ErrorAs(t, err, &e)
+			assert.Equal(t, "non-finite-model", e.Reason)
+			require.NotNil(t, e.Field)
+			const first = "/score-partwise/part/measure/note/duration"
+			assert.Equal(t, first, e.Field.Address.Path)
+			assert.Empty(t, e.Field.Address.Entry)
+			require.NotNil(t, e.Input)
+			shared.Duration = new(mx.PositiveDivisions(4))
+			for _, path := range []string{first, second} {
+				field := input19Field(t, e.Input, "", path)
+				assert.Equal(t, new("NaN"), field.Text)
+				assert.Nil(t, field.Number)
+				assert.Equal(t, musicxml.OriginModel, field.Origin)
+			}
+			copy, ok := mx.AsScorePartwise(e.Input.Document())
+			require.True(t, ok)
+			a := copy.Part[0].Measure[0].Content[1].Note
+			var b *mx.Note
+			if sameMeasure {
+				b = copy.Part[0].Measure[0].Content[2].Note
+			} else {
+				b = copy.Part[0].Measure[1].Content[0].Note
+			}
+			assert.NotSame(t, a, b, "a shared source pointer still denotes separate retained occurrences")
+			require.NotNil(t, a.Duration)
+			require.NotNil(t, b.Duration)
+			assert.True(t, math.IsNaN(float64(*a.Duration)))
+			assert.True(t, math.IsNaN(float64(*b.Duration)))
+			*a.Duration = 4
+			assert.True(t, math.IsNaN(float64(*b.Duration)), "retained occurrence values do not alias")
+			fresh, ok := mx.AsScorePartwise(e.Input.Document())
+			require.True(t, ok)
+			assert.True(t, math.IsNaN(float64(*fresh.Part[0].Measure[0].Content[1].Note.Duration)))
+		})
+	}
+}
+
+func TestInput19RequiredModelRangeRetainsCauseAndBound(t *testing.T) {
+	t.Parallel()
+	doc := decodeText(t, onePart(materialBar(c4("4", "quarter"))).partwise())
+	pw, ok := mx.AsScorePartwise(doc)
+	require.True(t, ok)
+	pw.Part[0].Measure[0].Content[1].Note.Duration = new(mx.PositiveDivisions(math.MaxFloat64))
+	r, err := musicxml.Import(doc)
+	assert.Nil(t, r)
+	var mustErr error
+	func() {
+		defer func() {
+			value := recover()
+			require.NotNil(t, value)
+			var ok bool
+			mustErr, ok = value.(error)
+			require.True(t, ok)
+		}()
+		musicxml.MustImport(doc)
+	}()
+	bound := new(big.Int).Sub(new(big.Int).Lsh(big.NewInt(1), 255), big.NewInt(1)).String()
+	want := input19Rat(t, "1.7976931348623157e308")
+	for _, failure := range []error{err, mustErr} {
+		require.ErrorIs(t, failure, musicxml.ErrOutOfRange)
+		assert.ErrorIs(t, failure, fraction.ErrOutOfRange)
+		var e *musicxml.Error
+		require.ErrorAs(t, failure, &e)
+		assert.Equal(t, "fraction-range", e.Reason)
+		assert.Contains(t, e.Limit, "fraction-component")
+		assert.True(t, strings.Contains(e.Limit, bound) || strings.Contains(e.Limit, "2^255-1"), "known inclusive fraction bound: %q", e.Limit)
+		require.NotNil(t, e.Field)
+		assert.Equal(t, "/score-partwise/part/measure/note/duration", e.Field.Address.Path)
+		assert.Empty(t, e.Field.Address.Entry)
+		require.NotNil(t, e.Field.Number)
+		assert.Equal(t, want.Num().String(), e.Field.Number.Numerator)
+		assert.Equal(t, want.Denom().String(), e.Field.Number.Denominator)
+		assert.False(t, e.Field.Number.Exact.IsValid())
 	}
 }
 
