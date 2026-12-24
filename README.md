@@ -130,12 +130,20 @@ Definitions may differ from conventional ones. Each linked term has a chapter in
 
 ### Problem solving
 
-**[Scale choice](guide/packages/problemsolving/scalechoice.md)** supports a composer's choice of pitch collection: compatible modal readings, common and missing notes, possible continuations, and the consequences of one trial replacement. The caller chooses the scope, comparison, condition, and optional center.
+The five packages are grouped by problem area. See the [import migration guide](guide/use-cases.md#problemsolving-import-migration) when updating existing imports.
 
-**[Tendency and resolution](guide/packages/problemsolving/tendency.md)** answers questions of support, degree role, direction, target, consonance, and two-voice resolution under explicit built-in or finite user rules. Explanations preserve missing context and uncertainty.
+#### Modal organization
 
-**[Hindemith analysis](guide/packages/problemsolving/hindemith.md)** reads dyads, voiced chords, and progressions through Hindemith's harmonic theory: Series II, interval roots, the chord groups I–VI, and harmonic fluctuation. It assumes twelve-tone equal temperament; the result is an analysis under stated rules, not a heard center.
+**[Scale choice](guide/packages/problemsolving/modal/scalechoice.md)** supports a composer's choice of pitch collection: compatible modal readings, common and missing notes, possible continuations, and the consequences of one trial replacement. The caller chooses the scope, comparison, condition, and optional center.
 
-**[Sonance](guide/packages/problemsolving/sonance.md)** scores the interval content of a pitch-class set or of actual pitch pairs under an explicit weight profile, such as Huron's published weights, and exposes every contribution.
+**[Tendency and resolution](guide/packages/problemsolving/modal/tendency.md)** answers questions of support, degree role, direction, target, consonance, and two-voice resolution under explicit built-in or finite user rules. Explanations preserve missing context and uncertainty.
 
-**[Voice leading](guide/packages/problemsolving/voiceleading.md)** describes how voices move: the motion of two parts, perfect parallels, crossings and overlaps, the leaps of one voice, the spacing and doublings of a chord, and connections of two chords. Educational norms such as those of Open Music Theory, Fux, or MT21 apply only when chosen explicitly.
+#### Polyphony
+
+**[Voice leading](guide/packages/problemsolving/polyphony/voiceleading.md)** describes how voices move: the motion of two parts, perfect parallels, crossings and overlaps, the leaps of one voice, the spacing and doublings of a chord, and connections of two chords. Educational norms such as those of Open Music Theory, Fux, or MT21 apply only when chosen explicitly.
+
+#### Sonority analysis
+
+**[Hindemith analysis](guide/packages/problemsolving/sonority/hindemith.md)** reads dyads, voiced chords, and progressions through Hindemith's harmonic theory: Series II, interval roots, the chord groups I–VI, and harmonic fluctuation. It assumes twelve-tone equal temperament; the result is an analysis under stated rules, not a heard center.
+
+**[Sonance](guide/packages/problemsolving/sonority/sonance.md)** scores the interval content of a pitch-class set or of actual pitch pairs under an explicit weight profile, such as Huron's published weights, and exposes every contribution.
