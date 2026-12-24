@@ -48,17 +48,19 @@
 // traditional system they sound the same.
 //
 // The letter distance and the alteration difference of two names are not an
-// interval: they have no interval quality or direction. Intervals are the
-// subject of a future package.
+// interval: they have no interval quality or direction. For intervals between
+// names and transposition, use [github.com/go-muse/musex/interval.Between] and
+// [github.com/go-muse/musex/interval.Transpose].
 //
 // Raising, lowering, and shifting a name by any value always keep its letter,
 // with no enharmonic substitution: C sharp raised by one chromatic unit is C
 // double sharp (C with +2), never D. All arithmetic on values is done by
 // package alteration, with the same results and the same errors.
 //
-// A name is not a string of a notation. Writing and reading names in
-// notations, such as "C♯", "Cis", or "до-диез", is the subject of a future
-// notation package.
+// A name is not a string of a notation. To write and read names in
+// notations, such as "C♯", "Cis", or "до-диез", use
+// [github.com/go-muse/musex/notation.Notation.Format] and
+// [github.com/go-muse/musex/notation.Notation.Parse].
 //
 // # Machine form
 //
