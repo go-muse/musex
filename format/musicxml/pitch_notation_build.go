@@ -94,7 +94,8 @@ func transposeValues(e *sourceElement) TransposeValues {
 	return v
 }
 func transposeApplicability(e *sourceElement, v TransposeValues) PitchStatus {
-	c, ok := integerOf(v.Chromatic)
+	f, err := e.child("chromatic").exactNumber("#text")
+	c, ok := exactFractionInteger(f, err)
 	if !ok {
 		return pitchStatus(score.ResolutionUnavailable, "transpose-chromatic-unavailable", e.id)
 	}
@@ -102,7 +103,7 @@ func transposeApplicability(e *sourceElement, v TransposeValues) PitchStatus {
 		return pitchStatus(score.ResolutionUnavailable, "transpose-diatonic-unavailable", e.id)
 	}
 	raw, _ := as[gomusicxml.Transpose](e.value)
-	if raw != nil && transpositionOf(raw) == nil {
+	if raw != nil && transpositionOf(raw, e.exact) == nil {
 		return pitchStatus(score.ResolutionUnavailable, "transpose-spelling-unavailable", e.id)
 	}
 	return pitchResolved()
@@ -202,7 +203,7 @@ func (b *notationBuilder) buildPitchNotation(im *importer, res *Result) {
 				}
 			}
 			if !projected {
-				sig, known = keySignatureOf(raw)
+				sig, known = keySignatureOf(raw, e.exact)
 			}
 			if known {
 				v.Signature = new(sig)

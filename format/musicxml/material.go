@@ -376,7 +376,7 @@ func (b *notationBuilder) materials(im *importer, res *Result) {
 				div = rawFloat(e)
 				divID = e.id
 				if div != nil {
-					exact, err := positiveDecimal(*div)
+					exact, err := e.exactNumber("#text")
 					if err == nil {
 						b.state.divisionsChanges = append(b.state.divisionsChanges, DivisionsChange{e.id, *div, exact})
 					}

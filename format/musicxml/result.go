@@ -13,6 +13,8 @@ import (
 // caller. Copying a Result copies its fields; the copies share the Parts slice
 // and the pointers.
 type Result struct {
+	// Input preserves the received source independently of musical interpretation.
+	Input *Input
 	// Notation preserves source structure independently of the executable score.
 	Notation *Notation
 	// Parts holds one part per imported part of the file, in the order of the
@@ -49,7 +51,7 @@ func (r *Result) Equal(other *Result) bool {
 	if r == nil || other == nil {
 		return r == nil && other == nil
 	}
-	return slices.EqualFunc(r.Parts, other.Parts, Part.Equal) &&
+	return r.Input.Equal(other.Input) && slices.EqualFunc(r.Parts, other.Parts, Part.Equal) &&
 		r.TempoMap.Equal(other.TempoMap) &&
 		r.Score.Equal(other.Score) &&
 		r.Report.Equal(other.Report) && r.Notation.Equal(other.Notation)

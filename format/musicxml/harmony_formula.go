@@ -67,7 +67,7 @@ type authorChord struct {
 	unmodified bool
 }
 
-func parseHarmony(source gomusicxml.Harmony) (authorChord, string) {
+func parseHarmony(source gomusicxml.Harmony, exact exactInput) (authorChord, string) {
 	var mode gomusicxml.HarmonyType
 	if source.Type != nil {
 		mode = *source.Type
@@ -86,11 +86,11 @@ func parseHarmony(source gomusicxml.Harmony) (authorChord, string) {
 	if reason != "" {
 		return authorChord{}, reason
 	}
-	members, reason := modifyHarmonyForm(base, group.degrees)
+	members, reason := modifyHarmonyForm(base, group.degrees, exact)
 	if reason != "" {
 		return authorChord{}, reason
 	}
-	return writtenChord(group, members, mode)
+	return writtenChord(group, members, mode, exact)
 }
 
 func parseHarmonyGroup(content gomusicxml.HarmonyContents) (harmonyGroup, string) {
@@ -140,7 +140,7 @@ type modifiedInterval struct {
 	mayRemove  bool
 }
 
-func modifyHarmonyForm(base []chordform.Interval, degrees []*gomusicxml.Degree) ([]modifiedInterval, string) {
+func modifyHarmonyForm(base []chordform.Interval, degrees []*gomusicxml.Degree, exact exactInput) ([]modifiedInterval, string) {
 	members := make([]modifiedInterval, 0, len(base)+len(degrees))
 	for _, interval := range base {
 		members = append(members, modifiedInterval{Interval: interval})
@@ -150,7 +150,7 @@ func modifyHarmonyForm(base []chordform.Interval, degrees []*gomusicxml.Degree) 
 		if err == nil && degree == 0 {
 			return nil, "conflicting-spec"
 		}
-		amount, whole := integerOf(float64(spec.DegreeAlter.Value))
+		amount, whole := exact.integer(&spec.DegreeAlter, "Value")
 		whole = whole && amount.IsInt64()
 		switch spec.DegreeType.Value {
 		case "add":
@@ -238,7 +238,7 @@ func addedInterval(degree, alter int) (chordform.Interval, bool) {
 	return chordform.Interval{Degree: degree, Semitones: base + alter}, true
 }
 
-func writtenChord(group harmonyGroup, intervals []modifiedInterval, mode gomusicxml.HarmonyType) (authorChord, string) {
+func writtenChord(group harmonyGroup, intervals []modifiedInterval, mode gomusicxml.HarmonyType, exact exactInput) (authorChord, string) {
 	inversion := -1
 	if group.inversion != nil {
 		i, err := toInt(group.inversion.Value)
@@ -247,7 +247,7 @@ func writtenChord(group harmonyGroup, intervals []modifiedInterval, mode gomusic
 		}
 		inversion = i
 	}
-	root, rootOK := harmonyName(group.root.RootStep.Value, group.root.RootAlter)
+	root, rootOK := harmonyName(group.root.RootStep.Value, group.root.RootAlter, exact)
 	chord := authorChord{root: root, inversion: -1, kind: group.kind, mode: mode, unmodified: len(group.degrees) == 0}
 	unsupported := !rootOK
 	for _, interval := range intervals {
@@ -262,7 +262,7 @@ func writtenChord(group harmonyGroup, intervals []modifiedInterval, mode gomusic
 	}
 	if group.bass != nil {
 		var ok bool
-		chord.bass, ok = harmonyName(group.bass.BassStep.Value, group.bass.BassAlter)
+		chord.bass, ok = harmonyName(group.bass.BassStep.Value, group.bass.BassAlter, exact)
 		unsupported = unsupported || !ok
 		chord.inversion = chord.index(chord.bass)
 	}
@@ -300,10 +300,10 @@ func writtenChord(group harmonyGroup, intervals []modifiedInterval, mode gomusic
 	return chord, ""
 }
 
-func harmonyName(step gomusicxml.Step, value *gomusicxml.HarmonyAlter) (spelling.Spelling, bool) {
+func harmonyName(step gomusicxml.Step, value *gomusicxml.HarmonyAlter, exact exactInput) (spelling.Spelling, bool) {
 	alter := alteration.Natural()
 	if value != nil {
-		n, ok := integerOf(float64(value.Value))
+		n, ok := exact.integer(value, "Value")
 		if !ok || !n.IsInt64() {
 			return spelling.Spelling{}, false
 		}

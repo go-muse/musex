@@ -2,7 +2,6 @@ package musicxml
 
 import (
 	"cmp"
-	"math"
 	"math/big"
 	"reflect"
 	"slices"
@@ -154,12 +153,6 @@ func exactTempo(base duration.Base, dots int, text string) (tempo.Tempo, fractio
 	return t, q, nil
 }
 
-// nonFinite reports whether the decimal value x of the document is not a
-// finite number.
-func nonFinite(x float64) bool {
-	return math.IsNaN(x) || math.IsInf(x, 0)
-}
-
 // soundTempo checks the tempo of the sound s at w: a negative tempo or one
 // that is not finite is refused (П-27в9). It reports whether s has a tempo
 // greater than 0.
@@ -167,20 +160,20 @@ func (mw *measureWalk) soundTempo(s *gomusicxml.Sound, w where) (bool, error) {
 	if s == nil || s.Tempo == nil {
 		return false, nil
 	}
-	t := float64(*s.Tempo)
-	if nonFinite(t) {
-		return false, mw.refuse(ErrInconsistent, errNotFinite, w)
+	sign, err := mw.im.cfg.exact.sign(s, "Tempo")
+	if err != nil {
+		return false, mw.placed(err, w)
 	}
-	if t < 0 {
+	if sign < 0 {
 		return false, mw.refuse(ErrInconsistent, errNegative, w)
 	}
-	return t > 0, nil
+	return sign > 0, nil
 }
 
 // shiftOf returns the shift of the offset value off in whole notes with the
 // current divisions; the caller has checked that they exist.
-func (mw *measureWalk) shiftOf(off float64, w where) (fraction.Fraction, error) {
-	v, err := decimal(off)
+func (mw *measureWalk) shiftOf(off *gomusicxml.Offset, w where) (fraction.Fraction, error) {
+	v, err := mw.im.cfg.exact.number(off, "Value")
 	if err != nil {
 		return fraction.Fraction{}, mw.placed(err, w)
 	}
@@ -201,7 +194,7 @@ func (mw *measureWalk) shiftOf(off float64, w where) (fraction.Fraction, error) 
 func (mw *measureWalk) indicationAt(ind *indication, offset *gomusicxml.Offset, w where) error {
 	inBar := mw.counter
 	if offset != nil {
-		shift, err := mw.shiftOf(float64(offset.Value), w)
+		shift, err := mw.shiftOf(offset, w)
 		if err != nil {
 			return err
 		}
@@ -231,14 +224,14 @@ func (mw *measureWalk) measureSound(s *gomusicxml.Sound, at where) error {
 		return nil
 	}
 	if s.Offset != nil {
-		if nonFinite(float64(s.Offset.Value)) {
-			return mw.refuse(ErrInconsistent, errNotFinite, at)
+		if _, err := mw.im.cfg.exact.number(s.Offset, "Value"); err != nil {
+			return mw.placed(err, at)
 		}
 		if !mw.p.hasDivisions {
 			return mw.refuse(ErrInconsistent, nil, at)
 		}
 	}
-	speed, err := decimal(float64(*s.Tempo))
+	speed, err := mw.im.cfg.exact.number(s, "Tempo")
 	if err != nil {
 		return mw.placed(err, at)
 	}
@@ -268,8 +261,8 @@ func (mw *measureWalk) directionTempo(d *gomusicxml.Direction, at where) (func()
 	case positive:
 		kind = 2
 		if d.Sound.Offset != nil {
-			if nonFinite(float64(d.Sound.Offset.Value)) {
-				return nil, mw.refuse(ErrInconsistent, errNotFinite, at)
+			if _, err := mw.im.cfg.exact.number(d.Sound.Offset, "Value"); err != nil {
+				return nil, mw.placed(err, at)
 			}
 			shifting = d.Sound.Offset
 		} else if d.Offset != nil && isYes(d.Offset.Sound) {
@@ -316,7 +309,7 @@ func (mw *measureWalk) readIndication(d *gomusicxml.Direction, kind int, exact [
 	im := mw.im
 	ind := &indication{kind: kind}
 	if kind == 2 {
-		speed, err := decimal(float64(*d.Sound.Tempo))
+		speed, err := mw.im.cfg.exact.number(d.Sound, "Tempo")
 		if err != nil {
 			return mw.placed(err, at)
 		}
@@ -374,7 +367,7 @@ func (im *importer) directionSound(parent *block, s *gomusicxml.Sound, w where) 
 	switch {
 	case s.Tempo == nil:
 		parent.add(sourceLoss(e, w, 0, reflect.ValueOf(s)))
-	case float64(*s.Tempo) <= 0 || im.dirSound == nil:
+	case im.dirSound == nil:
 		parent.add(sourceLoss(e, w, ReasonZeroTempo, reflect.ValueOf(s)))
 	default:
 		mark := im.dirSound

@@ -21,12 +21,14 @@ type HarmonyID struct {
 // HarmonyMark is an immutable authored chord symbol. The zero value has an
 // unset address and position and an empty source.
 type HarmonyMark struct {
-	id         HarmonyID
-	place      Place
-	position   duration.Position
-	source     gomusicxml.Harmony
-	pitchMode  PitchMode
-	transposes []*transposition // candidate frames at the position of the mark
+	chord       authorChord
+	chordReason string
+	id          HarmonyID
+	place       Place
+	position    duration.Position
+	source      gomusicxml.Harmony
+	pitchMode   PitchMode
+	transposes  []*transposition // candidate frames at the position of the mark
 }
 
 // ID returns the address within the import.
@@ -115,7 +117,7 @@ func (mw *measureWalk) harmonyElement(source *gomusicxml.Harmony, at where) erro
 	pos := at.pos
 	if source.Offset != nil {
 		var err error
-		pos, err = mw.harmonyPosition(float64(source.Offset.Value), at)
+		pos, err = mw.harmonyPosition(source.Offset, at)
 		if err != nil {
 			return err
 		}
@@ -126,11 +128,11 @@ func (mw *measureWalk) harmonyElement(source *gomusicxml.Harmony, at where) erro
 	return nil
 }
 
-func (mw *measureWalk) harmonyPosition(offset float64, at where) (fraction.Fraction, error) {
+func (mw *measureWalk) harmonyPosition(offset *gomusicxml.Offset, at where) (fraction.Fraction, error) {
 	if !mw.p.hasDivisions {
 		return fraction.Fraction{}, mw.refuse(ErrInconsistent, nil, at)
 	}
-	d, err := decimal(offset)
+	d, err := mw.im.cfg.exact.number(offset, "Value")
 	if err != nil {
 		return fraction.Fraction{}, mw.placed(err, at)
 	}
@@ -167,6 +169,7 @@ func (p *partState) harmonyMark(m *measureState, pending pendingHarmony, id Harm
 	mark := HarmonyMark{
 		id: id, place: p.barPlace(m), source: cloneMusicXML(*pending.source), pitchMode: p.pitches,
 	}
+	mark.chord, mark.chordReason = parseHarmony(*pending.source, p.exact)
 	mark.place.Staff = pending.at.staff
 	abs, err := m.start.Add(pending.pos)
 	if err != nil {

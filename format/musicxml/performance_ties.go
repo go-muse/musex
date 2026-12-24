@@ -1,7 +1,6 @@
 package musicxml
 
 import (
-	"math"
 	"slices"
 
 	"github.com/go-muse/musex/score"
@@ -138,10 +137,8 @@ func (w *performanceWalk) buildTies() {
 			continue
 		}
 		context := relationContext{part: w.f.Part, voice: v.Occurrence.Voice.Target, cue: m.Cue, step: string(m.Pitch.Step), octave: uint64(m.Pitch.Octave)}
-		if m.Pitch.Alter != nil {
-			context.alter = float64(*m.Pitch.Alter)
-		}
-		if math.IsNaN(context.alter) || math.IsInf(context.alter, 0) {
+		context.alter = w.n.state.exactPitches[v.Note]
+		if context.alter == "unavailable" {
 			continue
 		}
 		for _, marker := range markers[v.Note] {

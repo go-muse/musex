@@ -120,7 +120,7 @@ func (b *notationBuilder) buildTempos() {
 			if c, ok := b.state.formCondition(e.id); ok {
 				d.Condition = &c
 			}
-			r = readTempoSound(*d.Sound)
+			r = readTempoSound(e.exactNumber("@tempo"))
 		}
 		for _, o := range b.state.offsets {
 			oe := b.byNode[o.Node]

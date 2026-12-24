@@ -130,9 +130,8 @@ func readTempoNumber(raw string) TempoNumber {
 	n.Reading = formResolved()
 	return n
 }
-func readTempoSound(v float64) TempoReading {
+func readTempoSound(f fraction.Fraction, e error) TempoReading {
 	r := TempoReading{Form: "absolute", Profile: "musicxml-tempo-number-v1", RelationBasis: "absent", RelationReading: formResolved(), Reading: formResolved(), Number: TempoNumber{Kind: "exact", Reading: formResolved()}}
-	f, e := decimal(v)
 	if e != nil {
 		r.Number.Reading = tempoBad("tempo-number-range")
 	} else {

@@ -164,7 +164,9 @@ func performanceReadValue(e *sourceElement, name, t string, raw *PerformanceScal
 		return &PerformanceValue{Kind: "text", Text: text}, formResolved()
 	}
 	var rat *big.Rat
-	if raw.Kind == "text" {
+	if exact, ok := e.inputField(name); ok && exact.EffectiveNumber != nil {
+		rat, _ = new(big.Rat).SetString(exact.EffectiveNumber.Numerator + "/" + exact.EffectiveNumber.Denominator)
+	} else if raw.Kind == "text" {
 		var reason string
 		rat, reason = performanceDecimal(text, base != "xs:decimal")
 		if reason != "" {

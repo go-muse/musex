@@ -11,7 +11,8 @@
 // rests and measure rests; the written durations with dots and tuplets, and
 // the exact values. Both score-partwise and score-timewise documents are
 // imported; their executable projections agree for equivalent documents,
-// while their source structures remain distinct. An opus is not. The
+// while their source structures remain distinct. An Opus collection retains
+// its Input and Report without creating Notation, parts, or a score. The
 // tempo of all parts becomes one common tempo map, and a score holds all
 // parts with that map (see Tempo below).
 //
@@ -41,9 +42,32 @@
 // yet, such as a metric modulation, is a loss with the reason
 // ReasonNotYetImported.
 //
+// # Exact input snapshots
+//
+// Result.Input retains an immutable snapshot independently of executable music.
+// XML and MXL use assessed loading and original SourceValues before model copies;
+// source decimals and integers are validated and bound to their own occurrences.
+// Exact operands also feed notation, tempo, performance, and deferred playback.
+// Raw compatibility DTOs still expose the generated model's numeric fields.
+// Import of a supplied model records its current values, using shortest-decimal
+// float representations, and does not invent an earlier XML spelling or origin.
+//
+// Input getters return independent editable DTOs, documents, reports, and bytes.
+// Fields have canonical Entry/Path addresses; Node is optional carrier metadata.
+// Presence, occurrence origin, defaults, exact numbers, and assessment completion
+// are separate facts. Checks preserves independent inspection, loading, model,
+// conversion, projection, and MuseX evidence. Fidelity describes retained content
+// and interpretation without treating an incomplete check as proof of validity.
+// WithReport(false) does not suppress these facts. Refusals may expose a bounded
+// partial Input through Error.Input, with Error.Field, Reason, Limit, and Related.
+//
+// MXL retains rootfile declarations, ordinary resource bytes, and href occurrences.
+// Only its first declared rootfile selects the document. Linked references never
+// fetch external content; a local part-link is resolved from the ZIP root.
+//
 // # Source structure
 //
-// Every successful import provides Result.Notation, including imports without
+// Every successful score import provides Result.Notation, including imports without
 // a tempo map. Notation preserves all source parts, voices, staves, individual
 // note occurrences, labels, printing contexts, references, and structural
 // grouping. Its score.Structure exposes musical addresses and exact-scope

@@ -55,12 +55,11 @@ func (n *Notation) performanceTime(m NoteMaterial, visit uint64, wstart, wend, s
 			*entry.boundary = nil
 			continue
 		}
-		if m.Time.Divisions == nil || *m.Time.Divisions <= 0 {
-			*entry.reading = formUnavailable("performance-time-unavailable", m.Node)
-			*entry.boundary = nil
-			continue
+		div, ok := n.state.exactDivisions[m.Time.DivisionsNode]
+		var e error
+		if !ok {
+			e = ErrNotation
 		}
-		div, e := decimal(*m.Time.Divisions)
 		if e != nil || div.Sign() <= 0 {
 			*entry.reading = formUnavailable("performance-time-unavailable", m.Node)
 			*entry.boundary = nil
