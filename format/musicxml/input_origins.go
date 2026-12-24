@@ -83,6 +83,12 @@ func (s *inputState) prepareOrigins(doc gomusicxml.Document) {
 		bijection := sourceSchemaComplete(r, s.root) && len(elements) == len(primary) && len(elements) > 0
 		if bijection {
 			document := elements[0].Subject.DocumentID
+			root := elements[0]
+			// Ordinal composition requires a positive primary-document anchor.
+			// Physical joins below remain valid even without this proof.
+			if root.Physical.State != validation.EvidenceKnown || root.Physical.Value.Entry != s.entry || expandedInputPath(root.Physical.Value.Path) != "/"+s.root {
+				bijection = false
+			}
 			for j, o := range elements {
 				if o.Subject.DocumentID != document || uint64(o.Subject.Node) != uint64(j+1) {
 					bijection = false
@@ -138,6 +144,7 @@ func (s *inputState) sourceOrigin(f *InputField) {
 		return
 	}
 	o := fact.origin
+	f.Presence = PresencePresent
 	f.OriginEvidence = new(inputCopy(o))
 	if fact.location != nil {
 		f.Location = new(inputCopy(*fact.location))

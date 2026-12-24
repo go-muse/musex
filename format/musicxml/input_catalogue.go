@@ -381,11 +381,14 @@ func (s *inputState) add(f InputField) {
 	if !s.retain(f, f.Address) {
 		return
 	}
-	if !s.retention.charge(1, int64(64+len(f.Address.Entry)+len(f.Address.Path)), f.Address) {
+	if !s.retention.charge(1, int64(128+len(f.Address.Entry)+len(f.Address.Path)), f.Address) {
 		return
 	}
 	if s.index == nil {
 		s.index = make(map[inputKey]int)
+	}
+	if !inputGrow(s, &s.fields, f.Address) {
+		return
 	}
 	key := inputKey{f.Address.Entry, f.Address.Path}
 	s.index[key] = len(s.fields)
