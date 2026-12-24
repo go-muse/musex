@@ -59,6 +59,7 @@ func bundleInput(b validation.AssessmentBundle) *validation.AssessmentBundle {
 func importAssessed(r io.Reader, cfg config, kind InputKind) (*Result, error) {
 	s := &inputState{kind: kind, checks: InputChecks{Musex: CheckNotPerformed}}
 	in := &Input{state: s}
+	defer func() { s.retention = nil }()
 	data, readErr := io.ReadAll(io.LimitReader(r, (64<<20)+1))
 	if readErr != nil {
 		return nil, &Error{Kind: ErrNotRead, Input: in, Cause: readErr}
@@ -179,7 +180,7 @@ func onlyProjection(err error) bool {
 }
 func finishInput(doc gomusicxml.Document, cfg config, in *Input, values *gomusicxml.SourceValues, loadErr error) (*Result, error) {
 	s := in.state
-	defer func() { s.origins = nil; s.interpretations = nil }()
+	defer func() { s.origins = nil; s.interpretations = nil; s.retention = nil }()
 	s.root = inputRoot(doc)
 	if s.root == "" {
 		return nil, &Error{Kind: ErrUnsupportedKind, Input: in}
@@ -267,6 +268,10 @@ func finishInput(doc gomusicxml.Document, cfg config, in *Input, values *gomusic
 				default:
 					return nil, &Error{Kind: ErrNotRead, Input: in, Field: new(f), Reason: "incomplete-source-values", Cause: loadErr}
 				}
+			}
+			if !slot.numeric && !absent && v.IsZero() {
+				f.Presence = PresenceUnknown
+				f.Reason = "source-presence-unavailable"
 			}
 			s.sourceOrigin(&f)
 		}
@@ -394,6 +399,10 @@ func (s *inputState) assessFields() {
 				if a.Reason == "" {
 					a.Reason = "source-origin-unavailable"
 				}
+			}
+			if p == "presence" && f.Presence == PresenceUnknown {
+				a.State = FidelityUnavailable
+				a.Reason = f.Reason
 			}
 			if p == "interpretation" {
 				a.State = FidelityNotPerformed
