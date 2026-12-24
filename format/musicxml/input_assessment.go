@@ -17,13 +17,16 @@ import (
 // Ancestors precede their scalar slots; URI slashes inside Clark names do not
 // introduce extra elements. Neither lexical path sorting nor carrier IDs are
 // used to order source occurrences.
-func (s *inputState) orderFidelity() {
+func (s *inputState) orderFidelity(occurrences []inputOccurrence) {
 	ranks := make(map[inputKey]int)
 	add := func(entry, path string) {
 		key := inputKey{entry, path}
 		if _, ok := ranks[key]; !ok {
 			ranks[key] = len(ranks)
 		}
+	}
+	for _, o := range occurrences {
+		add(s.entry, o.path)
 	}
 	for _, f := range s.fields {
 		clark := false
@@ -81,6 +84,40 @@ func (s *inputState) orderFidelity() {
 		}
 		return 0
 	})
+}
+
+// Material occurrences exist independently of scalar slots, including empty
+// generated elements. Presence and provenance remain separate evidence axes.
+func (s *inputState) assessOccurrences(occurrences []inputOccurrence) {
+	for _, o := range occurrences {
+		if !o.material {
+			continue
+		}
+		a := InputAddress{Entry: s.entry, Path: o.path}
+		if _, ok := s.index[inputKey{a.Entry, a.Path}]; ok {
+			// Simple-content elements already have their own field assessments.
+			continue
+		}
+		f := InputField{Address: a, Presence: PresencePresent, Origin: OriginModel}
+		if s.kind != InputModel {
+			f.Origin = OriginUnknown
+			if !o.presenceKnown {
+				f.Presence = PresenceUnknown
+			}
+			s.sourceOrigin(&f)
+		}
+		for _, p := range []InputProperty{"content", "presence", "origin", "occurrence"} {
+			row := InputAssessment{Address: a, Property: p, State: FidelityPreserved}
+			if (p == "origin" && f.Origin == OriginUnknown) || (p == "presence" && f.Presence == PresenceUnknown) {
+				row.State = FidelityUnavailable
+				row.Reason = "source-origin-unavailable"
+				if p == "presence" {
+					row.Reason = "source-presence-unavailable"
+				}
+			}
+			s.assess(row)
+		}
+	}
 }
 
 func inputResourceFailure(in *Input, cause error) *Error {

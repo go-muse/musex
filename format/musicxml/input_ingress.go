@@ -31,6 +31,15 @@ func (x exactInput) number(owner any, field string) (fraction.Fraction, error) {
 			reason = f.Reason
 		}
 		if f.Reason == "model-number-range" {
+			if f.Number != nil {
+				if r, ok := new(big.Rat).SetString(f.Number.Numerator + "/" + f.Number.Denominator); ok {
+					if _, err := inputRat(r); err != nil {
+						e := err.(*Error)
+						e.Field = new(inputCopy(f))
+						return fraction.Fraction{}, e
+					}
+				}
+			}
 			kind = ErrOutOfRange
 			reason = "fraction-range"
 		}
@@ -185,7 +194,7 @@ func finishInput(doc gomusicxml.Document, cfg config, in *Input, values *gomusic
 	if s.root == "" {
 		return nil, &Error{Kind: ErrUnsupportedKind, Input: in}
 	}
-	slots, err := catalogueInput(doc)
+	slots, occurrences, err := catalogueInput(doc)
 	if err != nil {
 		e := err.(*Error)
 		e.Input = in
@@ -201,7 +210,7 @@ func finishInput(doc gomusicxml.Document, cfg config, in *Input, values *gomusic
 	}
 	s.prepareOrigins(doc)
 	// Binding is completed on original owners, before allocating the model clone.
-	bound := make(map[any]map[string]InputField)
+	bound := make([]InputField, len(slots))
 	seen := make(map[any]map[string]bool)
 	if values != nil {
 		for _, sv := range values.Values {
@@ -218,7 +227,7 @@ func finishInput(doc gomusicxml.Document, cfg config, in *Input, values *gomusic
 			seen[sv.Owner][sv.Field] = true
 		}
 	}
-	for _, slot := range slots {
+	for j, slot := range slots {
 		f := InputField{Address: InputAddress{Entry: s.entry, Path: slot.path}, OwnerType: reflect.TypeOf(slot.owner).Elem().Name(), Field: slot.field, Presence: PresencePresent, Origin: OriginModel, Default: DefaultNone}
 		v := slot.value
 		absent := v.Kind() == reflect.Pointer && v.IsNil()
@@ -302,17 +311,14 @@ func finishInput(doc gomusicxml.Document, cfg config, in *Input, values *gomusic
 		if err := s.retentionError(in); err != nil {
 			return nil, err
 		}
-		if bound[slot.owner] == nil {
-			bound[slot.owner] = map[string]InputField{}
-		}
-		bound[slot.owner][slot.field] = f
+		bound[j] = f
 	}
 	if !s.retain(doc, InputAddress{Entry: s.entry}) {
 		return nil, s.retentionError(in)
 	}
 	clone := inputCopy(doc)
 	s.document = clone
-	copied, err := catalogueInput(clone)
+	copied, _, err := catalogueInput(clone)
 	if err != nil {
 		return nil, err
 	}
@@ -321,7 +327,7 @@ func finishInput(doc gomusicxml.Document, cfg config, in *Input, values *gomusic
 		if exact[slot.owner] == nil {
 			exact[slot.owner] = map[string]InputField{}
 		}
-		exact[slot.owner][slot.field] = bound[slots[j].owner][slots[j].field]
+		exact[slot.owner][slot.field] = bound[j]
 	}
 	cfg.snapshot = s
 	cfg.exact = exact
@@ -350,7 +356,8 @@ func finishInput(doc gomusicxml.Document, cfg config, in *Input, values *gomusic
 	s.checks.Musex = CheckPassed
 	s.documentAssessments()
 	s.assessFields()
-	s.orderFidelity()
+	s.assessOccurrences(occurrences)
+	s.orderFidelity(occurrences)
 	if err := s.retentionError(in); err != nil {
 		return nil, err
 	}

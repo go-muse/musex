@@ -23,7 +23,13 @@ type inputSlot struct {
 	path    string
 	numeric bool
 }
+type inputOccurrence struct {
+	path          string
+	material      bool
+	presenceKnown bool
+}
 type inputCatalogue struct {
+	occurrences    []inputOccurrence
 	slots          []inputSlot
 	stack          map[any]bool
 	records, bytes int64
@@ -72,7 +78,7 @@ func (c *inputCatalogue) charge(path string, n int64) error {
 	}
 	return nil
 }
-func (c *inputCatalogue) walk(v reflect.Value, path string, depth int) error {
+func (c *inputCatalogue) walk(v reflect.Value, path string, depth int, presenceKnown bool) error {
 	if !v.IsValid() {
 		return nil
 	}
@@ -86,7 +92,7 @@ func (c *inputCatalogue) walk(v reflect.Value, path string, depth int) error {
 		}
 		c.stack[key] = true
 		defer delete(c.stack, key)
-		return c.walk(v.Elem(), path, depth)
+		return c.walk(v.Elem(), path, depth, true)
 	}
 	if v.Kind() != reflect.Struct {
 		return nil
@@ -97,6 +103,7 @@ func (c *inputCatalogue) walk(v reflect.Value, path string, depth int) error {
 	if err := c.charge(path, int64(v.Type().Size())+int64(len(path))); err != nil {
 		return err
 	}
+	c.occurrences = append(c.occurrences, inputOccurrence{path: path, material: true, presenceKnown: presenceKnown})
 	counts := map[string]int{}
 	var fields func(reflect.Value, int) error
 	fields = func(obj reflect.Value, phase int) error {
@@ -153,7 +160,7 @@ func (c *inputCatalogue) walk(v reflect.Value, path string, depth int) error {
 							if err := c.slot(item, item.Type().Field(m).Name, branch, p); err != nil {
 								return err
 							}
-						} else if err := c.walk(branch, p, depth+1); err != nil {
+						} else if err := c.walk(branch, p, depth+1, false); err != nil {
 							return err
 						}
 					}
@@ -192,11 +199,11 @@ func (c *inputCatalogue) walk(v reflect.Value, path string, depth int) error {
 			if fv.Kind() == reflect.Slice {
 				for k := range fv.Len() {
 					pp := path + "/" + inputOrdinal(name, k+1)
-					if err := c.walk(fv.Index(k), pp, depth+1); err != nil {
+					if err := c.walk(fv.Index(k), pp, depth+1, true); err != nil {
 						return err
 					}
 				}
-			} else if err := c.walk(fv, p, depth+1); err != nil {
+			} else if err := c.walk(fv, p, depth+1, false); err != nil {
 				return err
 			}
 		}
@@ -247,12 +254,13 @@ func (c *inputCatalogue) slot(owner reflect.Value, field string, v reflect.Value
 		ptr = owner.Addr().Interface()
 	}
 	c.slots = append(c.slots, inputSlot{ptr, field, v, path, numeric})
+	c.occurrences = append(c.occurrences, inputOccurrence{path: path})
 	return nil
 }
-func catalogueInput(doc gomusicxml.Document) ([]inputSlot, error) {
+func catalogueInput(doc gomusicxml.Document) ([]inputSlot, []inputOccurrence, error) {
 	c := inputCatalogue{stack: make(map[any]bool)}
-	err := c.walk(reflect.ValueOf(doc), "/"+inputRoot(doc), 1)
-	return c.slots, err
+	err := c.walk(reflect.ValueOf(doc), "/"+inputRoot(doc), 1, true)
+	return c.slots, c.occurrences, err
 }
 
 func inputAtomic(e validation.Evidence[validation.Atomic]) (*InputNumber, error) {
