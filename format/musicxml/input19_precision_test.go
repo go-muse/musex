@@ -51,7 +51,7 @@ func TestInput19PrecisionEndToEnd(t *testing.T) {
 		require.Len(t, sounds, 2)
 		assert.Equal(t, "1/4", sounds[0].Time.End.String())
 		assert.Equal(t, "200000000000000000001/400000000000000000000", sounds[1].Time.End.String())
-		at, err := r.Notation.MaterialAt(score.StructureScope{}, score.StructurePoint{Measure: b.Time.Start.Measure, Offset: fraction.MustNew(1, 2)})
+		at, err := r.Notation.MaterialAt(score.StructureScope{Part: notationID(t, r.Notation, "P1")}, score.StructurePoint{Measure: b.Time.Start.Measure, Offset: fraction.MustNew(1, 2)})
 		require.NoError(t, err)
 		require.Len(t, at, 1, "long note remains active strictly after the rounded end")
 		assert.Equal(t, b.Node, at[0].Node)
@@ -434,12 +434,12 @@ func TestInput19ExactIntegerComparisonsInTransposeAndHarmony(t *testing.T) {
 func TestInput19DeferredTempoUsesExactSoundAndOffset(t *testing.T) {
 	t.Parallel()
 	f := onePart(meas("1", attributes(divisions("1"), timeSig("4", "4")),
-		`<direction><direction-type><words>tempo</words></direction-type><offset>0.00000000000000000001</offset><sound tempo="60.00000000000000000001"/></direction>`, c4("4", "whole")))
+		`<direction><direction-type><words>tempo</words></direction-type><offset sound="yes">0.00000000000000000001</offset><sound tempo="60.00000000000000000001"/></direction>`, c4("4", "whole")))
 	input19Forms(t, f.partwise(), func(t *testing.T, r *musicxml.Result, _ string) {
 		part := notationID(t, r.Notation, "P1")
 		data, err := r.Notation.Tempos(part)
 		require.NoError(t, err)
-		require.Len(t, data.Declarations, 2)
+		require.Len(t, data.Declarations, 1, "generic words are not a second tempo declaration")
 		timeline, err := r.Notation.SourceTempo(tempo16Options(part))
 		require.NoError(t, err)
 		td, err := timeline.Data()

@@ -21,8 +21,26 @@ func input19Archive(t *testing.T, container string, entries ...input19Entry) []b
 	t.Helper()
 	var b bytes.Buffer
 	z := zip.NewWriter(&b)
-	for _, e := range append(entries, input19Entry{"META-INF/container.xml", container}) {
-		w, err := z.Create(e.name)
+	// MXL requires an optional mimetype file to be the first, stored entry
+	// with no extra field. Its special placement does not reorder resources.
+	ordered := make([]input19Entry, 0, len(entries)+1)
+	for _, e := range entries {
+		if e.name == "mimetype" {
+			ordered = append(ordered, e)
+		}
+	}
+	for _, e := range entries {
+		if e.name != "mimetype" {
+			ordered = append(ordered, e)
+		}
+	}
+	ordered = append(ordered, input19Entry{"META-INF/container.xml", container})
+	for _, e := range ordered {
+		header := &zip.FileHeader{Name: e.name, Method: zip.Deflate}
+		if e.name == "mimetype" {
+			header.Method = zip.Store
+		}
+		w, err := z.CreateHeader(header)
 		require.NoError(t, err)
 		_, err = w.Write([]byte(e.data))
 		require.NoError(t, err)

@@ -394,9 +394,11 @@ func testKP34(t *testing.T) {
 		assert.Equal(t, libErr.Error(), refusal.Cause.Error())
 		assert.ErrorIs(t, err, refusal.Cause)
 	})
-	t.Run("О-2 opus: Е-4", func(t *testing.T) {
+	t.Run("О-2 unsupported Document wrapper: Е-4", func(t *testing.T) {
 		t.Parallel()
-		res, err := musicxml.ImportXML(strings.NewReader(opusXML))
+		doc, ok := gomusicxml.AsScorePartwise(decodeText(t, kp11().partwise()))
+		require.True(t, ok)
+		res, err := musicxml.Import(embeddedPartwise{doc})
 		refusal := requireRefusal(t, res, err, musicxml.ErrUnsupportedKind)
 		assert.Equal(t, musicxml.Place{}, refusal.Place)
 		assert.Nil(t, refusal.Cause)

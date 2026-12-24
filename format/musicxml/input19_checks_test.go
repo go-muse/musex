@@ -150,7 +150,7 @@ func TestInput19AssessmentRequestedAxesAndFailures(t *testing.T) {
 func TestInput19DiagnosticsTruncationIsNotValidity(t *testing.T) {
 	// A small source with 1100 invalid closed token fields exceeds the fixed
 	// 1000-finding quota without a huge document or altered budget.
-	text := `<opus xmlns:xlink="http://www.w3.org/1999/xlink">` + strings.Repeat(`<score xlink:href="a.xml" new-page="future"/>`, 1100) + `</opus>`
+	text := `<!DOCTYPE opus [<!ENTITY first "<score xlink:href='first.xml'/>">]><opus xmlns:xlink="http://www.w3.org/1999/xlink">&first;` + strings.Repeat(`<score xlink:href="a.xml" new-page="future"/>`, 1100) + `</opus>`
 	r := input19XML(t, text)
 	c := r.Input.Checks()
 	require.NotNil(t, c.SourceXML)
@@ -163,6 +163,18 @@ func TestInput19DiagnosticsTruncationIsNotValidity(t *testing.T) {
 		}
 	}
 	assert.True(t, incomplete, "truncation must have document-level incompleteness evidence")
+	// Truncation does not license a synthetic ordinal join, while a separately
+	// proved physical attribute still retains its own occurrence origin.
+	synthetic := input19Field(t, r.Input, "", "/opus/score/@{http://www.w3.org/1999/xlink}href")
+	assert.Equal(t, new("first.xml"), synthetic.Text)
+	assert.Equal(t, musicxml.OriginUnknown, synthetic.Origin)
+	assert.NotEmpty(t, synthetic.Reason)
+	physical := input19Field(t, r.Input, "", "/opus/score[2]/@{http://www.w3.org/1999/xlink}href")
+	assert.Equal(t, musicxml.OriginWritten, physical.Origin)
+	require.NotNil(t, physical.OriginEvidence)
+	assert.Equal(t, "known", string(physical.OriginEvidence.Physical.State))
+	assert.Equal(t, physical.Address.Path, physical.OriginEvidence.Physical.Value.Path)
+
 	// Fixed configuration cannot exercise a failed pre-start call through the
 	// public Import API: it supplies neither caller cancellation nor options.
 	// No fake report/hook asserts coverage of that untriggerable path.

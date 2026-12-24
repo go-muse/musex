@@ -1,7 +1,6 @@
 package musicxml_test
 
 import (
-	"bytes"
 	"errors"
 	"path/filepath"
 	"strings"
@@ -190,16 +189,16 @@ func TestRefusalOrder(t *testing.T) {
 			{"Е-12 before Е-3: missing file", func(t *testing.T) (*musicxml.Result, error) {
 				return musicxml.ImportFile(filepath.Join(t.TempDir(), "missing.mxl"), invalid)
 			}, musicxml.ErrInvalidSetting},
-			{"Е-12 before Е-4: opus document", func(*testing.T) (*musicxml.Result, error) {
+			{"Е-12 before collection import: opus document", func(*testing.T) (*musicxml.Result, error) {
 				return musicxml.Import(gomusicxml.NewOpusDocument(), invalid)
 			}, musicxml.ErrInvalidSetting},
-			{"Е-12 before Е-4: opus stream", func(*testing.T) (*musicxml.Result, error) {
+			{"Е-12 before collection import: opus stream", func(*testing.T) (*musicxml.Result, error) {
 				return musicxml.ImportXML(strings.NewReader(opusXML), invalid)
 			}, musicxml.ErrInvalidSetting},
 			{"Е-12 before Е-5", func(t *testing.T) (*musicxml.Result, error) {
 				return importText(t, kp37().partwise(), invalid)
 			}, musicxml.ErrInvalidSetting},
-			{"Е-3 before Е-4: MXL stream with an opus as XML text", func(*testing.T) (*musicxml.Result, error) {
+			{"Е-3: Opus XML text is not a ZIP archive", func(*testing.T) (*musicxml.Result, error) {
 				return musicxml.ImportMXL(strings.NewReader(opusXML))
 			}, musicxml.ErrNotRead},
 		}
@@ -583,7 +582,7 @@ func TestDefaultInstruments(t *testing.T) {
 	})
 }
 
-// TestMXLRefusals checks Е-3 and Е-4 of MXL streams (table 3.8).
+// TestMXLRefusals checks Е-3 of invalid MXL streams (table 3.8).
 func TestMXLRefusals(t *testing.T) {
 	t.Parallel()
 
@@ -592,11 +591,5 @@ func TestMXLRefusals(t *testing.T) {
 		res, err := musicxml.ImportMXL(strings.NewReader(kp11().partwise()))
 		refusal := requireRefusal(t, res, err, musicxml.ErrNotRead)
 		assert.Error(t, refusal.Cause)
-	})
-	t.Run("opus in MXL", func(t *testing.T) {
-		t.Parallel()
-		data := mxlBytes(t, gomusicxml.NewOpusDocument())
-		res, err := musicxml.ImportMXL(bytes.NewReader(data))
-		_ = requireRefusal(t, res, err, musicxml.ErrUnsupportedKind)
 	})
 }
