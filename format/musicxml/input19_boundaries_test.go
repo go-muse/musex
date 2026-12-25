@@ -20,23 +20,6 @@ func input19Width(value string) string {
 	return strings.Replace(onePart(materialBar(c4("4", "quarter"))).partwise(), `<measure number="1"`, `<measure width="`+value+`" number="1"`, 1)
 }
 
-func input19Failure(t *testing.T, text string, kind error, reason, path string) *musicxml.Error {
-	t.Helper()
-	r, err := musicxml.ImportXML(strings.NewReader(text))
-	require.ErrorIs(t, err, kind)
-	assert.Nil(t, r)
-	var failure *musicxml.Error
-	require.ErrorAs(t, err, &failure)
-	require.NotNil(t, failure)
-	assert.Equal(t, reason, failure.Reason)
-	require.NotNil(t, failure.Input)
-	if path != "" {
-		require.NotNil(t, failure.Field)
-		assert.Equal(t, path, failure.Field.Address.Path)
-	}
-	return failure
-}
-
 type input19Reader struct {
 	text    string
 	failure error
