@@ -110,25 +110,16 @@ func analyze(notes []note.Note, scope template.Catalog, opts Options, phrase boo
 	if len(notes) == 0 {
 		return Analysis{}, ErrEmptyInput
 	}
-	if !opts.Condition.IsValid() || (opts.Comparison != BySpelling && opts.Comparison != ByPosition) {
-		return Analysis{}, ErrInvalidArgument
-	}
-	if opts.System != nil && !opts.System.IsValid() {
-		return Analysis{}, errors.Join(ErrUnset, system.ErrInvalid)
+	if err := validateOptions(opts); err != nil {
+		return Analysis{}, err
 	}
 	for j, n := range notes {
 		if !n.IsValid() {
 			return Analysis{}, fmt.Errorf("place %d: %w: %w", j, ErrUnset, note.ErrUnset)
 		}
 	}
-	for entry := range scope.All() {
-		m, err := mode.FromEntry(entry)
-		if err != nil {
-			return Analysis{}, fmt.Errorf("entry %s: %w: %w", entry.Code(), ErrInvalidArgument, err)
-		}
-		if !m.IsClosed() || !m.IsOctave() {
-			return Analysis{}, fmt.Errorf("entry %s: %w", entry.Code(), ErrInvalidArgument)
-		}
+	if err := validateScope(scope); err != nil {
+		return Analysis{}, err
 	}
 	contexts, effective, contextErr := readContexts(notes, opts.System)
 	if opts.Comparison == ByPosition && contextErr != nil {
@@ -143,61 +134,29 @@ func analyze(notes []note.Note, scope template.Catalog, opts Options, phrase boo
 	}
 	return buildAnalysis(detached, contexts, scope, opts, phrase)
 }
-func readContexts(notes []note.Note, explicit *system.System) ([]placeContext, *system.System, error) {
-	contexts := make([]placeContext, len(notes))
-	if explicit != nil {
-		sys := cloneSystem(explicit)
-		for j := range contexts {
-			contexts[j].sys = sys
-		}
-		return contexts, sys, nil
+func validateOptions(opts Options) error {
+	if !opts.Condition.IsValid() || (opts.Comparison != BySpelling && opts.Comparison != ByPosition) {
+		return ErrInvalidArgument
 	}
-	var sources []note.Note
-	var cached []placeContext
-	var common *system.System
-	var commonErr error
-	for j, n := range notes {
-		var current placeContext
-		found := false
-		for k, previous := range sources {
-			if n.SameSource(previous) {
-				current = cached[k]
-				found = true
-				break
-			}
-		}
-		if !found {
-			set, err := n.Settings()
-			switch {
-			case errors.Is(err, note.ErrNoSource):
-				current.err = errors.Join(ErrNoSystem, err)
-			case err != nil:
-				current.err = errors.Join(ErrContext, err)
-			default:
-				current.sys = cloneSystem(set.System())
-			}
-			if n.IsBound() {
-				sources = append(sources, n)
-				cached = append(cached, current)
-			}
-		}
-		if current.err != nil {
-			current.err = fmt.Errorf("place %d: %w", j, current.err)
-			if commonErr == nil {
-				commonErr = current.err
-			}
-		} else if common == nil {
-			common = current.sys
-		} else if !common.Equal(current.sys) && commonErr == nil {
-			commonErr = errors.Join(ErrDifferentSystems, note.ErrDifferentSystems)
-		}
-		contexts[j] = current
+	if opts.System != nil && !opts.System.IsValid() {
+		return errors.Join(ErrUnset, system.ErrInvalid)
 	}
-	if commonErr != nil {
-		return contexts, nil, commonErr
-	}
-	return contexts, common, nil
+	return nil
 }
+
+func validateScope(scope template.Catalog) error {
+	for entry := range scope.All() {
+		m, err := mode.FromEntry(entry)
+		if err != nil {
+			return fmt.Errorf("entry %s: %w: %w", entry.Code(), ErrInvalidArgument, err)
+		}
+		if !m.IsClosed() || !m.IsOctave() {
+			return fmt.Errorf("entry %s: %w", entry.Code(), ErrInvalidArgument)
+		}
+	}
+	return nil
+}
+
 func buildAnalysis(notes []note.Note, contexts []placeContext, scope template.Catalog, opts Options, phrase bool) (Analysis, error) {
 	d := &analysisData{notes: notes, contexts: contexts, scope: scope, opts: opts, phrase: phrase}
 	a := Analysis{d}

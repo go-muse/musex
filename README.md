@@ -134,7 +134,7 @@ The five packages are grouped by problem area. See the [import migration guide](
 
 #### Modal organization
 
-**[Scale choice](guide/packages/problemsolving/modal/scalechoice.md)** supports a composer's choice of pitch collection: compatible modal readings, common and missing notes, possible continuations, and the consequences of one trial replacement. The caller chooses the scope, comparison, condition, and optional center.
+**[Scale choice](guide/packages/problemsolving/modal/scalechoice.md)** supports a composer's choice of pitch collection: compatible modal readings, common and missing notes, possible continuations, and the consequences of one trial replacement. The caller chooses the scope, comparison, condition, and optional center. `AnalyzeSections` applies the same analysis to caller-defined score sections and selected parts or voices, retaining sustained notes and their original addresses. A valid row with no selected sounds has an unset analysis. Prepare written or sounding pitches before analysis; for MusicXML, check each imported part's reported pitch mode and any fallback.
 
 **[Tendency and resolution](guide/packages/problemsolving/modal/tendency.md)** answers questions of support, degree role, direction, target, consonance, and two-voice resolution under explicit built-in or finite user rules. Explanations preserve missing context and uncertainty.
 

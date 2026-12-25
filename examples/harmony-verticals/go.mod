@@ -5,7 +5,7 @@ go 1.27.5
 require github.com/go-muse/musex v0.50.0
 
 require (
-	github.com/go-muse/musicxml v0.2.3 // indirect
+	github.com/go-muse/musicxml v0.2.4 // indirect
 	golang.org/x/text v0.41.0 // indirect
 )
 
