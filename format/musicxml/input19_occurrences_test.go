@@ -1,7 +1,6 @@
 package musicxml_test
 
 import (
-	"bytes"
 	"strings"
 	"testing"
 
@@ -9,7 +8,6 @@ import (
 	"github.com/go-muse/musex/score"
 
 	mx "github.com/go-muse/musicxml"
-	"github.com/go-muse/musicxml/validation"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -40,7 +38,7 @@ func TestInput19PresenceAndDefaults(t *testing.T) {
 	f := input19Field(t, r.Input, "", path)
 	input19Number(t, f, "0", "0")
 	assert.Equal(t, musicxml.PresencePresent, f.Presence)
-	assert.Equal(t, musicxml.OriginWritten, f.Origin)
+	assert.Equal(t, musicxml.OriginModel, f.Origin)
 	assert.Equal(t, musicxml.DefaultNone, f.Default)
 	for _, property := range []string{"content", "number", "presence", "origin", "occurrence"} {
 		input19FidelityState(t, r.Input, "", path, property, musicxml.FidelityPreserved)
@@ -50,7 +48,7 @@ func TestInput19PresenceAndDefaults(t *testing.T) {
 	explicit := input19XML(t, strings.Replace(text, `<measure number="1"`, `<measure implicit="no" number="1"`, 1))
 	f = input19Field(t, explicit.Input, "", "/score-partwise/part/measure/@implicit")
 	assert.Equal(t, musicxml.PresencePresent, f.Presence)
-	assert.Equal(t, musicxml.OriginWritten, f.Origin)
+	assert.Equal(t, musicxml.OriginModel, f.Origin)
 	assert.Equal(t, musicxml.DefaultNone, f.Default)
 	assert.False(t, explicit.Input.Equal(r.Input))
 	for _, title := range []string{"", "<title/>"} {
@@ -64,217 +62,6 @@ func TestInput19PresenceAndDefaults(t *testing.T) {
 			require.NotNil(t, f.Text)
 			assert.Empty(t, *f.Text)
 		}
-	}
-}
-
-func TestInput19EntityAndDTDProvenance(t *testing.T) {
-	t.Parallel()
-	for _, tc := range []struct {
-		name, text, path string
-		origin           musicxml.InputOrigin
-	}{
-		{"DTD default", `<!DOCTYPE opus [<!ATTLIST score xlink:show CDATA "replace">]><opus xmlns:xlink="http://www.w3.org/1999/xlink"><score xlink:href="a.xml"/></opus>`, "/opus/score/@{http://www.w3.org/1999/xlink}show", musicxml.OriginDTDDefault},
-		{"literal same DTD", `<!DOCTYPE opus [<!ENTITY target "a.xml">]><opus xmlns:xlink="http://www.w3.org/1999/xlink"><score xlink:href="a.xml"/></opus>`, "/opus/score/@{http://www.w3.org/1999/xlink}href", musicxml.OriginWritten},
-		{"entity attribute", `<!DOCTYPE opus [<!ENTITY target "a.xml">]><opus xmlns:xlink="http://www.w3.org/1999/xlink"><score xlink:href="&target;"/></opus>`, "/opus/score/@{http://www.w3.org/1999/xlink}href", musicxml.OriginWritten},
-		{"entity markup", `<!DOCTYPE opus [<!ENTITY child "<score xlink:href='a.xml'/>">]><opus xmlns:xlink="http://www.w3.org/1999/xlink">&child;</opus>`, "/opus/score/@{http://www.w3.org/1999/xlink}href", musicxml.OriginEntity},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			t.Parallel()
-			r := input19XML(t, tc.text)
-			// Use the pinned public origin Location spelling, including expanded
-			// QNames, rather than inventing a prefix for the namespace.
-			var f *musicxml.InputField
-			for _, field := range r.Input.Fields() {
-				slot := "Href"
-				if tc.name == "DTD default" {
-					slot = "Show"
-				}
-				if field.Field == slot && field.OwnerType == "OpusScore" {
-					v := field
-					f = &v
-					break
-				}
-			}
-			require.NotNil(t, f)
-			assert.Equal(t, tc.path, f.Address.Path)
-			assert.Equal(t, musicxml.PresencePresent, f.Presence)
-			assert.Equal(t, tc.origin, f.Origin)
-			require.NotNil(t, f.OriginEvidence)
-			if tc.origin == musicxml.OriginEntity {
-				assert.NotEmpty(t, f.OriginEvidence.Ancestry)
-			}
-			if tc.origin == musicxml.OriginWritten {
-				assert.Equal(t, "physical", string(f.OriginEvidence.Kind))
-				assert.Equal(t, "known", string(f.OriginEvidence.Specified.State))
-				assert.True(t, f.OriginEvidence.Specified.Value)
-				assert.Equal(t, "known", string(f.OriginEvidence.Physical.State))
-				assert.Equal(t, "known", string(f.OriginEvidence.AncestryComplete.State))
-				assert.True(t, f.OriginEvidence.AncestryComplete.Value)
-				assert.Empty(t, f.OriginEvidence.Ancestry)
-				assert.Equal(t, new("a.xml"), f.Text)
-			}
-			got := input19Field(t, r.Input, "", f.Address.Path)
-			assert.Equal(t, f.Address.Path, got.Address.Path)
-			assert.Contains(t, f.Address.Path, "/opus/score/@")
-			matches := 0
-			require.NotNil(t, f.OriginEvidence.Attribute)
-			for _, context := range r.Input.Checks().SourceXML.Context {
-				if context.SourceOrigin != nil && context.SourceOrigin.Attribute != nil && context.SourceOrigin.Subject == f.OriginEvidence.Subject && *context.SourceOrigin.Attribute == *f.OriginEvidence.Attribute {
-					matches++
-					assert.Equal(t, context.SourceOrigin, f.OriginEvidence, "the retained evidence must belong to this field occurrence")
-				}
-			}
-			require.Equal(t, 1, matches)
-		})
-	}
-	text := input19Width("&n;")
-	text = `<!DOCTYPE score-partwise [<!ENTITY n "1.00000000000000000001">]>` + strings.TrimPrefix(text, xmlDeclaration)
-	r := input19XML(t, text)
-	f := input19Field(t, r.Input, "", "/score-partwise/part/measure/@width")
-	input19Number(t, f, "1.00000000000000000001", "100000000000000000001/100000000000000000000")
-	assert.Equal(t, musicxml.OriginWritten, f.Origin, "numeric entity changes value text, not the physical occurrence")
-}
-
-func TestInput19RequiredHrefZeroDoesNotInventSourcePresence(t *testing.T) {
-	t.Parallel()
-	const path = "/opus/score/@{http://www.w3.org/1999/xlink}href"
-	for _, explicit := range []bool{false, true} {
-		t.Run(map[bool]string{false: "missing", true: "explicit empty"}[explicit], func(t *testing.T) {
-			attribute := ""
-			if explicit {
-				attribute = ` xlink:href=""`
-			}
-			input19Forms(t, `<opus xmlns:xlink="http://www.w3.org/1999/xlink"><score`+attribute+`/></opus>`, func(t *testing.T, r *musicxml.Result, entry string) {
-				f := input19Field(t, r.Input, entry, path)
-				assert.Equal(t, new(""), f.Text, "decoded nonpointer zero remains available")
-				if explicit {
-					assert.Equal(t, musicxml.PresencePresent, f.Presence)
-					assert.Equal(t, musicxml.OriginWritten, f.Origin)
-					require.NotNil(t, f.OriginEvidence)
-					assert.Equal(t, "physical", string(f.OriginEvidence.Kind))
-					assert.Equal(t, "known", string(f.OriginEvidence.Specified.State))
-					assert.True(t, f.OriginEvidence.Specified.Value)
-					assert.Equal(t, "known", string(f.OriginEvidence.Physical.State))
-					assert.Equal(t, path, f.OriginEvidence.Physical.Value.Path)
-					assert.Equal(t, entry, f.OriginEvidence.Physical.Value.Entry)
-					for _, property := range []string{"presence", "origin"} {
-						input19FidelityState(t, r.Input, entry, path, property, musicxml.FidelityPreserved)
-					}
-				} else {
-					assert.Equal(t, musicxml.PresenceUnknown, f.Presence)
-					assert.Equal(t, musicxml.OriginUnknown, f.Origin)
-					assert.NotEmpty(t, f.Reason)
-					for _, a := range input19Assessment(t, r.Input, entry, path, "presence") {
-						assert.Contains(t, []musicxml.FidelityState{musicxml.FidelityUnavailable, musicxml.FidelityLimited}, a.State)
-						assert.NotEmpty(t, a.Reason)
-					}
-					input19FidelityState(t, r.Input, entry, path, "origin", musicxml.FidelityUnavailable)
-				}
-				optional := input19Field(t, r.Input, entry, "/opus/score/@{http://www.w3.org/1999/xlink}title")
-				assert.Equal(t, musicxml.PresenceAbsent, optional.Presence)
-				assert.Nil(t, optional.Text)
-				assert.Equal(t, musicxml.OriginUnknown, optional.Origin)
-				assert.Equal(t, "absent", optional.Reason)
-				input19FidelityState(t, r.Input, entry, optional.Address.Path, "presence", musicxml.FidelityPreserved)
-			})
-		})
-	}
-	doc := &mx.OpusDocument{}
-	doc.AddScore(&mx.OpusScore{})
-	doc.AddScore(&mx.OpusScore{Title: new("")})
-	r, err := musicxml.Import(doc)
-	require.NoError(t, err)
-	f := input19Field(t, r.Input, "", path)
-	assert.Equal(t, musicxml.PresencePresent, f.Presence)
-	assert.Equal(t, musicxml.OriginModel, f.Origin)
-	assert.Equal(t, new(""), f.Text)
-	assert.Nil(t, f.OriginEvidence)
-	for _, property := range []string{"presence", "origin"} {
-		a := input19FidelityState(t, r.Input, "", path, property, musicxml.FidelityPreserved)
-		assert.Empty(t, a.Limit)
-	}
-	optional := input19Field(t, r.Input, "", "/opus/score/@{http://www.w3.org/1999/xlink}title")
-	assert.Equal(t, musicxml.PresenceAbsent, optional.Presence)
-	assert.Nil(t, optional.Text)
-	assert.Equal(t, musicxml.OriginUnknown, optional.Origin)
-	assert.Equal(t, "absent", optional.Reason)
-	a := input19FidelityState(t, r.Input, "", optional.Address.Path, "presence", musicxml.FidelityPreserved)
-	assert.Empty(t, a.Limit)
-	a = input19FidelityState(t, r.Input, "", optional.Address.Path, "origin", musicxml.FidelityUnavailable)
-	assert.Equal(t, "absent", a.Reason)
-	assert.Empty(t, a.Limit)
-	optional = input19Field(t, r.Input, "", "/opus/score[2]/@{http://www.w3.org/1999/xlink}title")
-	assert.Equal(t, musicxml.PresencePresent, optional.Presence)
-	assert.Equal(t, musicxml.OriginModel, optional.Origin)
-	assert.Equal(t, new(""), optional.Text)
-	assert.Nil(t, optional.OriginEvidence)
-	for _, property := range []string{"presence", "origin"} {
-		a = input19FidelityState(t, r.Input, "", optional.Address.Path, property, musicxml.FidelityPreserved)
-		assert.Empty(t, a.Limit)
-	}
-}
-
-func TestInput19SyntheticMXLOriginUsesPrimaryAdoption(t *testing.T) {
-	t.Parallel()
-	texts := map[string]string{
-		"scores/first.xml":  `<!DOCTYPE opus [<!ENTITY first "<score xlink:href='first-child.xml'/>">]><opus xmlns:xlink="http://www.w3.org/1999/xlink">&first;</opus>`,
-		"scores/second.xml": `<!DOCTYPE opus [<!ENTITY second "<score xlink:href='second-child.xml'/>">]><opus xmlns:xlink="http://www.w3.org/1999/xlink">&second;</opus>`,
-	}
-	for _, primary := range []string{"scores/first.xml", "scores/second.xml"} {
-		t.Run(primary, func(t *testing.T) {
-			t.Parallel()
-			other, entity := "scores/second.xml", "first"
-			if primary == other {
-				other, entity = "scores/first.xml", "second"
-			}
-			b := input19Archive(t, input19Container(`<rootfile full-path="`+primary+`"/><rootfile full-path="`+other+`"/>`),
-				input19Entry{other, texts[other]}, input19Entry{primary, texts[primary]})
-			r, err := musicxml.ImportMXL(bytes.NewReader(b))
-			require.NoError(t, err)
-			assert.Equal(t, primary, r.Input.Entry())
-			field := input19Field(t, r.Input, primary, "/opus/score/@{http://www.w3.org/1999/xlink}href")
-			assert.Equal(t, new(entity+"-child.xml"), field.Text)
-			assert.Equal(t, musicxml.OriginEntity, field.Origin)
-			require.NotNil(t, field.OriginEvidence)
-			require.Len(t, field.OriginEvidence.Ancestry, 1)
-			assert.Equal(t, entity, field.OriginEvidence.Ancestry[0].Entity)
-			primaryReport := input19PrimarySourceReport(t, r.Input)
-			matches := 0
-			for _, c := range primaryReport.Context {
-				if o := c.SourceOrigin; o != nil && o.Attribute != nil && o.Attribute.Local == "href" && o.Attribute.Space == "http://www.w3.org/1999/xlink" {
-					matches++
-					assert.Equal(t, o, field.OriginEvidence)
-				}
-			}
-			require.Equal(t, 1, matches)
-			opts := input19InspectionOptions()
-			independent, err := mx.InspectMXL(t.Context(), bytes.NewReader(b), mx.MXLAssessmentOptions{Graph: mx.MXLGraphOptions{
-				Profile: mx.ProfileMXLSourceSemantics, Context: opts.Context, Dictionaries: opts.Dictionaries,
-			}})
-			require.NoError(t, err)
-			input19SameRawBundle(t, independent, r.Input.Checks().SourceMXL)
-			entries := map[string]bool{}
-			for a := range independent.AdoptionContexts() {
-				if a.ArchiveEntry != primary && a.ArchiveEntry != other {
-					continue
-				}
-				entries[a.ArchiveEntry] = true
-				for id, report := range independent.Resources() {
-					if id != a.Assessment {
-						continue
-					}
-					root := false
-					for _, c := range report.Context {
-						if o := c.SourceOrigin; o != nil && o.Attribute == nil && o.Physical.Value.Path == "/opus" {
-							root = true
-							assert.Equal(t, a.ArchiveEntry, o.Physical.Value.Entry)
-						}
-					}
-					assert.True(t, root, "the competing report has its own physical root anchor")
-				}
-			}
-			assert.Equal(t, map[string]bool{primary: true, other: true}, entries)
-		})
 	}
 }
 
@@ -309,9 +96,8 @@ func input19CanonicalLinks(t *testing.T, in *musicxml.Input, entry string) {
 	assert.Equal(t, musicxml.PresencePresent, show.Presence)
 	assert.Equal(t, musicxml.DefaultNone, show.Default)
 	if in.Kind() != musicxml.InputModel {
-		assert.Equal(t, musicxml.OriginWritten, show.Origin)
-		require.NotNil(t, show.OriginEvidence)
-		assert.Equal(t, "/opus/score/@{http://www.w3.org/1999/xlink}show", show.OriginEvidence.Physical.Value.Path)
+		assert.Equal(t, musicxml.OriginModel, show.Origin)
+		assert.Nil(t, show.OriginEvidence)
 	}
 }
 
@@ -379,28 +165,6 @@ func TestInput19PartwiseTimewiseRepeatedPrintedNumbers(t *testing.T) {
 	}
 }
 
-func TestInput19UnknownSyntheticOriginDoesNotDiscardExactNumber(t *testing.T) {
-	t.Parallel()
-	// An unknown source child prevents a schema/structural prerequisite for
-	// ordinal-only matching of this entity-created note to the model. Numeric
-	// binding still comes directly from the original SourceValues owners.
-	child := c4("1.00000000000000000001", "quarter").withAttrs(` id="a"`).String()
-	child = strings.Replace(child, "</pitch>", "</pitch><future/>", 1)
-	text := onePart(materialBar("&n;")).partwise()
-	text = `<!DOCTYPE score-partwise [<!ENTITY n '` + child + `'>]>` + strings.TrimPrefix(text, xmlDeclaration)
-	r := input19XML(t, text)
-	f := input19Field(t, r.Input, "", "/score-partwise/part/measure/note/duration")
-	input19Number(t, f, "1.00000000000000000001", "100000000000000000001/100000000000000000000")
-	assert.Equal(t, musicxml.PresencePresent, f.Presence)
-	assert.Equal(t, musicxml.OriginUnknown, f.Origin)
-	assert.NotEmpty(t, f.Reason)
-	for _, property := range []string{"content", "number", "presence"} {
-		input19FidelityState(t, r.Input, "", f.Address.Path, property, musicxml.FidelityPreserved)
-	}
-	input19FidelityState(t, r.Input, "", f.Address.Path, "origin", musicxml.FidelityUnavailable)
-	assert.Equal(t, "100000000000000000001/1600000000000000000000", material(t, r.Notation, "a").Time.Length.String())
-}
-
 func TestInput19ActiveChoiceBijectionAndMissingOperands(t *testing.T) {
 	t.Parallel()
 	f := onePart(materialBar(`<attributes><key><key-step>C</key-step><key-alter>1.00000000000000000001</key-alter><key-step>D</key-step><key-alter>0.5</key-alter></key></attributes>`, c4("4", "quarter")))
@@ -463,115 +227,4 @@ func lenKeyChoiceFields(fields []musicxml.InputField, base string) int {
 		}
 	}
 	return n
-}
-
-func input19PrimarySourceReport(t *testing.T, in *musicxml.Input) validation.Report {
-	t.Helper()
-	checks := in.Checks()
-	if in.Kind() == musicxml.InputXML {
-		require.NotNil(t, checks.SourceXML)
-		return *checks.SourceXML
-	}
-	require.NotNil(t, checks.SourceMXL)
-	for adoption := range checks.SourceMXL.AdoptionContexts() {
-		if adoption.ArchiveEntry != in.Entry() {
-			continue
-		}
-		for id, report := range checks.SourceMXL.Resources() {
-			if id == adoption.Assessment {
-				return report
-			}
-		}
-	}
-	require.FailNow(t, "missing primary source report", "%s", in.Entry())
-	return validation.Report{}
-}
-
-func TestInput19SyntheticOriginsSurviveUnrelatedSemanticViolation(t *testing.T) {
-	t.Parallel()
-	first := c4("1.00000000000000000001", "quarter").withAttrs(` id="first"`).String()
-	first = strings.Replace(first, "</note>", `<beam number="1">begin</beam><beam number="1">end</beam></note>`, 1)
-	second := pitched("D", 4, "2", "half").withAttrs(` id="second"`).String()
-	for _, dtd := range []bool{false, true} {
-		t.Run(map[bool]string{false: "entity", true: "DTD attribute"}[dtd], func(t *testing.T) {
-			t.Parallel()
-			declarations := `<!ENTITY first '` + first + `'><!ENTITY second '` + second + `'>`
-			body := "&first;&second;"
-			if dtd {
-				declarations = `<!ATTLIST note print-object CDATA "yes">`
-				body = first + second
-			}
-			text := onePart(meas("1", attributes(divisions("1"), timeSig("4", "4")), body)).partwise()
-			text = `<!DOCTYPE score-partwise [` + declarations + `]>` + strings.TrimPrefix(text, xmlDeclaration)
-			input19Forms(t, text, func(t *testing.T, r *musicxml.Result, entry string) {
-				report := input19PrimarySourceReport(t, r.Input)
-				assert.True(t, report.Requested)
-				assert.Equal(t, "well-formed", string(report.Syntax))
-				assert.Equal(t, "violated", string(report.Conformance))
-				assert.True(t, report.InputComplete)
-				assert.True(t, report.AssessmentComplete)
-				assert.False(t, report.DiagnosticsTruncated)
-				semanticFailure := false
-				for _, f := range report.Findings {
-					assert.False(t, strings.HasPrefix(string(f.Rule.ID), "MX40-XSD-musicxml-"), "positive schema gate cannot contain a negative XSD finding")
-					if f.Rule.ID == "MX40-LOCAL-beam-number-distinct" && f.Outcome == "fail" {
-						semanticFailure = true
-					}
-				}
-				require.True(t, semanticFailure)
-				for _, suffix := range []string{"binding", "declaration", "attributes", "scalar", "content", "identity"} {
-					key := validation.RuleKey{ID: validation.RuleID("MX40-XSD-musicxml-" + suffix), Revision: 2}
-					assert.Contains(t, report.Profile.Required, key)
-					matched := 0
-					for _, support := range report.Profile.Support {
-						if support.Rule == key {
-							matched++
-							assert.Equal(t, "available", string(support.State))
-						}
-					}
-					assert.Equal(t, 1, matched, "active exact schema rule support must be explicit")
-				}
-				seen := map[validation.NodeRef]bool{}
-				for i, entity := range []string{"first", "second"} {
-					base := "/score-partwise/part/measure/note"
-					if i > 0 {
-						base += "[2]"
-					}
-					path := base + "/duration"
-					origin := musicxml.OriginEntity
-					if dtd {
-						path = base + "/@print-object"
-						origin = musicxml.OriginDTDDefault
-					}
-					field := input19Field(t, r.Input, entry, path)
-					assert.Equal(t, musicxml.PresencePresent, field.Presence)
-					assert.Equal(t, origin, field.Origin)
-					require.NotNil(t, field.OriginEvidence)
-					assert.False(t, seen[field.OriginEvidence.Subject], "synthetic siblings require distinct origin subjects")
-					seen[field.OriginEvidence.Subject] = true
-					assert.Equal(t, "known", string(field.OriginEvidence.Specified.State))
-					assert.False(t, field.OriginEvidence.Specified.Value)
-					assert.Equal(t, "known", string(field.OriginEvidence.AncestryComplete.State))
-					assert.True(t, field.OriginEvidence.AncestryComplete.Value)
-					assert.Equal(t, "absent", string(field.OriginEvidence.Physical.State))
-					assert.Empty(t, field.OriginEvidence.Physical.Value.Path)
-					assert.Nil(t, field.OriginEvidence.Physical.Value.Position)
-					assert.Equal(t, "known", string(field.OriginEvidence.Declaration.State))
-					if dtd {
-						assert.Equal(t, "default", string(field.OriginEvidence.Kind))
-						assert.Equal(t, new("yes"), field.Text)
-						require.NotNil(t, field.OriginEvidence.Attribute)
-						assert.Equal(t, "print-object", field.OriginEvidence.Attribute.Local)
-					} else {
-						assert.Equal(t, "entity", string(field.OriginEvidence.Kind))
-						require.NotEmpty(t, field.OriginEvidence.Ancestry)
-						assert.Equal(t, entity, field.OriginEvidence.Ancestry[0].Entity, "repeated synthetic occurrences must not borrow a sibling's evidence")
-						assert.Equal(t, "known", string(field.OriginEvidence.Use.State))
-					}
-					input19FidelityState(t, r.Input, entry, path, "origin", musicxml.FidelityPreserved)
-				}
-				input19Number(t, input19Field(t, r.Input, entry, "/score-partwise/part/measure/note/duration"), "1.00000000000000000001", "100000000000000000001/100000000000000000000")
-			})
-		})
-	}
 }

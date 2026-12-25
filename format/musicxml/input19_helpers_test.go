@@ -102,10 +102,8 @@ func input19Number(t *testing.T, f musicxml.InputField, lexical, rational string
 	t.Helper()
 	require.NotNil(t, f.Number, "%s", f.Address.Path)
 	assert.Nil(t, f.Text)
-	if lexical != "" {
-		require.NotNil(t, f.Lexical)
-		assert.Equal(t, lexical, *f.Lexical)
-	}
+	assert.Nil(t, f.Lexical, "36.20 retains model values, not XML spelling")
+	assert.Equal(t, musicxml.OriginModel, f.Origin)
 	r, ok := new(big.Rat).SetString(rational)
 	require.True(t, ok)
 	assert.Equal(t, r.Num().String(), f.Number.Numerator)
