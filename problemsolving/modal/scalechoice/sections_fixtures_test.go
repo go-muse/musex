@@ -101,7 +101,10 @@ func sectionAnalysisEqual(t *testing.T, want, got scalechoice.Analysis) {
 	wo, goOpts := want.Options(), got.Options()
 	assert.Equal(t, wo.Condition, goOpts.Condition)
 	assert.Equal(t, wo.Comparison, goOpts.Comparison)
-	assert.True(t, wo.Center.Equal(goOpts.Center))
+	assert.Equal(t, wo.Center.IsValid(), goOpts.Center.IsValid())
+	if wo.Center.IsValid() && goOpts.Center.IsValid() {
+		assert.True(t, wo.Center.Equal(goOpts.Center))
+	}
 	if wo.System == nil {
 		assert.Nil(t, goOpts.System)
 	} else {
