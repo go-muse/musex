@@ -970,29 +970,9 @@ func (mw *measureWalk) direction(d *gomusicxml.Direction, at where) error {
 	if err != nil {
 		return err
 	}
-	if d.Offset != nil {
-		off, err := mw.im.cfg.exact.number(d.Offset, "Value")
-		if err != nil {
-			return mw.placed(err, w)
-		}
-		if mw.p.hasDivisions {
-			den, err := mw.p.divisions.MulInt(4)
-			if err != nil {
-				return mw.placed(err, w)
-			}
-			shift, err := off.Div(den)
-			if err != nil {
-				return mw.placed(err, w)
-			}
-			pos, err := w.pos.Add(shift)
-			if err != nil {
-				return mw.placed(err, w)
-			}
-			if pos.Sign() < 0 {
-				pos = fraction.Zero()
-			}
-			w.pos = pos
-		}
+	w, err = mw.directionAt(d, w)
+	if err != nil {
+		return err
 	}
 	if err := read(); err != nil {
 		return err
@@ -1000,6 +980,38 @@ func (mw *measureWalk) direction(d *gomusicxml.Direction, at where) error {
 	mw.im.container(mw.ms.blk, Element{ParentMeasure, "direction"}, reflect.ValueOf(d), w)
 	mw.im.dirSound, mw.im.dirMarks = nil, nil
 	return nil
+}
+
+// directionAt computes the direction's child position using its own offset.
+// It is also the prerequisite of a direction sound's delayed tempo reading.
+func (mw *measureWalk) directionAt(d *gomusicxml.Direction, w where) (where, error) {
+	if d.Offset == nil {
+		return w, nil
+	}
+	off, err := mw.im.cfg.exact.number(d.Offset, "Value")
+	if err != nil {
+		return w, mw.placed(err, w)
+	}
+	if !mw.p.hasDivisions {
+		return w, nil
+	}
+	den, err := mw.p.divisions.MulInt(4)
+	if err != nil {
+		return w, mw.placed(err, w)
+	}
+	shift, err := off.Div(den)
+	if err != nil {
+		return w, mw.placed(err, w)
+	}
+	pos, err := w.pos.Add(shift)
+	if err != nil {
+		return w, mw.placed(err, w)
+	}
+	if pos.Sign() < 0 {
+		pos = fraction.Zero()
+	}
+	w.pos = pos
+	return w, nil
 }
 
 // noteKind is the kind of a note of the file (П-19).
