@@ -227,7 +227,7 @@ func (mw *measureWalk) measureSound(s *gomusicxml.Sound, at where) error {
 	}
 	if s.Offset != nil {
 		if _, err := mw.im.cfg.exact.number(s.Offset, "Value"); err != nil {
-			return mw.placed(err, at)
+			return mw.soundOffsetFailure(s, err, at)
 		}
 		if !mw.p.hasDivisions {
 			return mw.refuse(ErrInconsistent, nil, at)
@@ -242,6 +242,20 @@ func (mw *measureWalk) measureSound(s *gomusicxml.Sound, at where) error {
 		partial: transferredParts(e, at, nodeOf(s), "tempo", "offset"),
 	}
 	return mw.indicationAt(&indication{kind: 1, speed: speed, sound: mark}, s.Offset, at)
+}
+
+// soundOffsetFailure ranks an offset refusal against the positive tempo of
+// the same sound. Its speed conversion requires divisions when an offset is
+// present; an unavailable prerequisite cannot admit a tempo candidate.
+func (mw *measureWalk) soundOffsetFailure(s *gomusicxml.Sound, err error, at where) error {
+	original := mw.placed(err, at)
+	if !mw.p.hasDivisions {
+		return original
+	}
+	if _, tempoErr := mw.im.cfg.exact.number(s, "Tempo"); tempoErr != nil {
+		return mw.im.earlierOperand(original, mw.placed(tempoErr, at))
+	}
+	return original
 }
 
 // directionTempo reads the tempo indication of the direction d (П-27в1,
@@ -264,7 +278,12 @@ func (mw *measureWalk) directionTempo(d *gomusicxml.Direction, at where) (func()
 		kind = 2
 		if d.Sound.Offset != nil {
 			if _, err := mw.im.cfg.exact.number(d.Sound.Offset, "Value"); err != nil {
-				return nil, mw.placed(err, at)
+				// The direction's own positioning precedes the speed reading.
+				// Its failure is a barrier, not a replacement for this offset.
+				if _, prerequisiteErr := mw.directionAt(d, at); prerequisiteErr != nil {
+					return nil, mw.placed(err, at)
+				}
+				return nil, mw.soundOffsetFailure(d.Sound, err, at)
 			}
 			shifting = d.Sound.Offset
 		} else if d.Offset != nil && isYes(d.Offset.Sound) {
