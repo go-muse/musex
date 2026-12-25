@@ -439,10 +439,12 @@ linters:
           allow:
             - $gostd
             - github.com/go-muse/musex/common/
+            - github.com/go-muse/musex/duration$
             - github.com/go-muse/musex/interval$
             - github.com/go-muse/musex/mode$
             - github.com/go-muse/musex/note$
             - github.com/go-muse/musex/pitchclass$
+            - github.com/go-muse/musex/score$
             - github.com/go-muse/musex/search$
             - github.com/go-muse/musex/spelling$
             - github.com/go-muse/musex/system$
