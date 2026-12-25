@@ -60,32 +60,32 @@ func TestUnavailableKeyReplacesKnownSignatureUntilRecovery(t *testing.T) {
 				t.Run(run.name, func(t *testing.T) {
 					t.Parallel()
 
-					// A model may retain a raw key alteration outside Fraction, while
-					// XML must pass the mandatory exact source-number gate.
+					// Both entry points retain the same raw model key alteration
+					// outside Fraction without rejecting the whole import.
 					text := fixture.partwise()
 					got, err := musicxml.Import(decodeText(t, text), run.options...)
 					require.NoError(t, err)
 					require.NotNil(t, got)
-					refused, err := musicxml.ImportXML(strings.NewReader(text), run.options...)
-					e := requireRefusal(t, refused, err, musicxml.ErrOutOfRange)
-					assert.Equal(t, "fraction-range", e.Reason)
-					require.NotNil(t, e.Field)
-					assert.Equal(t, "/score-partwise/part/measure/attributes[3]/key/key-alter", e.Field.Address.Path)
-					assert.Empty(t, e.Field.Address.Entry)
-					assert.Equal(t, new(huge), e.Field.Lexical)
-					require.NotNil(t, e.Field.Number)
-					assert.Equal(t, huge, e.Field.Number.Numerator)
-					assert.Equal(t, "1", e.Field.Number.Denominator)
-					assert.False(t, e.Field.Number.Exact.IsValid())
-					assert.Contains(t, e.Limit, "fraction-component")
-					require.NotNil(t, e.Input)
-					require.Len(t, got.Parts, 1)
-					checkKeyAvailability(t, got.Parts[0], tc.firstStaffUnavailable)
-					assert.Equal(t, tc.staff, got.Parts[0].Keys[1].Place().Staff)
-					require.NotNil(t, got.Report)
-					// §4.1: unavailability of Signature is not loss of the
-					// fully retained typed KeyChange.Source.
-					assertEmptyKeyReport(t, got.Report)
+					fromXML, err := musicxml.ImportXML(strings.NewReader(text), run.options...)
+					require.NoError(t, err)
+					require.NotNil(t, fromXML)
+					for _, result := range []*musicxml.Result{got, fromXML} {
+						require.Len(t, result.Parts, 1)
+						checkKeyAvailability(t, result.Parts[0], tc.firstStaffUnavailable)
+						assert.Equal(t, tc.staff, result.Parts[0].Keys[1].Place().Staff)
+						field := input19Field(t, result.Input, "", "/score-partwise/part/measure/attributes[3]/key/key-alter")
+						assert.Empty(t, field.Address.Entry)
+						assert.Nil(t, field.Lexical)
+						assert.Equal(t, musicxml.OriginModel, field.Origin)
+						require.NotNil(t, field.Number)
+						assert.Equal(t, huge, field.Number.Numerator)
+						assert.Equal(t, "1", field.Number.Denominator)
+						assert.False(t, field.Number.Exact.IsValid())
+						assert.Equal(t, "model-number-range", field.Reason)
+						// Unavailability of Signature is not loss of the
+						// fully retained typed KeyChange.Source.
+						assertEmptyKeyReport(t, result.Report)
+					}
 					// Keep the original last-option-wins check observable
 					// through untransferred directive text, independently
 					// of the fully retained key.

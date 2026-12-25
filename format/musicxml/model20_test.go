@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/go-muse/musex/format/musicxml"
+	"github.com/go-muse/musex/instrument"
 	"github.com/go-muse/musex/score"
 
 	mx "github.com/go-muse/musicxml"
@@ -98,17 +99,21 @@ func TestModel20IngressAndUnits(t *testing.T) {
 
 func TestModel20CollapsedNumbersAndLexicalEquality(t *testing.T) {
 	t.Parallel()
+	inst := instrument.MustNew(instrument.Piano())
+	rule := musicxml.WithInstruments(func(musicxml.FilePart) (*instrument.Instrument, error) {
+		return inst, nil
+	})
 	for _, group := range [][]string{{"480", "480.0", "480.00"}, {"1", "1.00000000000000000001"}} {
 		var first *musicxml.Result
 		for _, value := range group {
-			r := input19XML(t, onePart(meas("1", attributes(divisions("480"), timeSig("4", "4")), c4(value, "quarter"))).partwise())
+			r := input19XML(t, onePart(meas("1", attributes(divisions("480"), timeSig("4", "4")), c4(value, "quarter"))).partwise(), rule)
 			input20ModelChecks(t, r.Input)
 			if first == nil {
 				first = r
 			} else {
-				assert.True(t, first.Input.Equal(r.Input))
-				assert.True(t, first.Equal(r))
-				assert.True(t, first.Notation.Equal(r.Notation))
+				assert.True(t, first.Input.Equal(r.Input), "Input.Equal: duration %q vs %q", group[0], value)
+				assert.True(t, first.Equal(r), "Result.Equal with one instrument instance: duration %q vs %q", group[0], value)
+				assert.True(t, first.Notation.Equal(r.Notation), "Notation.Equal: duration %q vs %q", group[0], value)
 			}
 		}
 	}
