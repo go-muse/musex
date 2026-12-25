@@ -3,82 +3,91 @@ package musicxml
 import (
 	"net/url"
 	"strings"
-
-	gomusicxml "github.com/go-muse/musicxml"
-	"github.com/go-muse/musicxml/validation"
 )
 
-func (s *inputState) buildLinks(values *gomusicxml.SourceValues) {
-	if values != nil {
-		for _, l := range values.Links {
-			state := InputLinkState(l.State)
-			if l.State == gomusicxml.SourceLinkArchiveEntry {
-				state = LinkAvailable
-			}
-			out := InputLink{Address: InputAddress{Entry: l.Location.Entry, Path: expandedInputPath(l.Location.Path)}, Element: l.Element, Href: l.Href, Target: l.Target, Fragment: l.Fragment, State: state, Interpretation: CheckNotPerformed, Reason: "link-not-interpreted"}
-			if s.kind == InputMXL && l.Element == "part-link" {
-				s.resolvePartLink(&out)
-			}
-			s.addLink(out)
-		}
+// buildLinks resolves only occurrences present in the returned model/envelope.
+func (s *inputState) buildLinks() {
+	if !s.retention.charge(int64(len(s.resources)+2), int64(len(s.resources)+2)*64+128, InputAddress{Entry: s.entry}) {
 		return
+	}
+	inventory := make(map[string]bool, len(s.resources)+2)
+	if s.kind == InputMXL && s.document != nil {
+		inventory[s.entry] = true
+		inventory["META-INF/container.xml"] = true
+		for _, r := range s.resources {
+			inventory[r.Path] = true
+		}
 	}
 	for _, f := range s.fields {
 		if f.Field != "Href" || f.Text == nil {
 			continue
 		}
-		i := strings.LastIndex(f.Address.Path, "/@")
-		if i < 0 {
-			continue
+		p := f.Address.Path
+		if i := strings.LastIndex(p, "/@"); i >= 0 {
+			p = p[:i]
 		}
-		p := f.Address.Path[:i]
-		j := strings.LastIndex(p, "/")
-		element := p[j+1:]
-		element, _, _ = strings.Cut(element, "[")
-		out := InputLink{Address: f.Address, Element: element, Href: *f.Text, State: LinkUnresolved, Interpretation: CheckNotPerformed, Reason: "model-input"}
-		u, err := url.Parse(out.Href)
-		if err != nil || u.RawQuery != "" {
-			out.State = LinkInvalid
-		} else if u.IsAbs() || u.Host != "" {
-			out.State = LinkExternal
+		start := 0
+		clark := false
+		for i, r := range p {
+			if r == '{' {
+				clark = true
+			}
+			if r == '}' {
+				clark = false
+			}
+			if r == '/' && !clark {
+				start = i + 1
+			}
 		}
-		if err == nil {
-			out.Fragment = u.Fragment
+		element, _, _ := strings.Cut(p[start:], "[")
+		if i := strings.LastIndex(element, "}"); i >= 0 {
+			element = element[i+1:]
 		}
+		out := InputLink{Address: f.Address, Element: element, Href: *f.Text, State: LinkUnresolved, Interpretation: CheckNotPerformed, Reason: "package-inventory-unavailable"}
+		s.resolveModelLink(&out, inventory)
 		s.addLink(out)
 	}
 }
-func (s *inputState) resolvePartLink(l *InputLink) {
+func (s *inputState) resolveModelLink(l *InputLink, inventory map[string]bool) {
 	text := strings.Join(strings.FieldsFunc(l.Href, func(r rune) bool { return r == ' ' || r == '\t' || r == '\r' || r == '\n' }), " ")
 	u, err := url.Parse(text)
 	if err != nil || u.RawQuery != "" || u.ForceQuery {
 		l.State = LinkInvalid
-		l.Target = ""
-		l.Fragment = ""
+		l.Reason = "invalid-link"
 		return
 	}
 	if u.IsAbs() || u.Host != "" {
+		l.State = LinkExternal
+		l.Reason = "external-link"
 		return
 	}
 	p := u.Path
 	last := p[strings.LastIndexByte(p, '/')+1:]
-	if strings.ContainsRune(p, 0) || last == "." || last == ".." || strings.Contains(p, "\\") || strings.HasSuffix(p, "/") {
+	if strings.ContainsRune(p, 0) || strings.Contains(p, "\\") || strings.HasSuffix(p, "/") || last == "." || last == ".." {
 		l.State = LinkInvalid
-		l.Target = ""
-		l.Fragment = ""
+		l.Reason = "invalid-link"
+		return
+	}
+	if s.kind != InputMXL {
+		l.Target = p
+		l.Fragment = u.Fragment
 		return
 	}
 	target := s.entry
 	if p != "" {
 		var parts []string
+		if l.Element != "part-link" && !strings.HasPrefix(p, "/") {
+			if i := strings.LastIndexByte(s.entry, '/'); i >= 0 {
+				parts = strings.Split(s.entry[:i], "/")
+			}
+		}
 		for _, part := range strings.Split(strings.TrimPrefix(p, "/"), "/") {
 			switch part {
 			case "", ".":
 			case "..":
 				if len(parts) == 0 {
 					l.State = LinkInvalid
-					l.Target = ""
-					l.Fragment = ""
+					l.Reason = "invalid-link"
 					return
 				}
 				parts = parts[:len(parts)-1]
@@ -90,57 +99,21 @@ func (s *inputState) resolvePartLink(l *InputLink) {
 	}
 	l.Target = target
 	l.Fragment = u.Fragment
-	if s.document == nil {
-		l.State = LinkUnresolved
-		l.Reason = "package-inventory-unavailable"
+	if s.kind != InputMXL || s.document == nil {
 		return
 	}
 	if target == "mimetype" {
-		l.State = LinkUnresolved
 		l.Reason = "service-entry-evidence-unavailable"
-		for _, b := range []*validation.AssessmentBundle{s.checks.SourceMXL, s.checks.LoadingMXL} {
-			if rootMimetypeObserved(b) {
-				l.State = LinkAvailable
-				l.Reason = "link-not-interpreted"
-				break
-			}
-		}
 		return
 	}
+	l.Reason = "link-not-interpreted"
 	l.State = LinkMissing
-	if target == s.entry || target == "META-INF/container.xml" {
+	if inventory[target] {
 		l.State = LinkAvailable
-		return
-	}
-	for _, r := range s.resources {
-		if r.Path == target {
-			l.State = LinkAvailable
-			return
-		}
 	}
 }
-
 func (s *inputState) addLink(l InputLink) {
 	if s.retain(l, l.Address) && inputGrow(s, &s.links, l.Address) {
 		s.links = append(s.links, l)
 	}
-}
-
-// With the fixed no-retrieval source options, the pinned raw-package graph
-// starts sequence at zero, allocates root boundary ID 1, and observes mimetype
-// first in observeRawEntries. Its entry fact is 2. Boundary file metadata is
-// skipped for an empty retrieval URI. Nested archive facts cannot reuse 2.
-// A positive observation is still required; an absent root service entry is
-// never inferred missing from the ordinary-resource inventory.
-func rootMimetypeObserved(b *validation.AssessmentBundle) bool {
-	if b == nil {
-		return false
-	}
-	for i := range b.MimetypeCount() {
-		m, ok := b.MimetypeAt(i)
-		if ok && m.Entry == 2 && m.ContentComplete.State == validation.EvidenceKnown && m.ContentComplete.Value {
-			return true
-		}
-	}
-	return false
 }

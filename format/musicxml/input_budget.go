@@ -3,8 +3,6 @@ package musicxml
 import (
 	"reflect"
 	"strings"
-
-	"github.com/go-muse/musicxml/validation"
 )
 
 // Snapshot admission counts logical retained storage rather than GC heap size.
@@ -163,38 +161,6 @@ func (s *inputState) retainIngress(in *Input) error {
 	if !s.retain([]string{s.root, s.entry}, InputAddress{Entry: s.entry}) {
 		return s.retentionError(in)
 	}
-	for _, pair := range []struct {
-		src **validation.Report
-		dst **validation.Report
-	}{
-		{&pending.checks.SourceXML, &s.checks.SourceXML}, {&pending.checks.LoadingXML, &s.checks.LoadingXML}, {&pending.checks.ModelXML, &s.checks.ModelXML},
-	} {
-		if *pair.src == nil {
-			continue
-		}
-		if !s.retain(*pair.src, InputAddress{Entry: s.entry}) {
-			return s.retentionError(in)
-		}
-		*pair.dst = *pair.src
-	}
-	for _, pair := range []struct {
-		src **validation.AssessmentBundle
-		dst **validation.AssessmentBundle
-	}{
-		{&pending.checks.SourceMXL, &s.checks.SourceMXL}, {&pending.checks.LoadingMXL, &s.checks.LoadingMXL}, {&pending.checks.ModelMXL, &s.checks.ModelMXL},
-	} {
-		if *pair.src == nil {
-			continue
-		}
-		if !s.retain(*pair.src, InputAddress{Entry: s.entry}) {
-			return s.retentionError(in)
-		}
-		*pair.dst = *pair.src
-	}
-	if !s.retain(pending.checks.Conversion, InputAddress{Entry: s.entry}) || !s.retain(pending.checks.Projection, InputAddress{Entry: s.entry}) {
-		return s.retentionError(in)
-	}
-	s.checks.Conversion, s.checks.Projection = pending.checks.Conversion, pending.checks.Projection
 	for _, root := range pending.roots {
 		if !s.retain(root, InputAddress{Entry: "META-INF/container.xml"}) || !inputGrow(s, &s.roots, InputAddress{Entry: "META-INF/container.xml"}) {
 			return s.retentionError(in)

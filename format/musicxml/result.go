@@ -13,7 +13,7 @@ import (
 // caller. Copying a Result copies its fields; the copies share the Parts slice
 // and the pointers.
 type Result struct {
-	// Input preserves the received source independently of musical interpretation.
+	// Input preserves the received model independently of musical interpretation.
 	Input *Input
 	// Notation preserves source structure independently of the executable score.
 	Notation *Notation

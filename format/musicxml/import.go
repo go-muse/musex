@@ -27,7 +27,7 @@ func Import(doc gomusicxml.Document, opts ...Option) (*Result, error) {
 	if err != nil {
 		return nil, err
 	}
-	return finishInput(doc, cfg, &Input{state: &inputState{kind: InputModel, checks: InputChecks{Musex: CheckNotPerformed}}}, nil, nil)
+	return finishInput(doc, cfg, &Input{state: &inputState{kind: InputModel, checks: InputChecks{Musex: CheckNotPerformed}}})
 }
 
 // ImportXML imports a .musicxml stream, which go-muse/musicxml reads and
@@ -71,7 +71,7 @@ func ImportFile(path string, opts ...Option) (*Result, error) {
 	if strings.EqualFold(filepath.Ext(path), ".mxl") {
 		kind = InputMXL
 	}
-	return importAssessed(f, cfg, kind)
+	return importDecoded(f, cfg, kind)
 }
 
 // MustImport is like Import but panics with the *Error that Import returns.
@@ -145,7 +145,7 @@ func importStream(r io.Reader, opts []Option, kind InputKind) (*Result, error) {
 	if err != nil {
 		return nil, err
 	}
-	return importAssessed(r, cfg, kind)
+	return importDecoded(r, cfg, kind)
 }
 
 // settingsOf checks the options in argument order and returns the applied
@@ -212,7 +212,7 @@ func importDocument(doc gomusicxml.Document, cfg config) (*Result, error) {
 	im := &importer{cfg: cfg, doc: in}
 	im.walkHeader()
 	if err := im.walkParts(); err != nil {
-		return nil, err
+		return nil, im.operandFailure(err)
 	}
 	if err := im.lengths(); err != nil {
 		return nil, err

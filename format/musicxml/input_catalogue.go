@@ -11,7 +11,6 @@ import (
 	"github.com/go-muse/musex/common/fraction"
 
 	gomusicxml "github.com/go-muse/musicxml"
-	"github.com/go-muse/musicxml/validation"
 )
 
 // A slot identifies the original generated owner until binding has completed.
@@ -263,24 +262,6 @@ func catalogueInput(doc gomusicxml.Document) ([]inputSlot, []inputOccurrence, er
 	return c.slots, c.occurrences, err
 }
 
-func inputAtomic(e validation.Evidence[validation.Atomic]) (*InputNumber, error) {
-	if e.State != validation.EvidenceKnown {
-		return nil, &Error{Kind: ErrNotRead, Reason: "incomplete-source-values"}
-	}
-	var r *big.Rat
-	switch e.Value.Kind {
-	case validation.AtomicDecimal:
-		r = e.Value.Decimal.Value()
-	case validation.AtomicInteger:
-		if x := e.Value.Integer.Value(); x != nil {
-			r = new(big.Rat).SetInt(x)
-		}
-	}
-	if r == nil {
-		return nil, &Error{Kind: ErrNotRead, Reason: "numeric-lexical"}
-	}
-	return inputRat(r)
-}
 func inputRat(r *big.Rat) (*InputNumber, error) {
 	n := &InputNumber{Numerator: r.Num().String(), Denominator: r.Denom().String()}
 	f, err := fraction.FromBigRat(r)
@@ -312,79 +293,6 @@ func modelInputNumber(v reflect.Value) (*InputNumber, string) {
 	}
 	return nil, "unknown-numeric-type"
 }
-func inputNumberError(s gomusicxml.SourceValue) (*InputNumber, error) {
-	digits := 0
-	for _, ch := range s.Lexical {
-		if ch >= '0' && ch <= '9' {
-			digits++
-		}
-	}
-	if digits > gomusicxml.SourceValueMaxDigits {
-		return nil, &Error{Kind: ErrNotRead, Reason: string(gomusicxml.SourceValueTooLong), Limit: "source-digits=65536"}
-	}
-	if s.Value.State != validation.EvidenceKnown {
-		reason := "incomplete-source-values"
-		limit := ""
-		switch s.Value.Reason {
-		case gomusicxml.SourceValueNotDecimal, gomusicxml.SourceValueNotInteger:
-			reason = "numeric-lexical"
-		case gomusicxml.SourceValueTooLong:
-			reason = string(s.Value.Reason)
-			limit = "source-digits=65536"
-		}
-		return nil, &Error{Kind: ErrNotRead, Reason: reason, Limit: limit}
-	}
-	if s.Kind == validation.AtomicInteger {
-		x := s.Value.Value.Integer.Value()
-		if x == nil {
-			return nil, &Error{Kind: ErrNotRead, Reason: "numeric-lexical"}
-		}
-		n := &InputNumber{Numerator: x.String(), Denominator: "1"}
-		unsigned := false
-		switch s.Type {
-		case "AccordionMiddle", "BeamLevel", "MIDI128", "MIDI16", "MIDI16384", "Milliseconds", "NumberLevel", "NumberOfLines", "NumeralValue", "StaffLine", "StaffNumber", "StringNumber", "PositiveInteger", "NonNegativeInteger", "uint64":
-			unsigned = true
-		case "Integer", "Fifths", "Octave", "StaffLinePosition", "TremoloMarks", "int64":
-			// These are the signed scalar families in the pinned generated model.
-		default:
-			return n, &Error{Kind: ErrNotRead, Reason: "unknown-numeric-type"}
-		}
-		if unsigned {
-			if x.Sign() < 0 || x.BitLen() > 64 {
-				return n, &Error{Kind: ErrOutOfRange, Reason: "unsigned-integer-range", Limit: "uint64=0..18446744073709551615"}
-			}
-		} else if !x.IsInt64() {
-			return n, &Error{Kind: ErrOutOfRange, Reason: "signed-integer-range", Limit: "int64=-9223372036854775808..9223372036854775807"}
-		}
-	}
-	n, err := inputAtomic(s.Value)
-	if err != nil {
-		return n, err
-	}
-	return n, nil
-}
-func inputSourceField(s gomusicxml.SourceValue) (InputField, error) {
-	f := InputField{Address: InputAddress{Entry: s.Location.Entry, Path: expandedInputPath(s.Location.Path)}, Field: s.Field, Presence: PresencePresent, Origin: OriginUnknown, Default: DefaultNone, Lexical: new(s.Lexical), Model: s.Model, Location: new(inputCopy(s.Location))}
-	if s.Owner != nil {
-		t := reflect.TypeOf(s.Owner)
-		for t.Kind() == reflect.Pointer {
-			t = t.Elem()
-		}
-		f.OwnerType = t.Name()
-	} else {
-		f.Reason = "source-owner-unavailable"
-	}
-	n, err := inputNumberError(s)
-	f.Number = n
-	f.EffectiveNumber = inputCopy(n)
-	if err != nil {
-		if e, ok := err.(*Error); ok {
-			f.Reason = e.Reason
-			e.Field = new(inputCopy(f))
-		}
-	}
-	return f, err
-}
 func (s *inputState) add(f InputField) {
 	if !s.retain(f, f.Address) {
 		return
@@ -403,7 +311,7 @@ func (s *inputState) add(f InputField) {
 	s.fields = append(s.fields, f)
 }
 func inputUnknown(owner any, field string) error {
-	return &Error{Kind: ErrNotRead, Reason: "incomplete-source-values", Cause: fmt.Errorf("exact operand %T.%s unavailable", owner, field)}
+	return &Error{Kind: ErrInconsistent, Reason: "model-operand-unavailable", Cause: fmt.Errorf("model operand %T.%s unavailable", owner, field)}
 }
 
 func (e *sourceElement) inputField(name string) (InputField, bool) {

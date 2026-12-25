@@ -4,7 +4,6 @@ import (
 	"errors"
 	"fmt"
 	"slices"
-	"strconv"
 	"strings"
 
 	"github.com/go-muse/musex/score"
@@ -71,7 +70,7 @@ func (s *inputState) orderFidelity(occurrences []inputOccurrence) {
 		}
 		return len(ranks)
 	}
-	properties := map[InputProperty]int{"content": 0, "number": 1, "model-projection": 2, "presence": 3, "origin": 4, "occurrence": 5, "relationship": 6, "interpretation": 7, "source-syntax": 8, "source-schema": 9, "source-semantics": 10}
+	properties := map[InputProperty]int{"content": 0, "number": 1, "model-projection": 2, "number-normalization": 2, "presence": 3, "origin": 4, "occurrence": 5, "relationship": 6, "interpretation": 7, "source-syntax": 8, "source-schema": 9, "source-semantics": 10}
 	slices.SortStableFunc(s.fidelity, func(a, b InputAssessment) int {
 		if d := group(a.Address) - group(b.Address); d != 0 {
 			return d
@@ -99,13 +98,6 @@ func (s *inputState) assessOccurrences(occurrences []inputOccurrence) {
 			continue
 		}
 		f := InputField{Address: a, Presence: PresencePresent, Origin: OriginModel}
-		if s.kind != InputModel {
-			f.Origin = OriginUnknown
-			if !o.presenceKnown {
-				f.Presence = PresenceUnknown
-			}
-			s.sourceOrigin(&f)
-		}
 		for _, p := range []InputProperty{"content", "presence", "origin", "occurrence"} {
 			row := InputAssessment{Address: a, Property: p, State: FidelityPreserved}
 			if (p == "origin" && f.Origin == OriginUnknown) || (p == "presence" && f.Presence == PresenceUnknown) {
@@ -132,7 +124,6 @@ func inputResourceFailure(in *Input, cause error) *Error {
 		e.Reason = "mxl-resource-limit"
 		e.Limit = "mxl-size dimension unavailable; configured archive-bytes=67108864; metadata-bytes=1048576; primary-bytes=268435456; resource-bytes=268435456; resources-bytes=536870912"
 	}
-	in.state.refusalField(e)
 	return e
 }
 func (s *inputState) documentAssessments() {
@@ -143,35 +134,12 @@ func (s *inputState) documentAssessments() {
 		interpretation.Reason = "opus-collection"
 	}
 	s.assess(interpretation)
-	report := s.primarySourceReport()
 	for _, property := range []InputProperty{"source-syntax", "source-schema", "source-semantics"} {
-		row := InputAssessment{Address: a, Property: property, State: FidelityUnavailable, Reason: "source-assessment-unavailable"}
+		reason := "source-checks-not-requested"
 		if s.kind == InputModel {
-			row.State = FidelityNotPerformed
-			row.Reason = "model-input"
-		} else if report != nil {
-			if property == "source-syntax" && report.Syntax == validation.SyntaxWellFormed {
-				row.State = FidelityPreserved
-				row.Reason = ""
-			} else if property == "source-schema" && sourceSchemaComplete(*report, s.root) {
-				row.State = FidelityPreserved
-				row.Reason = ""
-			} else if report.Satisfied() {
-				row.State = FidelityPreserved
-				row.Reason = ""
-			} else if !report.InputComplete || !report.AssessmentComplete {
-				row.State = FidelityLimited
-				row.Reason = "source-assessment-incomplete"
-			} else {
-				row.Reason = "source-assessment-violated"
-			}
+			reason = "model-input"
 		}
-		s.assess(row)
-	}
-	for _, r := range s.inputReports() {
-		if r.DiagnosticsTruncated {
-			s.assess(InputAssessment{Address: a, Property: "source-semantics", State: FidelityLimited, Reason: "source-diagnostics-truncated"})
-		}
+		s.assess(InputAssessment{Address: a, Property: property, State: FidelityNotPerformed, Reason: reason})
 	}
 	for _, r := range s.resources {
 		s.assess(InputAssessment{Address: InputAddress{Entry: r.Path}, Property: "content", State: FidelityPreserved})
@@ -179,23 +147,6 @@ func (s *inputState) documentAssessments() {
 	for _, l := range s.links {
 		s.assess(InputAssessment{Address: l.Address, Property: "relationship", State: FidelityNotPerformed, Reason: l.Reason})
 	}
-}
-func (s *inputState) inputReports() []validation.Report {
-	var out []validation.Report
-	for _, p := range []*validation.Report{s.checks.SourceXML, s.checks.LoadingXML, s.checks.ModelXML} {
-		if p != nil {
-			out = append(out, *p)
-		}
-	}
-	for _, p := range []*validation.AssessmentBundle{s.checks.SourceMXL, s.checks.LoadingMXL, s.checks.ModelMXL} {
-		if p != nil {
-			out = append(out, p.PackageReport())
-			for _, r := range p.Resources() {
-				out = append(out, r)
-			}
-		}
-	}
-	return out
 }
 func (b *notationBuilder) inputCarriers(s *inputState) {
 	if s == nil {
@@ -277,70 +228,6 @@ func (b *notationBuilder) inputCarriers(s *inputState) {
 	}
 }
 
-// Package findings establish the declaration ordinal even when no Package was
-// returned. No declaration or text is invented for an unreadable container.
-func (s *inputState) refusalField(e *Error) {
-	if s.kind != InputMXL {
-		return
-	}
-	field := "FullPath"
-	attr := "full-path"
-	rule := validation.RuleKey{ID: "MX40-PACKAGE-first-root-musicxml", Revision: 1}
-	if errors.Is(e.Cause, gomusicxml.ErrMXLUnsupportedMediaType) {
-		field = "MediaType"
-		attr = "media-type"
-		rule.ID = "MX40-PACKAGE-first-media-type"
-	}
-	for _, r := range s.inputReports() {
-		for _, finding := range r.Findings {
-			if finding.Rule != rule || finding.Location.Entry != "META-INF/container.xml" || finding.Outcome != validation.OutcomeFail {
-				continue
-			}
-			path := finding.Location.Path
-			number, ok := strings.CutPrefix(path, "rootfile[")
-			if !ok {
-				continue
-			}
-			number, ok = strings.CutSuffix(number, "]")
-			if !ok {
-				continue
-			}
-			ordinal, err := strconv.Atoi(number)
-			if err != nil || ordinal < 1 {
-				continue
-			}
-			a := InputAddress{Entry: "META-INF/container.xml", Path: "/container/rootfiles/" + inputOrdinal("rootfile", ordinal) + "/@" + attr}
-			f := InputField{Address: a, OwnerType: "MXLRootFile", Field: field, Presence: PresenceUnknown, Origin: OriginUnknown, Default: DefaultUnknown, Reason: "source-content-unavailable"}
-			for _, report := range s.inputReports() {
-				for _, context := range report.Context {
-					o := context.SourceOrigin
-					if o == nil || o.Physical.State != validation.EvidenceKnown {
-						continue
-					}
-					loc := o.Physical.Value
-					if loc.Entry == a.Entry && expandedInputPath(loc.Path) == a.Path {
-						f.Presence = PresencePresent
-						f.OriginEvidence = new(inputCopy(*o))
-						f.Location = new(inputCopy(loc))
-						if o.Kind == validation.SourceOriginPhysical {
-							f.Origin = OriginWritten
-						}
-					}
-				}
-			}
-			if e.Reason == "" {
-				e.Reason = string(finding.Reason)
-			}
-			if i, ok := s.index[inputKey{a.Entry, a.Path}]; ok {
-				e.Field = new(inputCopy(s.fields[i]))
-				return
-			}
-			e.Field = new(f)
-			s.add(f)
-			return
-		}
-	}
-}
 func (s *inputState) interpretation(e *sourceElement, name string, resolution score.StructureResolution, reason string) {
 	if e == nil {
 		return
@@ -408,31 +295,4 @@ func (b *notationBuilder) inputInterpretations(s *inputState) {
 		}
 		visit(e)
 	}
-}
-
-func (s *inputState) primarySourceReport() *validation.Report {
-	if s.checks.SourceXML != nil {
-		return s.checks.SourceXML
-	}
-	if s.checks.SourceMXL == nil {
-		return nil
-	}
-	for _, r := range s.checks.SourceMXL.Resources() {
-		if r.Target != validation.TargetSource {
-			continue
-		}
-		for _, c := range r.Context {
-			o := c.SourceOrigin
-			if o == nil || o.Attribute != nil || o.Subject.Node != 1 {
-				continue
-			}
-			if o.Physical.State == validation.EvidenceKnown && o.Physical.Value.Entry == s.entry && expandedInputPath(o.Physical.Value.Path) == "/"+s.root {
-				return new(r)
-			}
-			if o.Kind == validation.SourceOriginEntity && o.Use.State == validation.EvidenceKnown && o.Use.Value.Entry == s.entry {
-				return new(r)
-			}
-		}
-	}
-	return nil
 }
