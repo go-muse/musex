@@ -184,3 +184,7 @@ roadmap-badge:
 # Keep in sync with CI: lint / 'Check module tidiness'.
 mod-check:
 	go mod tidy -diff || { printf '%s\n' "go.mod/go.sum are not tidy (or 'go mod tidy -diff' failed, see above). Run 'make tidy'." >&2; exit 1; }
+
+.PHONY: problem-solving-examples
+problem-solving-examples: ## Verify the problem-solving guide and all complete examples
+	GOWORK=off go test -count=1 ./examples/problemsolving
