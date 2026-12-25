@@ -98,7 +98,8 @@ const (
 	CheckNotApplicable InputCheckState = "not-applicable"
 )
 
-// InputChecks retains independent source, loading, model, conversion, and MuseX evidence.
+// InputChecks preserves compatibility report slots and the adapter conversion state.
+// Ordinary imports do not request external assessments; their report slots are nil.
 type InputChecks struct {
 	SourceXML  *validation.Report
 	SourceMXL  *validation.AssessmentBundle
@@ -162,7 +163,6 @@ type InputAssessment struct {
 type inputState struct {
 	interpretations map[inputKey]InputAssessment
 	retention       *inputRetention
-	origins         map[inputKey]inputOriginFact
 	kind            InputKind
 	root, entry     string
 	document        gomusicxml.Document
@@ -235,7 +235,7 @@ func (i *Input) Fields() []InputField {
 	return inputCopy(i.state.fields)
 }
 
-// Links returns independent href occurrences in source order.
+// Links returns independent href occurrences in model structural order.
 func (i *Input) Links() []InputLink {
 	if !i.IsSet() {
 		return nil
@@ -281,16 +281,28 @@ func (i *Input) Equal(other *Input) bool {
 	}
 	normalize := func(s *inputState) []any {
 		fields, links, fidelity := inputCopy(s.fields), inputCopy(s.links), inputCopy(s.fidelity)
+		ids := make(map[score.StructureID]score.StructureID)
+		node := func(id score.StructureID) score.StructureID {
+			if id == 0 {
+				return 0
+			}
+			if n, ok := ids[id]; ok {
+				return n
+			}
+			n := score.StructureID(len(ids) + 1)
+			ids[id] = n
+			return n
+		}
 		for j := range fields {
-			fields[j].Address.Node = 0
+			fields[j].Address.Node = node(fields[j].Address.Node)
 		}
 		for j := range links {
-			links[j].Address.Node = 0
+			links[j].Address.Node = node(links[j].Address.Node)
 		}
 		for j := range fidelity {
-			fidelity[j].Address.Node = 0
+			fidelity[j].Address.Node = node(fidelity[j].Address.Node)
 			for k := range fidelity[j].Related {
-				fidelity[j].Related[k].Node = 0
+				fidelity[j].Related[k].Node = node(fidelity[j].Related[k].Node)
 			}
 		}
 		return []any{s.kind, s.root, s.entry, s.document, s.roots, s.resources, fields, links, s.checks, fidelity}

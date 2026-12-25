@@ -42,24 +42,21 @@
 // yet, such as a metric modulation, is a loss with the reason
 // ReasonNotYetImported.
 //
-// # Exact input snapshots
+// # Model input snapshots
 //
-// Result.Input retains an immutable snapshot independently of executable music.
-// XML and MXL use assessed loading and original SourceValues before model copies;
-// source decimals and integers are validated and bound to their own occurrences.
-// Exact operands also feed notation, tempo, performance, and deferred playback.
-// Raw compatibility DTOs still expose the generated model's numeric fields.
-// Import of a supplied model records its current values, using shortest-decimal
-// float representations, and does not invent an earlier XML spelling or origin.
+// Result.Input retains an immutable snapshot of the decoded model independently
+// of executable music. XML and MXL use ordinary Decode and DecodeMXLPackage,
+// without assessments or SourceValues. All inputs share model numeric operands:
+// finite floats use their shortest round-trip decimal representation. Source
+// spelling, pre-decoding precision and provenance are not reconstructed.
 //
-// Input getters return independent editable DTOs, documents, reports, and bytes.
-// Fields have canonical Entry/Path addresses; Node is optional carrier metadata.
-// Presence, occurrence origin, defaults, exact numbers, and assessment completion
-// are separate facts. Checks preserves independent inspection, loading, model,
-// conversion, projection, and MuseX evidence. Fidelity describes retained content
-// and interpretation without treating an incomplete check as proof of validity.
+// Input getters return independent editable DTOs, documents and resource bytes.
+// Fields have structural Entry/Path addresses; Node is optional carrier metadata.
+// Presence describes model slots and defaults. External check reports remain nil;
+// Checks.Musex describes only the adapter's own conversion. Fidelity describes
+// retained model content and interpretation, not validity of the original file.
 // WithReport(false) does not suppress these facts. Refusals may expose a bounded
-// partial Input through Error.Input, with Error.Field, Reason, Limit, and Related.
+// partial Input through Error.Input, with Error.Field, Reason, Limit and Related.
 //
 // MXL retains rootfile declarations, ordinary resource bytes, and href occurrences.
 // Only its first declared rootfile selects the document. Linked references never

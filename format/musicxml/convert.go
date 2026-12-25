@@ -84,6 +84,7 @@ type sourceVoiceAssignment struct {
 }
 
 type partState struct {
+	numericFailure    *Error
 	exact             exactInput
 	sourceVoices      []sourceVoiceAssignment
 	sourceProjections []sourceProjection
@@ -229,6 +230,7 @@ func (im *importer) walkHeader() {
 // walkParts walks the parts in the order of the part-list and returns the
 // first refusal.
 func (im *importer) walkParts() error {
+	var first *Error
 	for _, in := range im.doc.parts {
 		p := &partState{exact: im.cfg.exact,
 			in:                    in,
@@ -245,8 +247,23 @@ func (im *importer) walkParts() error {
 			continue
 		}
 		if err := im.walkPart(p); err != nil {
+			if e := numericImportFailure(err); e != nil {
+				p.numericFailure = e
+				if first == nil {
+					first = e
+				}
+				continue
+			}
+			// A nonnumeric barrier excludes this part and everything beyond
+			// it, without replacing an earlier admitted numeric refusal.
+			if first != nil {
+				return first
+			}
 			return err
 		}
+	}
+	if first != nil {
+		return first
 	}
 	return nil
 }
@@ -1070,11 +1087,7 @@ func (mw *measureWalk) note(j int, n *gomusicxml.Note) error {
 	}
 	mw.noteStaves = max(mw.noteStaves, noteStaff)
 	if n.Duration == nil {
-		if mw.im.cfg.snapshot.kind == InputModel {
-			return mw.refuse(ErrInconsistent, nil, at)
-		}
-		_, err := mw.im.cfg.exact.number(n, "Duration")
-		return mw.placed(err, at)
+		return mw.refuse(ErrInconsistent, nil, at)
 	}
 	length, err := mw.length(n, "Duration", at)
 	if err != nil {

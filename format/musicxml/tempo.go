@@ -165,7 +165,9 @@ func (mw *measureWalk) soundTempo(s *gomusicxml.Sound, w where) (bool, error) {
 		return false, mw.placed(err, w)
 	}
 	if sign < 0 {
-		return false, mw.refuse(ErrInconsistent, errNegative, w)
+		e := mw.refuse(ErrInconsistent, errNegative, w)
+		e.Field = new(inputCopy(mw.im.cfg.exact[s]["Tempo"]))
+		return false, e
 	}
 	return sign > 0, nil
 }
