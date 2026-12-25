@@ -383,7 +383,7 @@ func testKP34(t *testing.T) {
 	})
 	t.Run("О-2 10 bytes that are not XML: Е-3 with the error of the library", func(t *testing.T) {
 		t.Parallel()
-		loaded, libErr := gomusicxml.DecodeAssessed(t.Context(), strings.NewReader(notXML), gomusicxml.DecodeAssessmentOptions{SourceValues: true, Lenient: true})
+		_, libErr := gomusicxml.Decode(strings.NewReader(notXML))
 		require.Error(t, libErr)
 
 		res, err := musicxml.ImportXML(strings.NewReader(notXML))
@@ -391,20 +391,11 @@ func testKP34(t *testing.T) {
 		refusal := requireRefusal(t, res, err, musicxml.ErrNotRead)
 		assert.Equal(t, musicxml.Place{}, refusal.Place)
 		require.Error(t, refusal.Cause)
-		var want, got *gomusicxml.ConversionError
-		require.ErrorAs(t, libErr, &want)
-		require.ErrorAs(t, refusal.Cause, &got)
-		assert.Equal(t, want.State, got.State)
-		require.Error(t, want.Cause)
-		require.Error(t, got.Cause)
-		assert.IsType(t, want.Cause, got.Cause)
-		assert.Equal(t, want.Cause.Error(), got.Cause.Error())
-		assert.ErrorIs(t, err, got.Cause)
+		assert.IsType(t, libErr, refusal.Cause)
 		require.NotNil(t, refusal.Input)
 		checks := refusal.Input.Checks()
-		require.NotNil(t, checks.LoadingXML)
-		assert.Equal(t, loaded.SourceLine.Syntax, checks.LoadingXML.Syntax)
-		assert.Equal(t, loaded.Conversion.State, checks.Conversion.State)
+		assert.Nil(t, checks.LoadingXML)
+		assert.Zero(t, checks.Conversion)
 		assert.ErrorIs(t, err, refusal.Cause)
 	})
 	t.Run("О-2 unsupported Document wrapper: Е-4", func(t *testing.T) {

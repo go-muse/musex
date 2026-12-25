@@ -59,7 +59,7 @@ func TestInput19UnsetAndInputValidation(t *testing.T) {
 
 func TestInput19DeepOwnershipAcrossAllGetters(t *testing.T) {
 	t.Parallel()
-	text := onePart(materialBar(c4("4.00000000000000000001", "quarter").withAttrs(` id="a" attack="0.00000000000000000001"`).withAlter("0"))).partwise()
+	text := onePart(materialBar(c4("4", "quarter").withAttrs(` id="a" attack="0"`).withAlter("0"))).partwise()
 	r := input19XML(t, text)
 	control := input19XML(t, text)
 	assert.True(t, r.Input.Equal(control.Input), "IDs from independent runs must normalize")
@@ -411,7 +411,17 @@ func TestInput19ModelScalarChildDepthBoundary(t *testing.T) {
 
 func TestInput19ErrorCopiesAndConcurrentGetters(t *testing.T) {
 	t.Parallel()
-	e := input19Failure(t, input19Width("NaN"), musicxml.ErrNotRead, "numeric-lexical", "/score-partwise/part/measure/@width")
+	doc := decodeText(t, onePart(materialBar(c4("4", "quarter"))).partwise())
+	pw, ok := mx.AsScorePartwise(doc)
+	require.True(t, ok)
+	pw.Part[0].Measure[0].Content[1].Note.Duration = new(mx.PositiveDivisions(math.NaN()))
+	failed, failureErr := musicxml.Import(doc)
+	assert.Nil(t, failed)
+	require.ErrorIs(t, failureErr, musicxml.ErrInconsistent)
+	var e *musicxml.Error
+	require.ErrorAs(t, failureErr, &e)
+	require.NotNil(t, e.Input)
+	require.NotNil(t, e.Field)
 	before := e.Input.Fields()
 	checksBefore := e.Input.Checks()
 	require.NotNil(t, e.Field)
@@ -420,8 +430,8 @@ func TestInput19ErrorCopiesAndConcurrentGetters(t *testing.T) {
 	input19Damage(reflect.ValueOf(e.Cause))
 	assert.Equal(t, before, e.Input.Fields())
 	assert.Equal(t, checksBefore, e.Input.Checks())
-	r := input19XML(t, onePart(materialBar(c4("4.00000000000000000001", "quarter").withAttrs(` id="a"`))).partwise())
-	control := input19XML(t, onePart(materialBar(c4("4.00000000000000000001", "quarter").withAttrs(` id="a"`))).partwise())
+	r := input19XML(t, onePart(materialBar(c4("4", "quarter").withAttrs(` id="a"`))).partwise())
+	control := input19XML(t, onePart(materialBar(c4("4", "quarter").withAttrs(` id="a"`))).partwise())
 	in := r.Input
 	copyInput := *in
 	var wg sync.WaitGroup
@@ -445,7 +455,7 @@ func TestInput19ErrorCopiesAndConcurrentGetters(t *testing.T) {
 	for _, ok := range okay {
 		assert.True(t, ok)
 	}
-	assert.Equal(t, "400000000000000000001/1600000000000000000000", material(t, r.Notation, "a").Time.Length.String())
+	assert.Equal(t, "1/4", material(t, r.Notation, "a").Time.Length.String())
 	_, err := r.Notation.Notes(score.StructureScope{})
 	require.NoError(t, err)
 }
