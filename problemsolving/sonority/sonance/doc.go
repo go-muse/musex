@@ -44,4 +44,32 @@
 // class for a set score, tempered distance for a note-pair score), the
 // count, the weight and their product, so a caller can see which intervals
 // drive the value.
+//
+// # Score timelines
+//
+// AnalyzeTimeline evaluates a score over exact whole-note positions. Choose
+// TimelineNotePairs with PairProfile, or TimelinePitchClasses with SetProfile,
+// and explicitly supply a supported system. Pair mode requires octaves, counts
+// doubled notes, and can distinguish fourths from fifths. Set mode requires
+// only admissible spellings and ignores repetitions solely when counting.
+//
+// Selection follows score.Score.Sounds. The domain covers the entire original
+// score, including unselected longer parts and silence. Segments divide it at
+// selected attacks and releases, keeping equal-valued adjacent inventories.
+// Ties remain single sounds with complete spans and all original occurrences;
+// independent repeated attacks remain distinct. Each source combines its
+// participation key with track occurrences (voice, bar, event, note index).
+//
+// Changes reports exact numerical differences between adjacent segment scores,
+// without tolerance or an initial transition. Terminal is the empty scored
+// state at End; a final nonzero score changes to zero there. Empty scores have
+// no segments or changes but still have a valid terminal score. All results
+// retain the full seven or twelve contributions, including zero counts.
+//
+// Timeline getters return independent containers, including nested tie parts.
+// TimelineError preserves request and Score/Track causes, locating individual
+// invalid notes and pairs when available. Non-finite scores and differences
+// fail atomically with ErrOutOfRange. The timeline does not select harmonic
+// anchors or interpret the sign as artistic quality; tempo and fermatas do not
+// convert musical positions to seconds or add inventory boundaries.
 package sonance

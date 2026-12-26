@@ -43,5 +43,5 @@
 |  | **Числовое сравнение созвучий по профилю** — [`sonance`](sonority/sonance.md) | ☑ Каковы оценки двух созвучий при одинаковых весах интервалов?<br>[Полный пример](../../../examples/problemsolving/sonance-scores/main.go) |
 |  |  | ☑ Вклады каких интервалов дали разницу в оценках?<br>[Полный пример](../../../examples/problemsolving/sonance-contributions/main.go) |
 |  |  | ☑ Как удвоение звука изменило оценку?<br>[Полный пример](../../../examples/problemsolving/sonance-doubling/main.go) |
-|  |  | ☐ В каких местах партитуры меняется оценка созвучия? |
+|  |  | ☑ В каких местах партитуры меняется оценка созвучия?<br>[Полный пример](../../../examples/problemsolving/sonance-timeline/main.go) |
 |  |  | ☐ Каковы оценки автоматически найденных гармонизаций? |
