@@ -6,6 +6,8 @@ The assigned instrument and the settings source of each note are independent. An
 
 ## Read and edit the record
 
+Use `part.ExtractSoundLine(id, track.Exact)` for a melodic line and its original sounds in attack order. Each sounding element consumes one sound. Rests and gaps consume none. A tie with a numeric duration becomes a single measured element. The returned `Sound.Parts` still lists every occurrence, including those in later bars. All-written ties retain their written durations. Use `track.PrincipalOnly` to skip grace events. Both modes reject chords. The notation-oriented `ExtractLine` continues to report `voice.ErrTiedValue` for ties with numeric durations.
+
 `Entries` returns the original notes, chords, rests, grace signs, and duration forms in one bar. `At` returns a positive event in its half-open musical interval, including a rest; an empty remainder or bar has no event. Grace notes take zero musical time and remain visible through `Entries`. `Sounds` instead joins tied note occurrences, including partial ties of chords and ties across barlines. Each sound lists all its original occurrences.
 
 Events in one bar follow one another from its beginning. Write an explicit rest before a later entrance in that bar. Unrecorded full bars and trailing space stay empty. A rest in measures uses the actual lengths of its covered bars and requires one continuous meter run.
