@@ -28,7 +28,7 @@ func ExampleAnalyzeTimeline() {
 	fmt.Println(timeline.IsValid(), timeline.End(), len(timeline.Segments()), len(timeline.Changes()))
 	fmt.Println(timeline.Terminal().Score.Value(), len(timeline.Terminal().Score.Contributions()))
 	// Output:
-	// true 0 0 0
+	// true 0/1 0 0
 	// 0 7
 }
 
@@ -91,5 +91,5 @@ func ExampleTimeline_Changes() {
 	}
 	// Output:
 	// 1 2
-	// at 1: 1.240 -> 0.000; delta=-1.240
+	// at 1/1: 1.240 -> 0.000; delta=-1.240
 }

@@ -44,7 +44,7 @@ func tlClock() tempomap.Map {
 
 func tlPart(t *testing.T, bars int, voices ...[]*event.Event) (*track.Track, []track.VoiceID) {
 	t.Helper()
-	p, err := track.New(instrument.MustNew(instrument.Piano()), measure.MustNew(meter.MustNew(4, 4)).MustAddBars(bars-1))
+	p, err := track.New(instrument.MustNew(instrument.Piano()), measure.MustNew(meter.MustNew(4, 4)).MustWithBarCount(bars))
 	require.NoError(t, err)
 	ids, err := p.Voices()
 	require.NoError(t, err)
