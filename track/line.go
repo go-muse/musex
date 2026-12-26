@@ -13,6 +13,32 @@ import (
 // ExtractLine measures context-dependent rests and materializes only leading
 // and internal gaps. It never includes an unrecorded trailing grid tail.
 func (t *Track) ExtractLine(v VoiceID, mode LineMode) (Extraction, error) {
+	return t.extractLine(v, mode, false)
+}
+
+// ExtractSoundLine returns the melodic line and one original Sound per
+// sounding element, in order. It follows ExtractLine's gap and grace rules.
+// A tie containing a numeric duration becomes one value-duration element.
+// Use the returned occurrences to recover its notation from the track.
+// Written ties keep their original form. Rests have no Sound.
+func (t *Track) ExtractSoundLine(v VoiceID, mode LineMode) (*voice.Line, []Sound, error) {
+	extraction, err := t.extractLine(v, mode, true)
+	if err != nil {
+		return nil, nil, err
+	}
+	sounds, err := t.Sounds(v)
+	if err != nil {
+		return nil, nil, err
+	}
+	return extraction.Line, sounds, nil
+}
+
+// MustExtractSoundLine is like ExtractSoundLine but panics with its error.
+func (t *Track) MustExtractSoundLine(v VoiceID, mode LineMode) (*voice.Line, []Sound) {
+	return must2(t.ExtractSoundLine(v, mode))
+}
+
+func (t *Track) extractLine(v VoiceID, mode LineMode, sounding bool) (Extraction, error) {
 	ri, err := t.voice(v)
 	if err != nil {
 		return Extraction{}, err
@@ -59,6 +85,13 @@ func (t *Track) ExtractLine(v VoiceID, mode LineMode) (Extraction, error) {
 		pos = en.Time.End
 	}
 	line, err := voice.FromEvents(es...)
+	if sounding && errors.Is(err, voice.ErrTiedValue) {
+		es, origins, err = foldValueTies(es, origins)
+		if err != nil {
+			return Extraction{}, err
+		}
+		line, err = voice.FromEvents(es...)
+	}
 	if err != nil {
 		if ie, ok := errors.AsType[*voice.ItemError](err); ok && ie.Index >= 0 && ie.Index < len(origins) {
 			return Extraction{}, problem(err, origins[ie.Index].Place)
