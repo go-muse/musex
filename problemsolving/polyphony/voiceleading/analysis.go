@@ -32,7 +32,8 @@ type Analysis struct {
 	index map[Pair]int
 	// parts keeps every element of every part, including tails beyond all
 	// pairwise intersections, for the melody and sonority operations.
-	parts [][]ElementAt
+	parts   [][]ElementAt
+	sources []lineSources
 }
 
 type partInput struct {

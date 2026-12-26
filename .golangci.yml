@@ -489,6 +489,8 @@ linters:
             - github.com/go-muse/musex/chord$
             - github.com/go-muse/musex/spelling$
             - github.com/go-muse/musex/pitchclass$
+            - github.com/go-muse/musex/score$
+            - github.com/go-muse/musex/track$
         problemsolving-sonority-hindemith:
           list-mode: strict
           files:

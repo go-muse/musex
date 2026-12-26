@@ -19,6 +19,12 @@
 // CheckOMTFirstSpecies is a separate, explicit educational assessment of one
 // consecutive-perfect-family rule, not a general judgment of musical quality.
 //
+// AnalyzeScore and NewScoreMelody select monophonic voices by score part
+// and track voice. Source recovers the full sustained sound for one element,
+// including every original occurrence of a tie. VerticalSources resolves
+// both slots at once. Addresses belong to the selected score snapshot
+// and do not participate in musical equality.
+//
 // NewMelody and Analysis.Melody measure one voice: every move between two
 // consecutive sounds, with its written interval, chromatic distance, and a
 // mark for a move through a rest. Repeats, steps, and leaps are read from a
