@@ -143,8 +143,8 @@ func TestProblemSolvingGuideTable(t *testing.T) {
 			}
 		})
 	}
-	assert.Equal(t, 30, solved)
-	assert.Equal(t, 9, planned)
+	assert.Equal(t, 31, solved)
+	assert.Equal(t, 8, planned)
 	for _, link := range guideLink.FindAllStringSubmatch(text, -1) {
 		guideTarget(t, root, base, link[2])
 	}
@@ -168,12 +168,12 @@ func decodeGuideOutput(data []byte) (guideOutput, error) {
 
 func TestProblemSolvingExamples(t *testing.T) {
 	root := guideRoot(t)
-	// No parallel subtests: these thirty commands intentionally compile and
+	// No parallel subtests: the commands intentionally compile and
 	// run in sequence. Parent race instrumentation does not instrument go run.
 	for _, tc := range guideCases {
 		if tc.slug == "" {
 			continue
-		} // These nine questions have no runnable example.
+		}
 		t.Run(tc.slug, func(t *testing.T) {
 			ctx, cancel := context.WithTimeout(t.Context(), 120*time.Second)
 			defer cancel()

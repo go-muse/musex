@@ -11,6 +11,57 @@ In the examples below `sys` is `system.Traditional()`, notes such as `c3` or
 `e4` are `note.Note` values with an octave, and `quarter` is a
 `voice.Duration`.
 
+## Find the original score notes
+
+Pass at least two distinct `ScoreVoice` values to `AnalyzeScore` in the
+order you want to analyze. A slot identifies both a score part and a
+track voice. Reusing the same track in two parts is valid. For a single
+voice use `NewScoreMelody`.
+
+```go
+voices := []voiceleading.ScoreVoice{
+    {Part: bassID, Voice: lowerID},
+    {Part: trebleID, Voice: upperID},
+}
+a := voiceleading.MustAnalyzeScore(piece, voices, track.Exact,
+    voiceleading.Options{System: sys, Order: voiceleading.LowToHigh})
+for _, t := range a.MustFindParallels(voiceleading.ParallelOptions{
+    Perfect: voiceleading.PerfectFifths,
+}) {
+    for _, v := range []voiceleading.Vertical{t.From, t.To} {
+        lower, upper := a.MustVerticalSources(v)
+        fmt.Println(v.Start, lower.Sound.Parts, upper.Sound.Parts)
+    }
+}
+```
+
+The [complete example](../../../../examples/problemsolving/score-findings/main.go)
+finds C4–G4 moving to D4–A4. The first C4 spans two written quarters.
+Four sounds lead to five note occurrences. Each `score.Sound` has the
+part ID, the full sounding interval and a fresh list of occurrences.
+Each occurrence identifies the voice, bar, event index and note index.
+The indices refer to this version of the score. A new attack on the
+same pitch has its own occurrence.
+
+| Finding | How to resolve it |
+| --- | --- |
+| Transition, overlap, or first-species violation | Pass each endpoint to `a.VerticalSources`. Keep the rule and reason from the original assessment. |
+| Crossing or scope issue | Resolve each affected vertical. A silent slot gives a zero `score.Sound`. |
+| Leap or melody violation | Call `m.Source(move.From)` and `m.Source(move.To)` on the selected melody. For a rule involving the next move, resolve that move too. |
+| Doubling or distance in a part sonority | Use the sounding-slot mapping from `moment.Voices.Parts()`, then call `a.Source(slot, moment.Elements[slot])`. A missing tone has no note to locate. |
+
+`Source` reports `found=false` for rests and gaps. `track.Exact` rejects
+grace events. `track.PrincipalOnly` skips them and preserves the original
+event indices. Both modes require a monophonic record. Ties with numeric
+durations use their total length, retaining every original address.
+Written time is independent of performance repeats.
+
+Plain line analyses return `ErrNoScore` on source lookup. A record that
+does not match the selected slot yields `ErrSourceMismatch`. Matching
+uses musical data, so equal records from different snapshots resolve in
+the receiving snapshot. Keep the score and the analysis together.
+`Equal` compares the music independently of the addresses.
+
 ## Lines against each other
 
 `Analyze` builds an immutable snapshot over every pair of `voice.Line` inputs.
