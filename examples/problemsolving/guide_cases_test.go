@@ -43,6 +43,11 @@ var guideCases = []struct {
 	{"Анализ созвучий", "Числовое сравнение созвучий по профилю — sonance", "sonority/sonance.md", "Каковы оценки двух созвучий при одинаковых весах интервалов?", "sonance-scores", []string{"fourth=1; fifth=2"}},
 	{"Анализ созвучий", "Числовое сравнение созвучий по профилю — sonance", "sonority/sonance.md", "Вклады каких интервалов дали разницу в оценках?", "sonance-contributions", []string{"fourth: interval=5; count=1; weight=1; value=1", "fifth: interval=7; count=1; weight=2; value=2", "difference=1"}},
 	{"Анализ созвучий", "Числовое сравнение созвучий по профилю — sonance", "sonority/sonance.md", "Как удвоение звука изменило оценку?", "sonance-doubling", []string{"note-pairs: original=2; doubled=3", "pitch-class-set: original=1; doubled=1"}},
-	{"Анализ созвучий", "Числовое сравнение созвучий по профилю — sonance", "sonority/sonance.md", "В каких местах партитуры меняется оценка созвучия?", "", nil},
+	{"Анализ созвучий", "Числовое сравнение созвучий по профилю — sonance", "sonority/sonance.md", "В каких местах партитуры меняется оценка созвучия?", "sonance-timeline", []string{
+		"[0,1/2): score=10; C4 [0,1) p1/v1/1/0/0,p1/v1/1/1/0; G4 [0,1/2) p2/v1/1/0/0",
+		"[1/2,1): score=-3; C4 [0,1) p1/v1/1/0/0,p1/v1/1/1/0; F4 [1/2,1) p2/v1/1/1/0",
+		"change at 1/2: before=10; after=-3; delta=-13",
+		"change at 1: before=-3; after=0; delta=3",
+	}},
 	{"Анализ созвучий", "Числовое сравнение созвучий по профилю — sonance", "sonority/sonance.md", "Каковы оценки автоматически найденных гармонизаций?", "", nil},
 }
