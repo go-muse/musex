@@ -241,6 +241,27 @@ func TestTimelineTiedSources(t *testing.T) {
 	}
 }
 
+// tlSource describes an original attack independently of the timeline result.
+func tlSource(part score.PartID, voice track.VoiceID, value note.Note, start, end duration.Position, indexes ...int) score.Sound {
+	parts := make([]track.Occurrence, len(indexes))
+	for i, index := range indexes {
+		parts[i] = track.Occurrence{Place: track.Place{Voice: voice, Bar: 1, Index: index}, NoteIndex: 0}
+	}
+	return score.Sound{Part: part, Sound: track.Sound{Note: value, Time: track.Span{Start: start, End: end}, Parts: parts}}
+}
+
+func tlAssertSources(t *testing.T, want []score.Sound, got []score.Sound) {
+	t.Helper()
+	require.Len(t, got, len(want))
+	for i, source := range want {
+		assert.Equal(t, source.Part, got[i].Part)
+		assert.True(t, source.Sound.Note.Equal(got[i].Sound.Note), "sound %d note", i)
+		assert.True(t, source.Sound.Time.Start.Equal(got[i].Sound.Time.Start), "sound %d full start", i)
+		assert.True(t, source.Sound.Time.End.Equal(got[i].Sound.Time.End), "sound %d full end", i)
+		assert.Equal(t, source.Sound.Parts, got[i].Sound.Parts, "sound %d occurrences", i)
+	}
+}
+
 func TestTimelineControlCases(t *testing.T) {
 	t.Parallel()
 	c, g := n(spelling.C(), 4), n(spelling.G(), 4)
@@ -264,13 +285,40 @@ func TestTimelineControlCases(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			a, _ := tlPart(t, 1, tc.a)
-			b, _ := tlPart(t, 1, tc.b)
-			s, _ := tlPiece(t, a, b)
+			a, av := tlPart(t, 1, tc.a)
+			b, bv := tlPart(t, 1, tc.b)
+			s, ids := tlPiece(t, a, b)
 			opts := tlOpts()
 			got := tlAnalyze(t, s, opts)
 			rows := tlRows(t, got, tc.bounds, tc.values, tc.sounds)
 			tlChanges(t, got, tc.changes, tc.deltas)
+			// These expected attacks use fixture keys and contract times, never Timeline output.
+			heldC := tlSource(ids[0], av[0], c, tlPos(0, 1), tlPos(1, 1), 0)
+			var sources [][]score.Sound
+			switch tc.name {
+			case "K4 repeated attack":
+				sources = [][]score.Sound{
+					{heldC, tlSource(ids[1], bv[0], g, tlPos(0, 1), tlPos(1, 2), 0)},
+					{heldC, tlSource(ids[1], bv[0], g, tlPos(1, 2), tlPos(1, 1), 1)},
+				}
+			case "K4 tied attack":
+				sources = [][]score.Sound{{heldC, tlSource(ids[1], bv[0], g, tlPos(0, 1), tlPos(1, 1), 0, 1)}}
+			case "K7 exact thirds and sixths":
+				sources = [][]score.Sound{
+					{heldC, tlSource(ids[1], bv[0], g, tlPos(0, 1), tlPos(1, 6), 0)},
+					{heldC, tlSource(ids[1], bv[0], g, tlPos(1, 6), tlPos(1, 3), 1)},
+					{heldC, tlSource(ids[1], bv[0], g, tlPos(1, 3), tlPos(1, 2), 2)},
+					{heldC},
+				}
+			case "K11 simultaneous replacement":
+				sources = [][]score.Sound{
+					{tlSource(ids[0], av[0], c, tlPos(0, 1), tlPos(1, 2), 0), tlSource(ids[1], bv[0], g, tlPos(0, 1), tlPos(1, 2), 0)},
+					{tlSource(ids[0], av[0], n(spelling.D(), 4), tlPos(1, 2), tlPos(1, 1), 1), tlSource(ids[1], bv[0], n(spelling.A(), 4), tlPos(1, 2), tlPos(1, 1), 1)},
+				}
+			}
+			for i, want := range sources {
+				tlAssertSources(t, want, rows[i].State.Sounds)
+			}
 			for _, row := range rows {
 				ns := make([]note.Note, len(row.State.Sounds))
 				for i, sound := range row.State.Sounds {
@@ -288,10 +336,13 @@ func TestTimelineControlCases(t *testing.T) {
 			if tc.name == "K2 bass register and independent unison" {
 				tlContributions(t, rows[1].State, opts.PairProfile.Weights(), map[int]int{0: 1})
 			}
-			if tc.name == "K11 simultaneous replacement" {
+			if sources != nil {
 				opts.PairProfile = sonance.MustNewPairProfile(make([]float64, 12))
 				zero := tlAnalyze(t, s, opts)
-				tlRows(t, zero, tc.bounds, []float64{0, 0}, tc.sounds)
+				zeroRows := tlRows(t, zero, tc.bounds, make([]float64, len(tc.values)), tc.sounds)
+				for i, want := range sources {
+					tlAssertSources(t, want, zeroRows[i].State.Sounds)
+				}
 				tlChanges(t, zero, nil, nil)
 			}
 		})

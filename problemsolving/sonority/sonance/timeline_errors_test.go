@@ -379,3 +379,36 @@ func TestTimelineClassRangeErrors(t *testing.T) {
 		})
 	}
 }
+
+func TestTimelineSumOfFiniteContributionsOverflow(t *testing.T) {
+	t.Parallel()
+	for _, mode := range []sonance.TimelineMode{sonance.TimelineNotePairs, sonance.TimelinePitchClasses} {
+		t.Run(map[sonance.TimelineMode]string{sonance.TimelineNotePairs: "pairs", sonance.TimelinePitchClasses: "classes"}[mode], func(t *testing.T) {
+			t.Parallel()
+			// C-E-G has one interval each of 3, 4 and 7 (IC5 in set mode).
+			// Each nonzero contribution fits float64; only their sum overflows.
+			weight := .75 * math.MaxFloat64
+			require.False(t, math.IsInf(weight, 0) || math.IsNaN(weight))
+			require.True(t, math.IsInf(weight+weight, 1))
+			p, _ := tlPart(t, 1, []*event.Event{tlEvent(1, 1, n(spelling.C(), 4), n(spelling.E(), 4), n(spelling.G(), 4))})
+			piece, _ := tlPiece(t, p)
+			opts := tlOpts()
+			size := 12
+			if mode == sonance.TimelinePitchClasses {
+				opts = tlSetOpts()
+				size = 7
+			}
+			weights := make([]float64, size)
+			weights[3], weights[4] = weight, weight
+			if mode == sonance.TimelineNotePairs {
+				opts.PairProfile = sonance.MustNewPairProfile(weights)
+			} else {
+				opts.SetProfile = sonance.MustNewProfile(weights)
+			}
+			detail := tlFailure(t, piece, opts, sonance.ErrOutOfRange)
+			assert.NotErrorIs(t, detail, system.ErrOutOfRange)
+			assert.True(t, detail.Position.Equal(tlPos(0, 1)), "the first Value must fail before any transition exists")
+			assert.Nil(t, detail.Sounds)
+		})
+	}
+}
