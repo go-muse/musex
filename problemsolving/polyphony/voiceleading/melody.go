@@ -62,6 +62,7 @@ type Melody struct {
 	elements []ElementAt
 	sys      *system.System
 	moves    []Move
+	sources  lineSources
 }
 
 // NewMelody measures one line. Sounds are measured only when there are at
@@ -195,6 +196,9 @@ func (a *Analysis) Melody(part int) (*Melody, error) {
 		return nil, ErrPart
 	}
 	m := &Melody{set: true, part: part, sys: a.sys, elements: slices.Clone(a.parts[part])}
+	if a.sources != nil {
+		m.sources = a.sources[part]
+	}
 	sounds := soundIndices(m.elements)
 	if len(sounds) < 2 {
 		m.moves = []Move{}
