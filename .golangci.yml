@@ -509,9 +509,12 @@ linters:
           allow:
             - $gostd
             - github.com/go-muse/musex/common/
+            - github.com/go-muse/musex/duration$
             - github.com/go-muse/musex/note$
             - github.com/go-muse/musex/pcset$
+            - github.com/go-muse/musex/score$
             - github.com/go-muse/musex/system$
+            - github.com/go-muse/musex/track$
         tuplet:
           list-mode: strict
           files:

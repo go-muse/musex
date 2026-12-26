@@ -13,12 +13,13 @@ import (
 // Sentinel errors of the package.
 var (
 	// ErrUnset indicates an unset input: an unset profile, a nil or unset
-	// system, an unset note or the zero pitch-class set.
+	// system or score, an unset note or the zero pitch-class set.
 	ErrUnset = errors.New("sonance: unset value")
 
 	// ErrInvalidArgument indicates a profile of the wrong length or with a
 	// non-finite weight, an interval outside the profile's range, or a
-	// pitch-class set whose modulus is not 12.
+	// pitch-class set whose modulus is not 12, or an invalid timeline request
+	// or selection.
 	ErrInvalidArgument = errors.New("sonance: no such profile or parameter")
 
 	// ErrNoOctave indicates a note without an octave.
@@ -34,7 +35,9 @@ var (
 
 	// ErrOutOfRange indicates a distance that does not fit in int, or a
 	// distance of exactly math.MinInt steps whose magnitude does not fit,
-	// wrapping system.ErrOutOfRange.
+	// wrapping system.ErrOutOfRange. For timelines it also indicates exact
+	// time range failures or non-finite contributions, totals, and deltas;
+	// non-finite arithmetic does not wrap system.ErrOutOfRange.
 	ErrOutOfRange = errors.New("sonance: result out of range")
 )
 
