@@ -122,9 +122,19 @@ func TestAnalyzeTimelineSingleInvalidNoteAndTieError(t *testing.T) {
 	assert.True(t, noOctave.Equal(ctx.Sounds[0].Sound.Note))
 	_, err = hn.AnalyzeTimeline(s, system.Traditional(), sel[1], sel[2])
 	require.NoError(t, err)
-	broken, _ := timelineScore(timelineTrack(timelineEvent("C4", duration.Quarter, event.Marks{Ties: []int{0}})))
+	// A short tied slot is a valid record, but its own end leaves a gap
+	// before the structurally adjacent target (Track contract 36.11).
+	tiedSlot, err := event.New(event.MustChordContent(chord.MustNew(note.MustParsePitch(settings.Standard(), "C4"))), event.MustWrittenDuration(duration.MustNewWritten(duration.Quarter, 0)), event.Marks{Ties: []int{0}})
+	require.NoError(t, err)
+	tiedSlot, err = tiedSlot.WithNoteLengths(duration.MustNew(1, 8))
+	require.NoError(t, err)
+	part, err := track.New(instrument.MustNew(instrument.Piano()), measure.MustNew(meter.MustNew(4, 4)).MustWithBarCount(1))
+	require.NoError(t, err)
+	part, err = part.Splice(part.MustVoices()[0], 1, 0, 0, tiedSlot, timelineEvent("C4", duration.Quarter, event.Marks{}))
+	require.NoError(t, err)
+	broken, _ := timelineScore(part)
 	got, err = hn.AnalyzeTimeline(broken, system.Traditional())
-	require.Error(t, err)
+	require.ErrorIs(t, err, track.ErrTieGap)
 	assert.False(t, got.IsValid())
 	_, ok = errors.AsType[*score.Problems](err)
 	assert.True(t, ok)
@@ -160,7 +170,8 @@ func timelineTriad() (*score.Score, []score.Selection) {
 	for _, name := range []string{"C4", "E4", "G4"} {
 		parts = append(parts, timelineTrack(timelineEvent(name, duration.Whole, event.Marks{})))
 	}
-	parts = append(parts, timelineTrack(timelineEvent("", duration.Quarter, event.Marks{}), timelineEvent("Bb4", duration.Quarter, event.Marks{})))
+	bFlat := event.MustNew(event.MustNoteContent(note.MustFromASPN(spelling.BFlat(), 4, cents.Zero(), nil)), event.MustWrittenDuration(duration.MustNewWritten(duration.Quarter, 0)), event.Marks{})
+	parts = append(parts, timelineTrack(timelineEvent("", duration.Quarter, event.Marks{}), bFlat))
 	return timelineScore(parts...)
 }
 func assertTimelineChord(t *testing.T, state hn.TimelineState) {

@@ -403,12 +403,7 @@ func TestScoreOperationsRestAndRepeatedAttack(t *testing.T) {
 	require.Len(t, checks, 1)
 	assert.NotEqual(t, checks[0].Transition.From[0].Sound.Parts[0].Place.Index, checks[0].Transition.To[0].Sound.Parts[0].Place.Index)
 	want := tendency.MustBuiltin(tendency.AMIntervalResolution).MustCheckInterval(ivl(t, "M3"), tendency.Motions{First: ivl(t, "P1"), Second: ivl(t, "P1")})
+	// The adapter preserves CheckInterval's complete answer, including its
+	// reasons; a consonant source does not prescribe an additional rule.
 	assert.Equal(t, want, checks[0].Check)
-	found := false
-	for _, r := range checks[0].Check.Reasons {
-		if r.Rule == "resolution.not-required" {
-			found = true
-		}
-	}
-	assert.True(t, found)
 }
