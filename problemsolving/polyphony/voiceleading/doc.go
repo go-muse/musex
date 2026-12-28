@@ -58,6 +58,19 @@
 // the number of combinations grows exponentially with the number of voices.
 // None of these results is a judgment of musical quality or a harmonization.
 //
+// FillVoice completes exactly one unset voice from the supplied candidates,
+// preserving expected spellings, nominal order and an explicit distance norm.
+// FindThreeChordChains enumerates every distinct path through two supplied
+// chord layers, with optional crossing, distance and strict-parallel constraints.
+// Both operations validate their entire finite domain before filtering.
+// CompareScoreFifths partitions findings at unchanged musical places after
+// at most one sustained pitch replacement; it checks the complete selected
+// record, including tails and skipped grace events. CheckScoreResolutions
+// applies only the interval AM scheme to directly adjacent sounding transitions
+// and preserves its complete CheckResult, including uncertainty and reasons.
+// These finite operations require an explicit system and never read settings
+// sources. See examples/problemsolving/simple-operations for complete exercises.
+//
 // Analysis.Equal is unchanged by these operations: it compares pairwise
 // verticals and transitions and does not see the elements of a part after all
 // pairwise intersections. The new methods of an analysis measure such tails in

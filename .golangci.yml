@@ -491,6 +491,8 @@ linters:
             - github.com/go-muse/musex/pitchclass$
             - github.com/go-muse/musex/score$
             - github.com/go-muse/musex/track$
+            - github.com/go-muse/musex/event$
+            - github.com/go-muse/musex/problemsolving/modal/tendency$
         problemsolving-sonority-hindemith:
           list-mode: strict
           files:
@@ -501,6 +503,9 @@ linters:
             - github.com/go-muse/musex/common/
             - github.com/go-muse/musex/note$
             - github.com/go-muse/musex/system$
+            - github.com/go-muse/musex/duration$
+            - github.com/go-muse/musex/score$
+            - github.com/go-muse/musex/track$
         problemsolving-sonority-sonance:
           list-mode: strict
           files:
