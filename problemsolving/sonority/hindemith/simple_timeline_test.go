@@ -2,6 +2,7 @@ package hindemith_test
 
 import (
 	"errors"
+	"math"
 	"strings"
 	"sync"
 	"testing"
@@ -28,6 +29,42 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
+
+func TestAnalyzeTimelineInadmissibleAndChordFailureContext(t *testing.T) {
+	t.Parallel()
+	bad := note.MustFromASPN(spelling.MustParse("C+1/2"), 4, cents.Zero(), nil)
+	e := event.MustNew(event.MustNoteContent(bad), event.MustWrittenDuration(duration.MustNewWritten(duration.Quarter, 0)), event.Marks{})
+	s, _ := timelineScore(timelineTrack(e))
+	got, err := hn.AnalyzeTimeline(s, system.Traditional())
+	require.ErrorIs(t, err, hn.ErrInadmissible)
+	assert.ErrorIs(t, err, system.ErrInadmissible)
+	assert.False(t, got.IsValid())
+	ctx, ok := errors.AsType[*hn.TimelineError](err)
+	require.True(t, ok)
+	require.Len(t, ctx.Sounds, 1)
+	assert.True(t, bad.Equal(ctx.Sounds[0].Sound.Note))
+	assert.True(t, duration.Origin().Equal(ctx.Position))
+	hi := note.MustFromASPN(spelling.C(), math.MaxInt, cents.Zero(), nil)
+	lo := note.MustFromASPN(spelling.C(), math.MinInt, cents.Zero(), nil)
+	es := make([]*event.Event, 2)
+	for i, n := range []note.Note{hi, lo} {
+		es[i] = event.MustNew(event.MustNoteContent(n), event.MustWrittenDuration(duration.MustNewWritten(duration.Quarter, 0)), event.Marks{})
+	}
+	s, _ = timelineScore(timelineTrack(timelineEvent("", duration.Quarter, event.Marks{}), es[0]), timelineTrack(timelineEvent("", duration.Quarter, event.Marks{}), es[1]))
+	got, err = hn.AnalyzeTimeline(s, system.Traditional())
+	require.ErrorIs(t, err, hn.ErrOutOfRange)
+	assert.ErrorIs(t, err, system.ErrOutOfRange)
+	assert.False(t, got.IsValid())
+	ctx, ok = errors.AsType[*hn.TimelineError](err)
+	require.True(t, ok)
+	assert.True(t, timelinePosition(1, 4).Equal(ctx.Position))
+	require.Len(t, ctx.Sounds, 2)
+	assert.True(t, hi.Equal(ctx.Sounds[0].Sound.Note))
+	assert.True(t, lo.Equal(ctx.Sounds[1].Sound.Note))
+	assert.True(t, timelinePosition(1, 4).Equal(ctx.Sounds[0].Sound.Time.Start))
+	assert.True(t, timelinePosition(1, 2).Equal(ctx.Sounds[0].Sound.Time.End))
+	assert.Equal(t, 1, ctx.Sounds[0].Sound.Parts[0].Place.Index)
+}
 
 func TestAnalyzeTimelineExactThirdsAndSimultaneousChanges(t *testing.T) {
 	t.Parallel()
@@ -255,7 +292,7 @@ func TestAnalyzeTimelineTieAndRepeatedAttacks(t *testing.T) {
 			if tied {
 				marks.Ties = []int{0}
 			}
-			s, _ := timelineScore(timelineTrack(timelineEvent("C4", duration.Half, marks), timelineEvent("C4", duration.Half, event.Marks{})), timelineTrack(timelineEvent("E4", duration.Whole, event.Marks{})), timelineTrack(timelineEvent("G4", duration.Whole, event.Marks{})))
+			s, selection := timelineScore(timelineTrack(timelineEvent("C4", duration.Half, marks), timelineEvent("C4", duration.Half, event.Marks{})), timelineTrack(timelineEvent("E4", duration.Whole, event.Marks{})), timelineTrack(timelineEvent("G4", duration.Whole, event.Marks{})))
 			got, err := hn.AnalyzeTimeline(s, system.Traditional())
 			require.NoError(t, err)
 			rows := got.Segments()
@@ -265,7 +302,28 @@ func TestAnalyzeTimelineTieAndRepeatedAttacks(t *testing.T) {
 			} else {
 				require.Len(t, rows, 2)
 				assert.Zero(t, rows[0].State.Sounds[0].Sound.Parts[0].Place.Index)
-				assert.Equal(t, 1, rows[1].State.Sounds[0].Sound.Parts[0].Place.Index)
+				// Held E/G precede the new C attack in canonical Sounds order.
+				for i, partIndex := range []int{1, 2, 0} {
+					sound := rows[1].State.Sounds[i]
+					assert.Equal(t, selection[partIndex].Part, sound.Part)
+					assert.Equal(t, selection[partIndex].Voices[0], sound.Sound.Parts[0].Place.Voice)
+					start, index := duration.Origin(), 0
+					if partIndex == 0 {
+						start, index = timelinePosition(1, 2), 1
+					}
+					assert.Equal(t, index, sound.Sound.Parts[0].Place.Index)
+					assert.True(t, start.Equal(sound.Sound.Time.Start))
+					assert.True(t, timelinePosition(1, 1).Equal(sound.Sound.Time.End))
+				}
+				for i, sound := range rows[0].State.Sounds {
+					assert.Equal(t, selection[i].Part, sound.Part)
+					assert.True(t, duration.Origin().Equal(sound.Sound.Time.Start))
+					end := timelinePosition(1, 1)
+					if i == 0 {
+						end = timelinePosition(1, 2)
+					}
+					assert.True(t, end.Equal(sound.Sound.Time.End))
+				}
 			}
 			assert.Empty(t, got.Changes())
 		})

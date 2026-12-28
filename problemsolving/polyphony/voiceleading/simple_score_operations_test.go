@@ -183,17 +183,18 @@ func TestScoreOperationsInvalidAndNoTransitions(t *testing.T) {
 	}{
 		{"no system", func(o *vl.ScorePairOptions) { o.System = nil }, vl.ErrNoSystem},
 		{"same voice", func(o *vl.ScorePairOptions) { o.Voices[1] = o.Voices[0] }, vl.ErrPart},
-		{"unknown mode", func(o *vl.ScorePairOptions) { o.Mode = track.LineMode(255) }, vl.ErrOption},
+		{"unknown mode", func(o *vl.ScorePairOptions) { o.Mode = track.LineMode(255) }, track.ErrInvalidArgument},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			opts := o
 			tc.change(&opts)
 			checks, err := vl.CheckScoreResolutions(s, opts)
-			require.Error(t, err)
+			require.ErrorIs(t, err, tc.cause)
 			assert.Empty(t, checks)
 			assertMustPanics(t, err, func() { vl.MustCheckScoreResolutions(s, opts) })
-			_, err = vl.CompareScoreFifths(s, s, opts, false)
-			require.Error(t, err)
+			diff, err := vl.CompareScoreFifths(s, s, opts, false)
+			require.ErrorIs(t, err, tc.cause)
+			assert.Equal(t, vl.FifthsDiff{}, diff)
 		})
 	}
 	_, err = vl.CheckScoreResolutions(nil, o)
