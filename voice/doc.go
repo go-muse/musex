@@ -86,6 +86,22 @@
 // no other roles; transposition and retrograde keep the name and the roles.
 // The constructions are exact, by intervals, not by the degrees of a mode.
 //
+// # Octave placements in a range
+//
+// OctaveFoldsIn takes an explicit system and an instrument.Range and lazily
+// returns all lines obtained by moving every sound by the same whole number
+// of octaves. Bounds are inclusive and results run from lowest to highest;
+// the unchanged line is included when it fits. Names, corrections, sources,
+// durations, rests, fermatas, the line's name and all roles stay the same.
+// For example, C4-E4-G4 in C3-B3 gives C3-E3-G3. In C3-G5 it gives three
+// lines: C3-E3-G3, C4-E4-G4 and C5-E5-G5.
+//
+// Valid inputs without a common placement give an empty sequence. Empty and
+// rest-only lines report ErrNoSounds. All input errors are reported before
+// returning the sequence. Each traversal starts again at the lowest result,
+// has independent state, and stops building results immediately on break.
+// Settings sources are retained but never read by this operation.
+//
 // # Values, ownership and concurrency
 //
 // The zero value of a line, nil or &Line{}, is the unset line, not the empty

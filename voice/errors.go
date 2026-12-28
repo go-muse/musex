@@ -45,8 +45,8 @@ var (
 	// element of a line.
 	ErrGrace = errors.New("voice: grace note in a line")
 
-	// ErrNoSounds reports a range, extremes, ambitus or tessitura of a line
-	// without sounds.
+	// ErrNoSounds reports a range, extremes, ambitus, tessitura or octave
+	// placements of a line without sounds.
 	ErrNoSounds = errors.New("voice: line has no sounds")
 
 	// ErrNoRange reports a missing reference range: the unset instrument
