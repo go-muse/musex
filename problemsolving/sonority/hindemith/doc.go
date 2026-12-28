@@ -101,6 +101,15 @@
 // II.b3, III.1, III.2, IV.1, IV.2, V, VI by rising tension; a step to a
 // higher value raises tension, a step to a lower value releases it.
 //
+// AnalyzeTimeline applies AnalyzeChord to the selected score's actual sounding
+// verticals in exact written time. Sustained ties retain every source occurrence;
+// repeated attacks retain separate segments. Silence and solo passages remain
+// visible with ReasonTooFewNotes and an unset Chord. Changes describe unequal
+// values of directly adjacent classified segments, never a connection across
+// an unclassified span or a fictitious release at the score end. Timeline
+// accessors return independent Sounds and Parts, including both sides of each
+// change. See examples/problemsolving/simple-operations for a complete exercise.
+//
 // The result is an analysis under these stated rules, not a claim about
 // the composer's intention or the heard center of the music.
 package hindemith
