@@ -12,7 +12,8 @@ import (
 // FillRequest describes voices in bass-to-top order with exactly one unset
 // note at Voice. Expected supplies spellings, Candidates supplies complete
 // notes, and System is mandatory. DistanceUnset disables distance checking.
-// Inputs and their settings sources are neither changed nor retained.
+// Input containers are neither changed nor retained. Notes preserve their
+// settings sources, which are never read by the operation.
 type FillRequest struct {
 	Notes      []note.Note
 	Voice      int
