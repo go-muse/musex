@@ -78,6 +78,38 @@ func TestCompareScoreFifthsContract(t *testing.T) {
 	assert.True(t, opts.System.IsValid())
 }
 
+func TestCompareScoreFifthsAppearsFromEmptyBaseline(t *testing.T) {
+	t.Parallel()
+	before, opts := operationScore([]string{"C4", "D4"}, []string{"G4", "F4"})
+	after := replaceOperationEvent(before, opts.Voices[1], 1, sourceTone("A4", duration.Quarter, event.Marks{}))
+	baseline, err := vl.CompareScoreFifths(before, before, opts, false)
+	require.NoError(t, err)
+	assert.Empty(t, baseline.Appeared)
+	assert.Empty(t, baseline.Disappeared)
+	assert.Empty(t, baseline.Retained)
+	got, err := vl.CompareScoreFifths(before, after, opts, false)
+	require.NoError(t, err)
+	require.Len(t, got.Appeared, 1)
+	assert.Empty(t, got.Disappeared)
+	assert.Empty(t, got.Retained)
+	row := got.Appeared[0]
+	assertPosition(t, duration.Origin(), row.Transition.From.Start)
+	assertPosition(t, pos(1, 4), row.Transition.To.Start)
+	assertScoreTransition(t, row, opts)
+	for i, selected := range opts.Voices {
+		sources := after.MustSounds(score.Selection{Part: selected.Part, Voices: []track.VoiceID{selected.Voice}})
+		require.Len(t, sources, 2)
+		for j, actual := range []score.Sound{row.From[i], row.To[i]} {
+			assert.Equal(t, sources[j].Part, actual.Part)
+			assert.True(t, sources[j].Sound.Note.Equal(actual.Sound.Note))
+			assertPosition(t, sources[j].Sound.Time.Start, actual.Sound.Time.Start)
+			assertPosition(t, sources[j].Sound.Time.End, actual.Sound.Time.End)
+			assert.Equal(t, sources[j].Sound.Parts, actual.Sound.Parts)
+		}
+	}
+	assert.True(t, noteOf(t, "A4", nil).Equal(row.To[1].Sound.Note))
+}
+
 func TestCompareScoreFifthsCompoundAndTies(t *testing.T) {
 	t.Parallel()
 	s, opts := operationScore([]string{"C4", "D4"}, []string{"G5", "A5"})
