@@ -21,10 +21,118 @@ import (
 	"github.com/go-muse/musex/spelling"
 	"github.com/go-muse/musex/system"
 	"github.com/go-muse/musex/track"
+	"github.com/go-muse/musex/voice"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
+
+func TestResolutionFactsHaveIndependentBackingArrays(t *testing.T) {
+	t.Parallel()
+	s, o := operationScore([]string{"B3", "C4", "B3", "C4"}, []string{"F4", "E4", "F4", "E4"})
+	rows, err := vl.CheckScoreResolutions(s, o)
+	require.NoError(t, err)
+	require.Len(t, rows, 3)
+	// The same independently established AM check occurs twice. Select an
+	// actual nonempty facts container, rather than assigning a slice header.
+	checked := 0
+	for i, reason := range rows[0].Check.Reasons {
+		if len(reason.Facts) == 0 {
+			continue
+		}
+		require.Len(t, rows[2].Check.Reasons, len(rows[0].Check.Reasons))
+		saved := rows[2].Check.Reasons[i].Facts[0]
+		rows[0].Check.Reasons[i].Facts[0].Value = "changed"
+		assert.Equal(t, saved, rows[2].Check.Reasons[i].Facts[0])
+		fresh := vl.MustCheckScoreResolutions(s, o)
+		assert.Equal(t, saved, fresh[0].Check.Reasons[i].Facts[0])
+		checked++
+	}
+	require.Positive(t, checked, "AM tritone-resolution reasons must provide the relevant source/motion facts")
+}
+
+func TestChainParallelOptionsAreApplied(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name    string
+		notes   [3][]string
+		options vl.ParallelOptions
+		count   int
+	}{
+		{"fifths selected", [3][]string{{"C4", "G4"}, {"D4", "A4"}, {"E4", "B4"}}, vl.ParallelOptions{Perfect: vl.PerfectFifths}, 0},
+		{"fifths not selected", [3][]string{{"C4", "G4"}, {"D4", "A4"}, {"E4", "B4"}}, vl.ParallelOptions{Perfect: vl.PerfectOctaves}, 1},
+		{"octaves selected", [3][]string{{"C4", "C5"}, {"D4", "D5"}, {"E4", "E5"}}, vl.ParallelOptions{Perfect: vl.PerfectOctaves}, 0},
+		{"octaves not selected", [3][]string{{"C4", "C5"}, {"D4", "D5"}, {"E4", "E5"}}, vl.ParallelOptions{Perfect: vl.PerfectFifths}, 1},
+		{"compound disabled", [3][]string{{"C4", "G5"}, {"D4", "A5"}, {"E4", "B5"}}, vl.ParallelOptions{Perfect: vl.PerfectFifths}, 1},
+		{"compound enabled", [3][]string{{"C4", "G5"}, {"D4", "A5"}, {"E4", "B5"}}, vl.ParallelOptions{Perfect: vl.PerfectFifths, Compound: true}, 0},
+		{"unisons disabled", [3][]string{{"C4", "C4"}, {"D4", "D4"}, {"E4", "E4"}}, vl.ParallelOptions{Perfect: vl.PerfectOctaves}, 1},
+		{"unisons enabled", [3][]string{{"C4", "C4"}, {"D4", "D4"}, {"E4", "E4"}}, vl.ParallelOptions{Perfect: vl.PerfectOctaves, Unisons: true}, 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			req := vl.ChainRequest{Start: chordOf(t, tc.notes[0]...), First: []chord.Chord{chordOf(t, tc.notes[1]...)}, Second: []chord.Chord{chordOf(t, tc.notes[2]...)}, System: system.Traditional(), Conditions: vl.ChainConditions{Parallels: tc.options}}
+			rows, err := vl.FindThreeChordChains(req)
+			require.NoError(t, err)
+			assert.Len(t, rows, tc.count)
+		})
+	}
+}
+
+func TestCompoundFifthsRequireSameFullMagnitude(t *testing.T) {
+	t.Parallel()
+	s, o := operationScore([]string{"C4", "D4"}, []string{"G5", "A6"})
+	diff, err := vl.CompareScoreFifths(s, s, o, true)
+	require.NoError(t, err)
+	assert.Empty(t, diff.Retained)
+	assert.Empty(t, diff.Appeared)
+	assert.Empty(t, diff.Disappeared)
+}
+
+func TestCompareScoreFifthsNoteLengthsAndTiePartition(t *testing.T) {
+	t.Parallel()
+	s, vs := fifthsScore()
+	o := vl.ScorePairOptions{Voices: [2]vl.ScoreVoice{vs[0], vs[1]}, System: system.Traditional()}
+	p := s.MustPart(vs[0].Part)
+	p = p.MustSplice(vs[0].Voice, 1, 0, 2, sourceTone("C4", duration.Half, event.Marks{}))
+	diff, err := vl.CompareScoreFifths(s, s.MustReplace(vs[0].Part, p), o, false)
+	require.ErrorIs(t, err, vl.ErrIncomparable)
+	assert.Equal(t, vl.FifthsDiff{}, diff)
+	// Individual lengths are expressible only on KindChord. Score-pair
+	// extraction rejects that form before comparability, preserving ErrChord.
+	n := noteOf(t, "C4", nil)
+	base := event.MustNew(event.MustChordContent(chord.MustNew(n)), event.MustWrittenDuration(duration.MustNewWritten(duration.Half, 0)), event.Marks{})
+	short := base.MustWithNoteLengths(duration.MustNew(1, 4))
+	s, vs = sourceScore(sourceTrack(base), sourceTrack(sourceTone("G4", duration.Half, event.Marks{})))
+	o.Voices = [2]vl.ScoreVoice{vs[0], vs[1]}
+	after := replaceOperationEvent(s, vs[0], 0, short)
+	diff, err = vl.CompareScoreFifths(s, after, o, false)
+	require.ErrorIs(t, err, voice.ErrChord)
+	assert.NotErrorIs(t, err, vl.ErrIncomparable)
+	assert.Equal(t, vl.FifthsDiff{}, diff)
+}
+
+func TestNestedConnectionAndRetainedOwnership(t *testing.T) {
+	t.Parallel()
+	req := vl.ChainRequest{Start: chordOf(t, "C4", "E4", "G4"), First: []chord.Chord{chordOf(t, "C4", "F4", "A4"), chordOf(t, "C4", "F4", "B4")}, Second: []chord.Chord{chordOf(t, "C4", "G4", "C5")}, System: system.Traditional()}
+	rows, err := vl.FindThreeChordChains(req)
+	require.NoError(t, err)
+	require.Len(t, rows, 2)
+	require.NotEmpty(t, rows[0].Connections[0].Common)
+	saved := rows[1].Connections[0].Common[0]
+	rows[0].Connections[0].Common[0] = spelling.D()
+	assert.True(t, saved.Equal(rows[1].Connections[0].Common[0]))
+	assert.True(t, spelling.C().Equal(rows[0].Connections[1].Common[0]))
+	rows[0].Connections[0].Moves[0].Voice = 99
+	assert.Zero(t, rows[1].Connections[0].Moves[0].Voice)
+	assert.Zero(t, vl.MustFindThreeChordChains(req)[0].Connections[0].Moves[0].Voice)
+	s, o := operationScore([]string{"C4", "D4", "E4"}, []string{"G4", "A4", "B4"})
+	diff := vl.MustCompareScoreFifths(s, s, o, false)
+	require.Len(t, diff.Retained, 2)
+	diff.Retained[0].Before.From[0].Sound.Parts[0].Place.Index = 99
+	assert.Zero(t, diff.Retained[0].After.From[0].Sound.Parts[0].Place.Index)
+	assert.Equal(t, 1, diff.Retained[1].Before.From[0].Sound.Parts[0].Place.Index)
+	assert.Zero(t, vl.MustCompareScoreFifths(s, s, o, false).Retained[0].Before.From[0].Sound.Parts[0].Place.Index)
+}
 
 func TestChainDistancesApplyToStartAndLayerOrder(t *testing.T) {
 	t.Parallel()
@@ -74,8 +182,8 @@ func TestCompareScoreFifthsWholeSelectedTail(t *testing.T) {
 
 func TestCompareScoreFifthsThreeDisjointGroups(t *testing.T) {
 	t.Parallel()
-	s, o := operationScore([]string{"C4", "D4", "E4", "F4"}, []string{"G5", "A4", "B5", "C6"})
-	after := replaceOperationEvent(s, o.Voices[1], 1, sourceTone("A6", duration.Quarter, event.Marks{}))
+	s, o := operationScore([]string{"C4", "D4", "E4", "F4"}, []string{"G5", "A4", "B4", "C5"})
+	after := replaceOperationEvent(s, o.Voices[1], 1, sourceTone("A5", duration.Quarter, event.Marks{}))
 	got, err := vl.CompareScoreFifths(s, after, o, true)
 	require.NoError(t, err)
 	require.Len(t, got.Appeared, 1)
@@ -259,7 +367,6 @@ func TestCompareScoreFifthsCentsFormsAndGrace(t *testing.T) {
 	}{
 		{"cents are not a height replacement", tone.MustWithContent(event.MustNoteContent(shift))},
 		{"duration representation", tone.MustWithDuration(event.MustValueDuration(fraction.MustNew(1, 4)))},
-		{"chord versus note", tone.MustWithContent(event.MustChordContent(chord.MustNew(n)))},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			after := replaceOperationEvent(s, o.Voices[1], 1, tc.e)
