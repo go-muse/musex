@@ -85,7 +85,7 @@ func assertCompletions(t testing.TB, req vl.FillVoicesRequest, got []vl.Sonority
 			assert.True(t, d.Candidates[index].SameSource(ns[v]))
 		}
 		assert.Equal(t, len(indices[i]), k)
-		assert.Len(t, row.Choices, len(choices))
+		require.Len(t, row.Choices, len(choices))
 		for j := range choices {
 			assert.Equal(t, choices[j], row.Choices[j])
 		}
@@ -578,4 +578,30 @@ func TestFillVoicesExplicitSystemAndFixedSource(t *testing.T) {
 	sys, ok := got[0].Sonority.MustSystem()
 	require.True(t, ok)
 	assert.True(t, system.Positions19().Equal(sys))
+}
+
+// MV-T4/T5: after the first successful tuple, the upper free voice advances
+// first. Both off-diagonal tuples overflow, but they have different failing
+// adjacent pairs. Repeated notes retain their first original indices.
+func TestFillVoicesFirstMultidimensionalError(t *testing.T) {
+	t.Parallel()
+	low, high := aspnNote(t, "C", math.MinInt), aspnNote(t, "C", math.MaxInt)
+	r := vl.FillVoicesRequest{
+		Voices: []vl.VoiceDomain{
+			{Fixed: true, Note: low},
+			{Candidates: []note.Note{low, low, high, low}},
+			{Candidates: []note.Note{low, low, high, low}},
+		},
+		Expected: namesChord(t, "C"), System: traditionalSystem(),
+	}
+	got, err := vl.FillVoices(r)
+	require.ErrorIs(t, err, interval.ErrOutOfRange)
+	assert.Nil(t, got, "the successful all-low tuple must not escape after a later error")
+	assertSentinel(t, err, nil)
+	ce, ok := errors.AsType[*vl.CompletionError](err)
+	require.True(t, ok)
+	require.NotNil(t, ce)
+	assert.Equal(t, []vl.VoiceChoice{{Voice: 1, CandidateIndex: 0}, {Voice: 2, CandidateIndex: 2}}, ce.Choices)
+	assertChordError(t, err, interval.ErrOutOfRange, 0, 2)
+	assert.ErrorIs(t, ce.Unwrap(), interval.ErrOutOfRange)
 }
