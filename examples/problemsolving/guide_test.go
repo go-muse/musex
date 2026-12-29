@@ -143,8 +143,8 @@ func TestProblemSolvingGuideTable(t *testing.T) {
 			}
 		})
 	}
-	assert.Equal(t, 32, solved)
-	assert.Equal(t, 7, planned)
+	assert.Equal(t, 33, solved)
+	assert.Equal(t, 6, planned)
 	for _, link := range guideLink.FindAllStringSubmatch(text, -1) {
 		guideTarget(t, root, base, link[2])
 	}
