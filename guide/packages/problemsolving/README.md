@@ -34,7 +34,7 @@
 |  | **Подбор соединения с заданным следующим аккордом** — [`voiceleading`](polyphony/voiceleading.md) | ☑ Как соединить текущее расположение с заданным составом и басом следующего аккорда?<br>[Полный пример](../../../examples/problemsolving/chord-connections/main.go) |
 |  |  | ☑ Какие варианты удовлетворяют выбранным ограничениям?<br>[Полный пример](../../../examples/problemsolving/connection-constraints/main.go) |
 |  |  | ☑ Какова сумма перемещений голосов в каждом варианте?<br>[Полный пример](../../../examples/problemsolving/connection-movement/main.go) |
-|  |  | ☐ Как дополнить голоса, сохранив закреплённые ноты? |
+|  |  | ☑ Как дополнить голоса, сохранив закреплённые ноты?<br>[Полный пример](../../../examples/problemsolving/fill-voices/main.go) |
 |  |  | ☐ Как найти цепочку соединений, сохранив закреплённые ноты? |
 | Анализ созвучий | **Строение созвучия и флуктуация по Хиндемиту** — [`hindemith`](sonority/hindemith.md) | ☑ Каков основной тон интервала по Хиндемиту?<br>[Полный пример](../../../examples/problemsolving/hindemith-root/main.go) |
 |  |  | ☑ К какой группе и подгруппе относится созвучие?<br>[Полный пример](../../../examples/problemsolving/hindemith-group/main.go) |
