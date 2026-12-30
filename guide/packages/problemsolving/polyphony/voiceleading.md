@@ -245,6 +245,117 @@ fifths := voiceleading.MustAnalyze(dec.Lines, voiceleading.Options{
 }).MustFindParallels(voiceleading.ParallelOptions{Perfect: voiceleading.PerfectBoth})
 ```
 
+## Completing one sonority
+
+`FillVoices` keeps any combination of fixed voices and fills every free place
+from its own explicit finite list of complete notes. Voices stay in nominal
+bass-to-top order; for SATB they are bass, tenor, alto, soprano. There may be
+two or more voices, with none, some, or all fixed. A fixed `VoiceDomain` has
+`Fixed: true`, one `Note`, and no candidates. A free domain has an unset
+`Note` and its `Candidates`; a nil or empty list offers no choices.
+Each returned `Sonority.Order()` is `LowToHigh`, preserving this nominal
+order without sorting the notes.
+
+```go
+solutions, err := voiceleading.FillVoices(voiceleading.FillVoicesRequest{
+    Voices: []voiceleading.VoiceDomain{
+        {Fixed: true, Note: c3},
+        {Candidates: []note.Note{e3, e4, g3}},
+        {Candidates: []note.Note{e4, g4}},
+        {Fixed: true, Note: c5},
+    },
+    Expected: chord.MustNew(c3, e4, g4),
+    System: sys,
+    Distances: voiceleading.DistanceNorm{Rule: voiceleading.DistanceMT21SATB},
+})
+if err != nil {
+    return err
+}
+for _, solution := range solutions {
+    fmt.Println(solution.Choices, solution.Sonority.MustNotes())
+}
+// Choices: [{1 1} {2 1}], then [{1 2} {2 0}].
+// Sonorities: C3 E4 G4 C5, then C3 G3 E4 C5.
+```
+
+Every accepted sonority has exactly the expected written tone classes, no
+crossings, and no violations of the explicitly selected distance norm.
+Unisons are allowed; expected octaves and repeated classes do not prescribe
+doubling. MT21 SATB limits tenor–alto and alto–soprano to P8 and leaves
+bass–tenor unlimited. Named intervals matter: an augmented octave and a
+diminished ninth exceed P8. `DistanceNorm{}` explicitly disables distances;
+a selected norm must apply to the number of voices. Remarks alone do not
+exclude a solution.
+
+All distinct solutions are returned in lexicographic order of the free
+voices' original candidate indices, with the lowest free voice changing
+slowest. Each `VoiceChoice` has `Voice`, the zero-based nominal place in
+`Voices`, and `CandidateIndex`, the index of the first equal candidate in
+that place's original `Candidates` list. `Choices` contains only free places,
+in increasing `Voice` order. Equal notes collapse to the first occurrence
+and retain that note's source. Different spellings or cents remain distinct. The order is not an
+artistic ranking. There is no hidden result limit; both time and output can
+grow with the product of domain sizes. The operation generates no notes,
+chooses no tonality, and checks no movement, parallels, or overlaps without
+a second sonority.
+
+A valid request with no solutions succeeds with an empty result. If all
+voices are fixed, it checks that sonority once and returns zero or one
+solution with no choices. `FillVoice` remains available for exactly one
+missing voice; with equivalent inputs it returns the same sonorities in the
+same order. `MustFillVoices` wraps `FillVoices` and panics with its error.
+
+The [complete executable example](../../../../examples/problemsolving/fill-voices/main.go)
+uses these independent inputs in the traditional system. All four-voice
+cases expect C–E–G and use MT21 SATB; the two-voice case expects C–E and
+disables distances:
+
+| Scenario | Voices, from bass to top |
+| --- | --- |
+| outer fixed | C3 / [E3,E4,G3] / [E4,G4] / C5 |
+| soprano fixed | [C3] / [E3,E4] / [G4] / C5 |
+| tenor+soprano fixed | [C3,G2] / E4 / [G4] / C5 |
+| none fixed | [C4,E4] / [E4,C4] |
+| all fixed | C3 E4 G4 C5 |
+
+Run `GOWORK=off go run -mod=readonly ./examples/problemsolving/fill-voices`
+from the checkout root. It prints this JSON object (shown indented here):
+
+```json
+{
+  "scenario": "fill-voices",
+  "result": [
+    "outer fixed: C3 E4 G4 C5; C3 G3 E4 C5",
+    "soprano fixed: C3 E4 G4 C5",
+    "tenor+soprano fixed: C3 E4 G4 C5; G2 E4 G4 C5",
+    "none fixed: C4 E4",
+    "all fixed: C3 E4 G4 C5"
+  ]
+}
+```
+
+Invalid shapes or norms give `ErrOption`; an explicit system is mandatory.
+Unset notes, notes without octaves, and inadmissible spellings are errors,
+even when another domain is empty. Validation checks the shape, system,
+expected chord, norm, fixed notes, expected notes, then every original
+candidate before removing duplicates. `ChordError` locates fixed notes at
+container 0, expected notes at 1, and candidates of voice v at 2+v. For a
+shape error its `Note` is the voice index. For a candidate error it is the
+original candidate index. For an unset or empty expected chord it is -1.
+
+Every complete combination is measured before filtering. A musical operation
+failure returns a nil result, including after earlier successful choices;
+`CompletionError.Choices` identifies the full combination, and its wrapped
+error retains the operation's context and dependency cause. Use `errors.Is`
+and `errors.AsType` for inspection. No partial solutions are returned.
+
+Inputs are unchanged. Each result owns its choices, sonority wrapper and
+snapshot of the system wrapper; replacing input elements or one result does
+not alter other results. Ordinary assignment of these public structs shares
+slices and pointers. Notes preserve their sources, which the search never
+reads. Concurrent calls and reads are safe with unchanged input containers
+and system; callers synchronize their own mutations.
+
 ## Connecting chords
 
 `Connect` describes the connection of two sonorities with the same number of
@@ -295,9 +406,10 @@ immutable snapshots, safe to copy and to read concurrently, and compared with
 two equal analyses can differ in the tail of a part, which `Melody.Equal`
 compares. Every returned slice, including nested crossing and assessment
 slices, is independent; returned notes keep their source binding, and returned
-systems are borrowed immutable values. Successful empty collections are
-non-nil. `MeasurementError` identifies the pair and the vertical of a failed
-measurement.
+systems are borrowed immutable values. Successful empty collections from
+analyses, melodies, and sonorities are non-nil; `FillVoices` promises an empty
+length without specifying nil versus non-nil. `MeasurementError` identifies
+the pair and the vertical of a failed measurement.
 
 Sources: Open Music Theory; Wikipedia, Counterpoint; Music Theory for the
 21st-Century Classroom, 26.5-26.7; Alekseev and Myasoedov, Elementary Music
