@@ -74,7 +74,11 @@ func assertCompletions(t testing.TB, req vl.FillVoicesRequest, got []vl.Sonority
 		for v, d := range req.Voices {
 			if d.Fixed {
 				assert.True(t, d.Note.Equal(ns[v]))
-				assert.True(t, d.Note.SameSource(ns[v]))
+				if d.Note.IsBound() {
+					assert.True(t, d.Note.SameSource(ns[v]))
+				} else {
+					assert.Nil(t, ns[v].Source())
+				}
 				continue
 			}
 			require.Less(t, k, len(indices[i]))
@@ -82,7 +86,11 @@ func assertCompletions(t testing.TB, req vl.FillVoicesRequest, got []vl.Sonority
 			k++
 			choices = append(choices, vl.VoiceChoice{Voice: v, CandidateIndex: index})
 			assert.True(t, d.Candidates[index].Equal(ns[v]))
-			assert.True(t, d.Candidates[index].SameSource(ns[v]))
+			if d.Candidates[index].IsBound() {
+				assert.True(t, d.Candidates[index].SameSource(ns[v]))
+			} else {
+				assert.Nil(t, ns[v].Source())
+			}
 		}
 		assert.Equal(t, len(indices[i]), k)
 		require.Len(t, row.Choices, len(choices))
