@@ -19,7 +19,7 @@ import (
 
 func TestFindChordChainsDuplicatesAndSources(t *testing.T) {
 	t.Parallel()
-	first, second := &testSource{}, &testSource{}
+	first, second := &testSource{current: settings.Standard()}, &testSource{current: settings.Standard()}
 	base := noteOf(t, "D4", first)
 	duplicate := noteOf(t, "D4", second)
 	shifted := note.MustFromPitch(base.MustPitch(), cents.MustParse("12"), second)
@@ -51,7 +51,7 @@ func TestFindChordChainsDuplicatesAndSources(t *testing.T) {
 
 func TestFindChordChainsDoesNotReadSourcesEvenOnFailure(t *testing.T) {
 	t.Parallel()
-	src := &testSource{}
+	src := &testSource{current: settings.Standard()}
 	n := noteOf(t, "C4", src)
 	for _, sys := range []*system.System{nil, {}, system.Traditional()} {
 		r := vl.ChordChainRequest{Start: chord.MustNew(n), Layers: [][]chord.Chord{{chord.MustNew(n)}}, System: sys}
@@ -71,6 +71,10 @@ func TestFindChordChainsDoesNotReadSourcesEvenOnFailure(t *testing.T) {
 func TestFindChordChainsOwnsInputAndResultContainers(t *testing.T) {
 	t.Parallel()
 	r := finiteRequest(t, []string{"C4", "E4", "G4"}, [][]string{{"C4", "F4", "A4"}, {"C4", "F4", "B4"}}, [][]string{{"C4", "G4", "C5"}}, [][]string{{"C4", "A4", "D5"}})
+	// Built-in systems are shared immutable pointers. Only overwrite a
+	// caller-owned wrapper when testing the search's input snapshot.
+	requestSystem := *r.System
+	r.System = &requestSystem
 	r.Conditions.Distances = vl.DistanceNorm{Rule: vl.DistanceCustom, Limits: []interval.Interval{ivl(t, "P12")}}
 	beforeStart := r.Start
 	beforeLayers := make([][]chord.Chord, len(r.Layers))
