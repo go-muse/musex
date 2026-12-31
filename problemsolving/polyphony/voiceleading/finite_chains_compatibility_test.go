@@ -102,9 +102,10 @@ func TestFindChordChainsOldErrorCausesAndAddresses(t *testing.T) {
 			at, ok := errors.AsType[*vl.ChordError](oldErr)
 			require.True(t, ok)
 			flat := 0
-			if tc.layer == 0 {
+			switch tc.layer {
+			case 0:
 				flat = 1 + tc.candidate
-			} else if tc.layer == 1 {
+			case 1:
 				flat = 1 + len(r.Layers[0]) + tc.candidate
 			}
 			assert.Equal(t, flat, at.Chord)
