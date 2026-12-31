@@ -285,6 +285,108 @@ choices := voiceleading.MustChooseConnections(from, chord.MustNew(fName, aName, 
 The choices are possibilities under stated conditions, not a harmonization or
 an artistic recommendation.
 
+## Complete chains through supplied chord layers
+
+`FindChordChains` accepts one complete `Start` chord and any finite number of
+`Layers`, each containing the complete chord choices for the next position.
+All chords have the same positive voice count, all notes have octaves, and
+`System` is explicit. Notes keep their nominal bass-to-top slots, spellings,
+octaves, corrections and sources. The operation does not read source settings.
+It selects one candidate per layer without generating notes or changing chords.
+
+```go
+req := voiceleading.ChordChainRequest{
+    Start: chord.MustNew(c4, g4),
+    Layers: [][]chord.Chord{
+        {chord.MustNew(d4, a4), chord.MustNew(e4, c5)},
+        {chord.MustNew(f4, d5)},
+        {chord.MustNew(g4, e5)},
+    },
+    System: sys,
+    Conditions: voiceleading.ChainConditions{
+        NoCrossings: true,
+        Parallels: voiceleading.ParallelOptions{Perfect: voiceleading.PerfectBoth},
+    },
+}
+chains, err := voiceleading.FindChordChains(req)
+if err != nil {
+    return err
+}
+for _, chain := range chains {
+    fmt.Println(chain.Indices, len(chain.Sonorities), len(chain.Connections))
+}
+// [1 0 0] 4 3
+```
+
+The [complete executable example](../../../../examples/problemsolving/chord-chains/main.go)
+supplies every note and setting. Its JSON result is:
+
+```json
+{"scenario":"chord-chains","result":["indices=[1 0 0] sonorities=4 connections=3 totals=[9 3 4]","empty=0","start-only: chains=1 sonorities=1 connections=0 indices=[]"]}
+```
+
+Here C4/G4 → D4/A4 fails the selected parallel-fifths condition. The remaining
+path is C4/G4 → E4/C5 → F4/D5 → G4/E5; its neighboring total movements are
+9, 3 and 4. Keeping only D4/A4 in the first layer produces no solution.
+With C4/E4 and no layers, the result contains just the start.
+
+Zero `ChainConditions` disables all constraints. `NoCrossings` allows equal
+heights. `Distances` checks each chord, including Start, against the selected
+existing norm; an inapplicable voice count is `ErrOption`. `Parallels` checks
+every pair of voices at each neighboring transition, including nonadjacent
+voices. `Perfect`, `Compound` and `Unisons` have the same strict written
+interval meaning as `FindParallels`; disabling parallels also requires both
+flags to be false. No other melodic, harmonic or stylistic rules are implied.
+Cents remain part of note equality but do not affect interval measurements.
+
+For k layers, each result has k+1 `Sonorities`, k `Indices` and k
+`Connections`. Each connection is the full `Connect` description: moves,
+common classes, retained tones, kind and total movement. Its From/To pointers
+refer to the corresponding sonorities in that result. Equal candidates in a
+layer collapse by `Note.Equal`, retaining the first original index and its
+sources. Equal candidates in different layers remain separate positions.
+All full paths are returned lexicographically by their original indices;
+earlier choices change more slowly. Total movement does not rank results.
+
+Nil or empty outer Layers means no later positions: an allowed Start gives
+one result with no indices or connections. One layer gives two-chord paths.
+A nil or empty inner layer gives no full path. An unset or empty chord inside
+a layer is an error. An invalid Start, dead end or rejected candidate never
+weakens the chosen conditions. A valid request with no solution returns a
+slice of length zero and no error; that slice may be nil.
+
+Validation precedes filtering: system, condition shapes, Start and all layer
+candidates in input order, distance-norm applicability, all neighboring edges,
+then all vertex conditions. Each edge measures the full connection before
+checking all selected parallel pairs. Errors after an empty layer or on an
+unreachable/repeated candidate still fail the whole request. No edge is made
+across an empty layer. An error returns nil with no partial paths.
+`ChainChordError` locates Layer/Candidate/Note (all -1 for a Start container;
+Note is -1 when no individual note is known). `ChainConnectionError` names
+the destination Layer, FromIndex and ToIndex; FromIndex is -1 for Start.
+Coordinates use original input indices. Inspect dependency causes with
+`errors.Is` and context with `errors.AsType`. `MustFindChordChains` panics
+with the ordinary function's error; an empty successful result does not panic.
+
+The search validates a layered graph and enumerates it iteratively, without
+a fixed length or result limit. Neighboring layer pairs require all candidate
+combinations, and the number of full paths can grow as the product of layer
+sizes. Plan inputs and memory accordingly. There is no streaming or cancellation
+API. No-layer, one-layer and long-chain requests use the same operation.
+
+Inputs are not modified. Replacing their slices, elements or System after the
+call does not alter returned results. Independently returned chains have
+separate slices, Sonority wrappers, Moves and Common; immutable snapshot data
+may be shared. Assigning a returned chain to your own variable is a shallow
+copy and shares its containers. Changing a pointer in Sonorities makes the
+caller responsible for keeping connection endpoints consistent. Unchanged
+inputs and results can be read concurrently; callers synchronize mutations.
+
+`FindThreeChordChains` and `MustFindThreeChordChains` remain available with
+their original `ChainRequest`, fixed three-sonority `Chain`, ordering and
+`ChordError` diagnostics. The new operation has separate request/result types
+and address errors; existing callers need no migration.
+
 ## Errors, equality, and ownership
 
 Sentinels are matched with `errors.Is`; `PartError` and `ChordError` locate a
