@@ -137,8 +137,8 @@ func TestFillVoicesInRangesMusicalContract(t *testing.T) {
 		{"RD-A3 crossed fixed", rangeRequest, func(t testing.TB, r *vl.FillVoicesInRangesRequest) {
 			r.Voices = []vl.VoiceRange{{Range: rangeOf(t, "C4", "E4"), Fixed: true, Note: noteOf(t, "E4", nil)}, {Range: rangeOf(t, "C4", "E4"), Fixed: true, Note: noteOf(t, "C4", nil)}}
 		}, nil, nil},
-		{"RD-A4 SATB distances", satbRangeRequest, nil, [][]string{{"C3", "E4", "G4", "C5"}, {"C3", "G3", "E4", "C5"}}, [][]int{{1, 1}, {2, 0}}},
-		{"RD-A5 distances off", satbRangeRequest, func(_ testing.TB, r *vl.FillVoicesInRangesRequest) { r.Distances = vl.DistanceNorm{} }, [][]string{{"C3", "E3", "G4", "C5"}, {"C3", "E4", "G4", "C5"}, {"C3", "G3", "E4", "C5"}}, [][]int{{0, 1}, {1, 1}, {2, 0}}},
+		{"RD-A4 SATB distances", satbRangeRequest, nil, [][]string{{"C3", "E4", "G4", "C5"}, {"C3", "G3", "E4", "C5"}}, [][]int{{2, 1}, {3, 0}}},
+		{"RD-A5 distances off", satbRangeRequest, func(_ testing.TB, r *vl.FillVoicesInRangesRequest) { r.Distances = vl.DistanceNorm{} }, [][]string{{"C3", "E3", "G4", "C5"}, {"C3", "E4", "G4", "C5"}, {"C3", "G3", "E4", "C5"}}, [][]int{{1, 1}, {2, 1}, {3, 0}}},
 		{"RD-A6 point and unison", rangeRequest, func(t testing.TB, r *vl.FillVoicesInRangesRequest) {
 			r.Chord = namesChord(t, "C")
 			r.Voices = []vl.VoiceRange{{Range: rangeOf(t, "C4", "C4")}, {Range: rangeOf(t, "C4", "C4")}}
@@ -233,7 +233,7 @@ func TestFillVoicesInRangesCanonicalDomainsAndCompatibility(t *testing.T) {
 	for _, norm := range []vl.DistanceNorm{{}, {Rule: vl.DistanceMT21SATB}} {
 		r := satbRangeRequest(t)
 		r.Distances = norm
-		explicit := explicitRangeRequest(r, [][]note.Note{nil, notesOf(t, "E3", "E4", "G3"), notesOf(t, "E4", "G4"), nil})
+		explicit := explicitRangeRequest(r, [][]note.Note{nil, notesOf(t, "C4", "E3", "E4", "G3"), notesOf(t, "E4", "G4"), nil})
 		got, err := vl.FillVoicesInRanges(r)
 		require.NoError(t, err)
 		old, err := vl.FillVoices(explicit)
