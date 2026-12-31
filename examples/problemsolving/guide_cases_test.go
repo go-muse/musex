@@ -50,6 +50,7 @@ var guideCases = []struct {
 		"distances off: C3 E3 G4 C5; C3 E4 G4 C5; C3 G3 E4 C5",
 	}},
 	{"Полифония", "Подбор соединения с заданным следующим аккордом — voiceleading", "polyphony/voiceleading.md", "Как найти цепочку соединений, сохранив закреплённые ноты?", "", nil},
+	{"Полифония", "Подбор соединения с заданным следующим аккордом — voiceleading", "polyphony/voiceleading.md", "Как найти все цепочки из заданных слоёв созвучий?", "chord-chains", []string{"indices=[1 0 0] sonorities=4 connections=3 totals=[9 3 4]", "empty=0", "start-only: chains=1 sonorities=1 connections=0 indices=[]"}},
 	{"Анализ созвучий", "Строение созвучия и флуктуация по Хиндемиту — hindemith", "sonority/hindemith.md", "Каков основной тон интервала по Хиндемиту?", "hindemith-root", []string{"perfect fifth: series=3; root=C4"}},
 	{"Анализ созвучий", "Строение созвучия и флуктуация по Хиндемиту — hindemith", "sonority/hindemith.md", "К какой группе и подгруппе относится созвучие?", "hindemith-group", []string{"group=I; subgroup=1; bass=C4; root=C4"}},
 	{"Анализ созвучий", "Строение созвучия и флуктуация по Хиндемиту — hindemith", "sonority/hindemith.md", "Где в последовательности растёт или спадает напряжение по этой классификации?", "hindemith-fluctuation", []string{"0->1: rise; delta=+1", "1->2: fall; delta=-1"}},
