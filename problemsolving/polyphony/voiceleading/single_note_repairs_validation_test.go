@@ -102,7 +102,7 @@ func TestScoreNoteRepairsInvalidInputPriority(t *testing.T) {
 			r.Edit = vl.ScoreNoteAddress{}
 			r.Candidates = []pitch.Pitch{{}}
 			tc.edit(&r)
-			assertRepairError(t, r, tc.cause, -1, 0)
+			require.Error(t, assertRepairError(t, r, tc.cause, -1, 0))
 		})
 	}
 }
@@ -138,12 +138,12 @@ func TestScoreNoteRepairsExactTargetAndAddress(t *testing.T) {
 			t.Parallel()
 			r := repairBase(t)
 			tc.edit(&r)
-			assertRepairError(t, r, tc.cause, -1, 0)
+			require.Error(t, assertRepairError(t, r, tc.cause, -1, 0))
 		})
 	}
 	for _, index := range []int{2, 3} {
 		r := repairRequest(t, [][]string{{"C4", "D4", "E4", "F4"}, {"G4", "A4", "-", "A4"}}, vl.FindingFifths, 1, index)
-		assertRepairError(t, r, vl.ErrRepairAddress, -1, 0)
+		require.Error(t, assertRepairError(t, r, vl.ErrRepairAddress, -1, 0))
 	}
 	r := repairBase(t)
 	// Keep the fresh score's keys: the absence of a target, not key failure,
@@ -151,7 +151,7 @@ func TestScoreNoteRepairsExactTargetAndAddress(t *testing.T) {
 	var voices []vl.ScoreVoice
 	r.Score, voices = sourceScore(sourceTrack(findingTone("-", duration.Quarter, event.Marks{})), sourceTrack(findingTone("-", duration.Quarter, event.Marks{})))
 	r.Options.Voices = voices
-	assertRepairError(t, r, vl.ErrRepairTarget, -1, 0)
+	require.Error(t, assertRepairError(t, r, vl.ErrRepairTarget, -1, 0))
 }
 
 func TestScoreNoteRepairsCandidatesAndSourcePriority(t *testing.T) {
@@ -175,7 +175,7 @@ func TestScoreNoteRepairsCandidatesAndSourcePriority(t *testing.T) {
 			t.Parallel()
 			r := repairBase(t)
 			r.Candidates = tc.candidates(t)
-			assertRepairError(t, r, tc.cause, tc.index, vl.RepairCandidateInput)
+			require.Error(t, assertRepairError(t, r, tc.cause, tc.index, vl.RepairCandidateInput))
 		})
 	}
 	for _, current := range []*settings.Settings{nil, {}, settings19(t)} {
@@ -188,11 +188,11 @@ func TestScoreNoteRepairsCandidatesAndSourcePriority(t *testing.T) {
 			probe := n
 			cause := probe.ReplaceWithPitch(r.Candidates[0])
 			require.Error(t, cause)
-			assertRepairError(t, r, note.ErrUnsetSettings, 0, vl.RepairCandidateTrial)
+			require.Error(t, assertRepairError(t, r, note.ErrUnsetSettings, 0, vl.RepairCandidateTrial))
 			// The input pass must finish before even the first failing trial.
 			r.Candidates = append(r.Candidates, pitch.Pitch{})
 			src.reset(current)
-			assertRepairError(t, r, pitch.ErrInvalid, 1, vl.RepairCandidateInput)
+			require.Error(t, assertRepairError(t, r, pitch.ErrInvalid, 1, vl.RepairCandidateInput))
 			assert.Zero(t, src.count())
 			// Original and duplicate original candidates create no trial or Source read.
 			r.Candidates = []pitch.Pitch{writtenPitch(t, "A4"), writtenPitch(t, "A4")}
@@ -214,7 +214,7 @@ func TestScoreNoteRepairsCandidatesAndSourcePriority(t *testing.T) {
 	r := repairBase(t, "B4")
 	r.Options.System = system.QuarterTones24()
 	r.Candidates = append(r.Candidates, pitch.MustFromASPN(spelling.MustParse("B+1/2"), 4))
-	assertRepairError(t, r, note.ErrInadmissible, 1, vl.RepairCandidateTrial)
+	require.Error(t, assertRepairError(t, r, note.ErrInadmissible, 1, vl.RepairCandidateTrial))
 }
 
 func repairExtreme(t *testing.T, upper string, candidates ...pitch.Pitch) vl.ScoreNoteRepairRequest {
@@ -245,11 +245,11 @@ func TestScoreNoteRepairsIntegerBoundaries(t *testing.T) {
 	assert.Equal(t, system.Step(-math.MaxInt), got.Candidates[1].Trial.Shift)
 	assertRepairTrials(t, r, got)
 	r = repairExtreme(t, "B", p("F", -q-1), p("D", -q-1))
-	assertRepairError(t, r, system.ErrOutOfRange, 1, vl.RepairCandidateShift)
+	require.Error(t, assertRepairError(t, r, system.ErrOutOfRange, 1, vl.RepairCandidateShift))
 	// Even an earlier unrepresentable shift is subordinate to the complete
 	// input-validation pass.
 	r = repairExtreme(t, "B", p("D", -q-1), pitch.Pitch{})
-	assertRepairError(t, r, pitch.ErrInvalid, 1, vl.RepairCandidateInput)
+	require.Error(t, assertRepairError(t, r, pitch.ErrInvalid, 1, vl.RepairCandidateInput))
 	r = repairExtreme(t, "B-1", p("E", -1), p("G", q))
 	assert.Equal(t, m.String(), new(big.Int).Add(new(big.Int).Mul(big.NewInt(int64(q)), big.NewInt(12)), big.NewInt(7)).String())
 	// VL-A4's Chromatic is System.Distance. Its M+2 result cannot fit;
@@ -297,7 +297,7 @@ func TestScoreNoteRepairsDependencyFailureAndErrorMethods(t *testing.T) {
 		}
 		e := event.MustNew(event.MustChordContent(chord.MustNew(ns...)), event.MustWrittenDuration(duration.MustNewWritten(duration.Quarter, 0)), event.Marks{})
 		r.Score = replaceOperationEvent(r.Score, r.Options.Voices[1], 1, e)
-		assertRepairError(t, r, voice.ErrChord, -1, 0)
+		require.Error(t, assertRepairError(t, r, voice.ErrChord, -1, 0))
 	}
 	for _, e := range []*vl.ScoreRepairCandidateError{nil, {}, {Candidate: 7, Stage: vl.RepairCandidateTrial, Err: note.ErrNoSource}} {
 		assert.True(t, strings.HasPrefix(e.Error(), "voiceleading: "))
