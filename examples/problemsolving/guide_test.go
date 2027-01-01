@@ -112,7 +112,7 @@ func TestProblemSolvingGuideTable(t *testing.T) {
 		require.Len(t, cells, 3, "one question and exactly three columns")
 		rows = append(rows, cells)
 	}
-	require.Len(t, rows, 42)
+	require.Len(t, rows, 43)
 	direction, group := "", ""
 	solved, planned := 0, 0
 	for i, want := range guideCases {
@@ -148,7 +148,7 @@ func TestProblemSolvingGuideTable(t *testing.T) {
 			}
 		})
 	}
-	assert.Equal(t, 37, solved)
+	assert.Equal(t, 38, solved)
 	assert.Equal(t, 5, planned)
 	for _, link := range guideLink.FindAllStringSubmatch(text, -1) {
 		guideTarget(t, root, base, link[2])
@@ -200,7 +200,11 @@ func TestProblemSolvingExamples(t *testing.T) {
 			actual, err := decodeGuideOutput(stdout.Bytes())
 			require.NoError(t, err, "stdout: %s", stdout.String())
 			assert.Equal(t, tc.slug, actual.Scenario)
-			assert.Equal(t, tc.result, actual.Result)
+			if tc.slug == "single-note-repairs" {
+				assertSingleNoteRepairExample(t, actual)
+			} else {
+				assert.Equal(t, tc.result, actual.Result)
+			}
 			for _, name := range []string{"go.mod", "go.sum"} {
 				_, err := os.Stat(filepath.Join(root, "examples", "problemsolving", tc.slug, name))
 				assert.ErrorIs(t, err, os.ErrNotExist, "examples must use the root module")
