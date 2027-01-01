@@ -232,7 +232,7 @@ func TestCompareScoreFindingsOwnership(t *testing.T) {
 		got.Options.Checks[0] = vl.FindingUnset
 		*got.Options.System = system.System{}
 		got.Change.Voice = 77
-		assert.Equal(t, input.o.Voices, fresh.Options.Voices)
+		assert.True(t, slices.Equal(input.o.Voices, fresh.Options.Voices))
 		assert.Equal(t, input.o.Checks, fresh.Options.Checks)
 		assert.True(t, input.o.System.IsValid())
 		assert.True(t, fresh.Options.System.IsValid())

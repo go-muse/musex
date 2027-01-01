@@ -1,6 +1,7 @@
 package voiceleading_test
 
 import (
+	"slices"
 	"testing"
 
 	"github.com/go-muse/musex/chord"
@@ -75,11 +76,11 @@ func findingTieScores(replacement string) (*score.Score, *score.Score, []vl.Scor
 
 func assertFindingSound(t *testing.T, want, got score.Sound) {
 	t.Helper()
-	assert.Equal(t, want.Part, got.Part)
+	assert.True(t, want.Part == got.Part, "source PartID must match by identity")
 	assert.True(t, want.Sound.Note.Equal(got.Sound.Note))
 	assertPosition(t, want.Sound.Time.Start, got.Sound.Time.Start)
 	assertPosition(t, want.Sound.Time.End, got.Sound.Time.End)
-	assert.Equal(t, want.Sound.Parts, got.Sound.Parts)
+	assert.True(t, slices.Equal(want.Sound.Parts, got.Sound.Parts), "source occurrences must match by comparable IDs and indices")
 }
 
 // This test runs without the new API and independently validates NR-C13 data.
@@ -93,7 +94,7 @@ func TestScoreFindingTieFixture(t *testing.T) {
 		assertPosition(t, pos(1, 2), sounds[0].Sound.Time.End)
 		require.Len(t, sounds[0].Sound.Parts, 2)
 		for i, occurrence := range sounds[0].Sound.Parts {
-			assert.Equal(t, track.Occurrence{Place: track.Place{Voice: voices[0].Voice, Bar: i + 1}, NoteIndex: 0}, occurrence)
+			assert.True(t, track.Occurrence{Place: track.Place{Voice: voices[0].Voice, Bar: i + 1}, NoteIndex: 0} == occurrence)
 		}
 		analysis := vl.MustAnalyzeScore(s, voices, track.Exact, vl.Options{System: system.Traditional(), Order: vl.LowToHigh})
 		fifths := analysis.MustFindParallels(vl.ParallelOptions{Perfect: vl.PerfectFifths})
@@ -184,4 +185,36 @@ func TestScoreFindingDependencyFixtures(t *testing.T) {
 	assert.Len(t, b.MustSounds(), 3)
 	assert.Len(t, a.MustSounds(), 3)
 	assert.Equal(t, 1000000, b.MustSounds(score.Selection{Part: v[0].Part, Voices: []track.VoiceID{v[0].Voice}})[1].Sound.Parts[0].Place.Bar)
+}
+
+// Compact ASCII fixture tokens are resolved as written pitches rather than
+// being passed to the independently configured user-facing notation parser.
+func findingEnharmonicScores(t *testing.T) (*score.Score, *score.Score, []vl.ScoreVoice) {
+	t.Helper()
+	tone := func(token string) *event.Event {
+		return event.MustNew(event.MustNoteContent(noteOf(t, token, settings.Standard())), event.MustWrittenDuration(duration.MustNewWritten(duration.Quarter, 0)), event.Marks{})
+	}
+	before, voices := sourceScore(sourceTrack(tone("C#4"), tone("D4")), sourceTrack(tone("G#4"), tone("A4")))
+	after := replaceOperationEvent(before, voices[0], 0, tone("Db4"))
+	return before, after, voices
+}
+
+func TestScoreFindingEnharmonicFixture(t *testing.T) {
+	t.Parallel()
+	before, after, voices := findingEnharmonicScores(t)
+	for side, s := range []*score.Score{before, after} {
+		a := vl.MustAnalyzeScore(s, voices, track.Exact, vl.Options{System: system.Traditional(), Order: vl.LowToHigh})
+		fifths := a.MustFindParallels(vl.ParallelOptions{Perfect: vl.PerfectFifths})
+		assert.Equal(t, system.Step(7), a.MustVerticals(pair)[0].Chromatic)
+		if side == 0 {
+			assert.Len(t, fifths, 1)
+		} else {
+			assert.Empty(t, fifths)
+		}
+	}
+	oldNote := before.MustSounds(score.Selection{Part: voices[0].Part})[0].Sound.Note
+	newNote := after.MustSounds(score.Selection{Part: voices[0].Part})[0].Sound.Note
+	assert.False(t, oldNote.Equal(newNote))
+	assert.True(t, noteOf(t, "C#4", nil).Equal(oldNote))
+	assert.True(t, noteOf(t, "Db4", nil).Equal(newNote))
 }
