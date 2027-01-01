@@ -194,13 +194,19 @@ func assertRepairTrials(t *testing.T, r vl.ScoreNoteRepairRequest, got vl.ScoreN
 	actual := repairIndices(got.Solutions)
 	slices.Sort(actual)
 	slices.Sort(solutionIndices)
-	assert.Equal(t, len(solutionIndices), len(actual))
+	require.Len(t, actual, len(solutionIndices))
 	for i, index := range actual {
 		assert.Equal(t, solutionIndices[i], index)
 	}
 	for _, solution := range got.Solutions {
-		require.NotNil(t, got.Candidates[solution.Index].Trial)
-		assertRepairDiff(t, got.Candidates[solution.Index].Trial.Diff, solution.Diff)
+		require.GreaterOrEqual(t, solution.Index, 0)
+		require.Less(t, solution.Index, len(r.Candidates))
+		candidate := got.Candidates[solution.Index]
+		require.NotNil(t, candidate.Trial)
+		assert.Equal(t, vl.RepairSolution, candidate.Status)
+		assert.True(t, r.Candidates[solution.Index].Equal(solution.Pitch))
+		assert.Equal(t, candidate.Trial.Shift, solution.Shift)
+		assertRepairDiff(t, candidate.Trial.Diff, solution.Diff)
 	}
 }
 
