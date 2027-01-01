@@ -278,6 +278,10 @@ func TestScoreNoteRepairsIndependentContainers(t *testing.T) {
 func TestScoreNoteRepairsConcurrentAndRequestOwnership(t *testing.T) {
 	t.Parallel()
 	r := repairBase(t, "A4", "B4", "C4", "E4", "B4")
+	// Traditional returns a shared immutable builtin. Only mutate a
+	// caller-owned wrapper when testing ownership of the request after return.
+	inputSystem := *r.Options.System
+	r.Options.System = &inputSystem
 	baseline := vl.MustFindScoreNoteRepairs(r)
 	var wg sync.WaitGroup
 	for range 8 {
