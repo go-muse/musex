@@ -51,6 +51,13 @@ var guideCases = []struct {
 	}},
 	{"Полифония", "Подбор соединения с заданным следующим аккордом — voiceleading", "polyphony/voiceleading.md", "Как найти цепочку соединений, сохранив закреплённые ноты?", "", nil},
 	{"Полифония", "Подбор соединения с заданным следующим аккордом — voiceleading", "polyphony/voiceleading.md", "Как найти все цепочки из заданных слоёв созвучий?", "chord-chains", []string{"indices=[1 0 0] sonorities=4 connections=3 totals=[9 3 4]", "empty=0", "start-only: chains=1 sonorities=1 connections=0 indices=[]"}},
+	{"Полифония", "Подбор соединения с заданным следующим аккордом — voiceleading", "polyphony/voiceleading.md", "Как получить минимум суммарного движения голосов по готовым слоям созвучий?", "minimum-movement", []string{
+		"indices=[1 0] total=12 other-minimum=false",
+		"transition=0 total=8 moves=[-3 -5]",
+		"transition=1 total=4 moves=[-2 -2]",
+		"tie: indices=[0 0] total=8 other-minimum=true",
+		"start-only: sonorities=1 connections=0 indices=[] total=0 other-minimum=false",
+	}},
 	{"Анализ созвучий", "Строение созвучия и флуктуация по Хиндемиту — hindemith", "sonority/hindemith.md", "Каков основной тон интервала по Хиндемиту?", "hindemith-root", []string{"perfect fifth: series=3; root=C4"}},
 	{"Анализ созвучий", "Строение созвучия и флуктуация по Хиндемиту — hindemith", "sonority/hindemith.md", "К какой группе и подгруппе относится созвучие?", "hindemith-group", []string{"group=I; subgroup=1; bass=C4; root=C4"}},
 	{"Анализ созвучий", "Строение созвучия и флуктуация по Хиндемиту — hindemith", "sonority/hindemith.md", "Где в последовательности растёт или спадает напряжение по этой классификации?", "hindemith-fluctuation", []string{"0->1: rise; delta=+1", "1->2: fall; delta=-1"}},
