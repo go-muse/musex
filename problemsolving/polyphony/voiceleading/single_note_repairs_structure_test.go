@@ -112,7 +112,7 @@ func TestScoreNoteRepairsTieAtomicityAndSources(t *testing.T) {
 	// the representative note from the first link.
 	last.reset(nil)
 	r := vl.ScoreNoteRepairRequest{Score: b, Options: o, Target: target, Edit: vl.ScoreNoteAddress{Part: voices[0].Part, Occurrence: track.Occurrence{Place: track.Place{Voice: voices[0].Voice, Bar: 1}}}, Candidates: []pitch.Pitch{writtenPitch(t, "E4")}}
-	assertRepairError(t, r, note.ErrUnsetSettings, 0, vl.RepairCandidateTrial)
+	require.Error(t, assertRepairError(t, r, note.ErrUnsetSettings, 0, vl.RepairCandidateTrial))
 }
 
 func TestScoreNoteRepairsGraceFermataAndPinnedChord(t *testing.T) {
@@ -135,9 +135,9 @@ func TestScoreNoteRepairsGraceFermataAndPinnedChord(t *testing.T) {
 	assert.True(t, after.MustPart(v[0].Part).MustEntries(v[0].Voice, 1)[2].Event.MustMarks().Fermata)
 	assert.True(t, b.MustMap().Equal(after.MustMap()))
 	r.Edit.Occurrence.Place.Index = 0
-	assertRepairError(t, r, vl.ErrRepairAddress, -1, 0)
+	require.Error(t, assertRepairError(t, r, vl.ErrRepairAddress, -1, 0))
 	r.Options.Mode = track.Exact
-	assertRepairError(t, r, voice.ErrGrace, -1, 0)
+	require.Error(t, assertRepairError(t, r, voice.ErrGrace, -1, 0))
 }
 
 func TestScoreNoteRepairsAllPairsHeldAndSharedTracks(t *testing.T) {
