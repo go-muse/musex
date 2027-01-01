@@ -112,7 +112,7 @@ func TestProblemSolvingGuideTable(t *testing.T) {
 		require.Len(t, cells, 3, "one question and exactly three columns")
 		rows = append(rows, cells)
 	}
-	require.Len(t, rows, 41)
+	require.Len(t, rows, 42)
 	direction, group := "", ""
 	solved, planned := 0, 0
 	for i, want := range guideCases {
@@ -143,7 +143,7 @@ func TestProblemSolvingGuideTable(t *testing.T) {
 			}
 		})
 	}
-	assert.Equal(t, 35, solved)
+	assert.Equal(t, 36, solved)
 	assert.Equal(t, 6, planned)
 	for _, link := range guideLink.FindAllStringSubmatch(text, -1) {
 		guideTarget(t, root, base, link[2])
