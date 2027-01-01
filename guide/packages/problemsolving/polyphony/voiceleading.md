@@ -601,6 +601,110 @@ Theory; Muzykalnaya entsiklopediya, Akkord.
 
 [Package reference](https://pkg.go.dev/github.com/go-muse/musex/problemsolving/polyphony/voiceleading) · [Go examples](../../../../problemsolving/polyphony/voiceleading/example_test.go) · [Roadmap](../../../../ROADMAP.md)
 
+## Compare findings after one score edit
+
+`CompareScoreFindings(before, after, opts)` answers which selected findings a
+single pitch replacement added, removed or retained. Pass at least two distinct
+`ScoreVoice` keys in nominal lower-to-upper order, an explicit valid `System`,
+and a nonempty `Checks` list. Keys must exist in both versions. Different parts
+that share a track remain different selected voices. Checks are enumeration
+values, not a bit mask; repeated checks are collapsed into numerical order.
+
+```go
+opts := voiceleading.ScoreFindingOptions{
+    Voices: []voiceleading.ScoreVoice{lower, upper},
+    Mode: track.Exact,
+    System: system.Traditional(),
+    Checks: []voiceleading.ScoreFindingKind{
+        voiceleading.FindingFifths,
+        voiceleading.FindingOctaves,
+        voiceleading.FindingCrossing,
+        voiceleading.FindingOverlap,
+    },
+}
+diff, err := voiceleading.CompareScoreFindings(before, after, opts)
+if err != nil {
+    return err
+}
+if diff.Change != nil {
+    fmt.Println(diff.Change.Voice, diff.Change.Before.Sound.Note,
+        diff.Change.After.Sound.Note, diff.Change.Before.Sound.Parts)
+}
+for _, retained := range diff.Retained {
+    fmt.Println(retained.Before.Place, retained.After.Place)
+}
+```
+
+Both selected records must keep their events, durations (including individual
+note lengths), marks, times, rests and ties. At most one complete sounding note
+may change its written pitch; cents must remain equal. A consistent replacement
+of all tied occurrences is one change, even across barlines or in several pairs.
+Two separately attacked notes are two changes. An enharmonic respelling counts
+as a change. The entire selected record is checked, including tails beyond all
+pairwise intersections and grace events skipped by `track.PrincipalOnly`.
+Changing a skipped grace note is incompatible. Unselected voices and the global
+tempo map do not participate. Zero Mode means `track.Exact`.
+
+Each pair retains its own grid; a third voice does not split it. Fifths, octaves
+and crossings inspect all selected pairs; overlaps inspect adjacent selected
+voices only. Strict parallels use written movement and equal full perfect
+intervals. `Compound` includes octave extensions of fifths and octaves;
+`Unisons` independently includes perfect unisons in the octave family, even
+with `Compound=false`. Hidden arrivals and consecutive perfect intervals
+without parallel motion are outside these searches. Rests break transitions.
+
+| Kind | Atomic place and filled branch |
+| --- | --- |
+| `FindingFifths`, `FindingOctaves` | Pair and two vertical starts; `Transition` contains the full measured transition and all four source sounds. |
+| `FindingCrossing` | Pair and one vertical's start/end; `Crossing` contains that vertical, both source sounds and its full original `Region`. |
+| `FindingOverlap` | Pair, two vertical starts and one `Direction`; `Transition` contains the full transition and sources. Both true directions become independent findings. |
+
+`LowerAbovePreviousUpper` and `UpperBelowPreviousLower` distinguish the two
+overlap directions. Non-overlap places use `OverlapNone`. The unused branch
+is zero. Transition places end at the target vertical's **start**, not its end.
+A crossing's maximal region, pitches and source addresses are outside the place
+key. Splitting a crossed region therefore retains its unaffected verticals.
+
+`Appeared`, `Disappeared` and `Retained` partition the union of places. A retained
+entry has independent `Before` and `After` sides, which may have different
+pitches and crossing regions. Each group sorts by Start, End, the two voice
+indices, Kind and Direction. Times use exact musical fractions. Reversing the
+versions swaps appearances/disappearances and the two retained sides.
+
+`Change` identifies the changed voice and both complete source sounds. No edit
+gives `Change == nil`, even with retained findings; one edit may give empty
+finding groups. Every source keeps the full sounding interval and all tied
+`Parts` occurrences, including those beyond a vertical or region. The
+[complete example](../../../../examples/problemsolving/score-finding-diff/main.go)
+shows all three groups, splitting regions and every address of a tied sound;
+its [README](../../../../examples/problemsolving/score-finding-diff/README.md)
+contains both inputs and the entire expected JSON output.
+
+Returned Options, Change, group slices and every source's Parts are independent
+of inputs, other entries and repeat calls; the System wrapper is also separate.
+Notes retain their original settings-source link, but an explicit System avoids
+reading it and later changes do not remeasure these findings. Assignment
+(`copy := diff`) is shallow and shares those slices/pointers; a new comparison
+returns independent containers. Callers synchronize their own mutations.
+Independent calls and concurrent reads are safe with unchanged inputs.
+`ScoreFindingPlace` is a comparable key; compare musical data through
+`Note.Equal`, `Position.Equal`, `System.Equal` and ordered occurrences rather
+than object identity.
+
+Invalid scores/systems, fewer than two voices, unknown keys, duplicate voices,
+unsupported Mode, empty/invalid Checks, extraction and measurement failures
+retain their diagnostic causes (`ErrUnset`, `ErrNoSystem`, `ErrPartCount`,
+`ErrOption`, `PartError`, `MeasurementError` and dependency errors).
+`errors.Is(err, voiceleading.ErrIncomparable)` identifies otherwise readable
+records that violate the one-replacement constraints; `errors.AsType` retrieves
+structured context. Errors return a zero diff, never partial results.
+`MustCompareScoreFindings` calls the ordinary operation and panics with its error.
+
+The existing `CompareScoreFifths` / `MustCompareScoreFifths` API remains available
+with its two-voice, fifth-only contract. With the same two voices, Mode, System
+and Compound, the new fifth-only transition groups and sources match it.
+Neither API proposes repairs or applies an implicit stylistic judgment.
+
 ## Fill chord notes within voice ranges
 
 `FillVoicesInRanges` generates candidates from an explicit `Chord`, rather

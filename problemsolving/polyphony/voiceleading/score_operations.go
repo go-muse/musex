@@ -3,7 +3,6 @@ package voiceleading
 import (
 	"errors"
 	"fmt"
-	"slices"
 
 	"github.com/go-muse/musex/duration"
 	"github.com/go-muse/musex/event"
@@ -255,58 +254,8 @@ func soundingSources(s lineSources) []score.Sound {
 }
 
 func comparableScores(before, after *score.Score, opts ScorePairOptions, a, b *Analysis) error {
-	changed := 0
-	for i, v := range opts.Voices {
-		x, y := soundingSources(a.sources[i]), soundingSources(b.sources[i])
-		if len(x) != len(y) {
-			return incomparable("sound count")
-		}
-		allowed := make(map[track.Occurrence]bool)
-		for j, old := range x {
-			fresh := y[j]
-			if !sameSpan(old.Sound.Time, fresh.Sound.Time) || !slices.Equal(old.Sound.Parts, fresh.Sound.Parts) {
-				return incomparable("sound span or tie occurrences")
-			}
-			if old.Sound.Note.Equal(fresh.Sound.Note) {
-				continue
-			}
-			if old.Sound.Note.Cents() != fresh.Sound.Note.Cents() {
-				return incomparable("note correction")
-			}
-			changed++
-			if changed > 1 {
-				return incomparable("more than one changed sound")
-			}
-			for _, part := range old.Sound.Parts {
-				allowed[part] = true
-			}
-		}
-		p, err := before.Part(v.Part)
-		if err != nil {
-			return &PartError{Part: i, Element: -1, Err: err}
-		}
-		q, err := after.Part(v.Part)
-		if err != nil {
-			return &PartError{Part: i, Element: -1, Err: err}
-		}
-		old, end, err := selectedRecord(p, v.Voice)
-		if err != nil {
-			return &PartError{Part: i, Element: -1, Err: err}
-		}
-		fresh, nextEnd, err := selectedRecord(q, v.Voice)
-		if err != nil {
-			return &PartError{Part: i, Element: -1, Err: err}
-		}
-		if !end.Equal(nextEnd) || len(old) != len(fresh) {
-			return incomparable("selected end or event count")
-		}
-		for j, e := range old {
-			if err := comparableEntry(e, fresh[j], allowed); err != nil {
-				return err
-			}
-		}
-	}
-	return nil
+	_, err := comparableScoreVoices(before, after, opts.Voices[:], a, b)
+	return err
 }
 
 func comparableEntry(a, b track.Entry, allowed map[track.Occurrence]bool) error {

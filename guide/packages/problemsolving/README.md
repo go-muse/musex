@@ -15,7 +15,7 @@
 |  |  | ☑ Какие ладовые прочтения сохранятся, появятся или исчезнут?<br>[Полный пример](../../../examples/problemsolving/replacement-readings/main.go) |
 |  |  | ☑ Как изменятся соседние мелодические ходы?<br>[Полный пример](../../../examples/problemsolving/replacement-neighbors/main.go) |
 |  |  | ☑ Чем замена одного вхождения отличается от замены всех нот с тем же написанием?<br>[Полный пример](../../../examples/problemsolving/one-versus-all/main.go) |
-|  |  | ☐ Какие замечания голосоведения добавит или устранит правка выбранной ноты? |
+|  |  | ☑ Какие замечания голосоведения добавит или устранит правка выбранной ноты?<br>[Полный пример](../../../examples/problemsolving/score-finding-diff/main.go)<br>[Голосоведение](polyphony/voiceleading.md) |
 |  | **Тяготения и разрешения по выбранным правилам** — [`tendency`](modal/tendency.md) | ☑ Куда может двигаться ступень по выбранному правилу?<br>[Полный пример](../../../examples/problemsolving/degree-targets/main.go) |
 |  |  | ☑ Чем обосновано каждое направление тяготения?<br>[Полный пример](../../../examples/problemsolving/tendency-basis/main.go) |
 |  |  | ☑ Как разрешить два голоса совместно?<br>[Полный пример](../../../examples/problemsolving/two-voice-resolution/main.go) |
