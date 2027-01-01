@@ -31,6 +31,7 @@
 |  |  | ☑ Каких звуков из заданного состава не хватает?<br>[Полный пример](../../../examples/problemsolving/missing-tones/main.go) |
 |  |  | ☑ Соблюдены ли выбранные расстояния между голосами?<br>[Полный пример](../../../examples/problemsolving/voice-distances/main.go) |
 |  |  | ☑ Каким нотам исходной партитуры соответствует каждая находка?<br>[Полный пример](../../../examples/problemsolving/score-findings/main.go) |
+|  |  | ☑ Чем заменить выбранную ноту, чтобы устранить указанную находку и не создать новых по выбранным проверкам?<br>[Полный пример](../../../examples/problemsolving/single-note-repairs/main.go) |
 |  | **Подбор соединения с заданным следующим аккордом** — [`voiceleading`](polyphony/voiceleading.md) | ☑ Как соединить текущее расположение с заданным составом и басом следующего аккорда?<br>[Полный пример](../../../examples/problemsolving/chord-connections/main.go) |
 |  |  | ☑ Какие варианты удовлетворяют выбранным ограничениям?<br>[Полный пример](../../../examples/problemsolving/connection-constraints/main.go) |
 |  |  | ☑ Какова сумма перемещений голосов в каждом варианте?<br>[Полный пример](../../../examples/problemsolving/connection-movement/main.go) |
