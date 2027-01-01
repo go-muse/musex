@@ -498,6 +498,88 @@ their original `ChainRequest`, fixed three-sonority `Chain`, ordering and
 `ChordError` diagnostics. The new operation has separate request/result types
 and address errors; existing callers need no migration.
 
+## Minimum total movement through supplied chord layers
+
+`FindMinimumMovementChain` uses the same `ChordChainRequest`, explicit system,
+complete start chord, ordered candidate layers and optional `ChainConditions`
+as `FindChordChains`. It selects one complete chain with the global minimum sum of
+`Connection.Total`, using dynamic programming without enumerating all paths.
+It does not generate candidates from ranges or harmonize a score. This
+minimum measures movement only; it is not an artistic rating.
+
+Each connection costs the sum of the absolute `Chromatic` moves of all voices.
+Opposite directions do not cancel. Costs use steps of the explicit system
+(semitones in `system.Traditional`); cent corrections remain in the notes
+without adding fractional costs. All conditions remain mandatory, including
+`NoCrossings`, `Distances` and `Parallels`; a forbidden path never competes.
+
+```go
+result, err := voiceleading.FindMinimumMovementChain(req)
+if err != nil {
+    if errors.Is(err, voiceleading.ErrChainCostOutOfRange) {
+        // The true complete minimum exceeds system.Step's range.
+    }
+    return
+}
+if result == nil {
+    fmt.Println("no complete chain")
+    return
+}
+fmt.Println(result.Chain.Indices, result.Total, result.HasOtherMinimum)
+for i, connection := range result.Chain.Connections {
+    fmt.Println(i, connection.Total)
+    for _, move := range connection.Moves {
+        fmt.Println(move.Voice, move.Chromatic)
+    }
+}
+```
+
+`MinimumMovementResult.Chain` contains every selected sonority and complete
+connection. Its `Indices` contain the original candidate index for each layer,
+without an index for Start. Equal candidates use their first occurrence and
+its note sources. Equal minima select the lexicographically first complete
+index vector. `HasOtherMinimum` reports a distinct path of the same minimum
+cost, including paths that later converge. Duplicate equal candidates alone
+do not create an alternative; different spellings or corrections may do so.
+
+The [complete executable example](../../../../examples/problemsolving/minimum-movement/main.go)
+builds all inputs. Starting at C4/G4, it chooses A3/D4 then G3/C4: the first
+transition costs 8 and the next 4, totaling 12. The locally closer D4/A4 costs
+4 initially but leads to a total of 20. The example also shows an equal
+minimum and a start without subsequent layers. Its output is:
+
+```json
+{"scenario":"minimum-movement","result":["indices=[1 0] total=12 other-minimum=false","transition=0 total=8 moves=[-3 -5]","transition=1 total=4 moves=[-2 -2]","tie: indices=[0 0] total=8 other-minimum=true","start-only: sonorities=1 connections=0 indices=[] total=0 other-minimum=false"]}
+```
+
+No complete path returns `nil, nil`, distinct from a nonnil result with zero
+cost. With no layers, an allowed Start returns one sonority, empty indices and
+connections, Total zero and no other minimum. A rejected Start, empty layer or
+dead end returns no shorter substitute. `MustFindMinimumMovementChain` wraps
+the ordinary operation, panics with its error, and returns nil without a path.
+
+Validation and its order match `FindChordChains`: all original candidates
+and neighboring pairs are checked before filtering, even duplicates and
+unreachable alternatives. `ChainChordError` and `ChainConnectionError`
+retain the same causes and original coordinates. An individual connection
+outside its range remains a connection error with `system.ErrOutOfRange`.
+Only after validation does an exact complete minimum above `math.MaxInt`
+return `ErrChainCostOutOfRange`, with no chord/connection wrapper and no
+`system.ErrOutOfRange` cause. A more expensive overflowing alternative does
+not hide a representable minimum. The supported 64-bit range is
+0 through 9223372036854775807 inclusive; no overflow or saturation is used
+in comparisons.
+
+Each independent result owns its indices, sonority wrappers, connections,
+Moves and Common slices. Connections point to that chain's own sonorities.
+Replacing input containers or the input system after the call does not alter
+the result; changing one independent result does not affect another. Note
+sources are retained without reading their settings. Copying `copy := *result`
+is shallow and shares the nested slices and pointers; it is not a deep clone.
+The zero result value does not prove a found path. Compare musical contents,
+not pointer identity. Independent synchronous calls on unchanged inputs are
+safe concurrently; callers synchronize mutations of their inputs and DTOs.
+
 ## Errors, equality, and ownership
 
 Sentinels are matched with `errors.Is`; `PartError` and `ChordError` locate a

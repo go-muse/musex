@@ -98,6 +98,22 @@ type finiteChainEdge struct {
 // input/system replacement does not change results; note sources are retained
 // without reading settings. Callers synchronize their own input/DTO mutations.
 func FindChordChains(req ChordChainRequest) ([]ChordChain, error) {
+	g, err := prepareFiniteChainGraph(req)
+	if err != nil {
+		return nil, err
+	}
+	return enumerateFiniteChains(g.positions, g.edges, g.valid), nil
+}
+
+type finiteChainGraph struct {
+	positions [][]*Sonority
+	edges     [][][]finiteChainEdge
+	valid     [][]bool
+}
+
+// prepareFiniteChainGraph finishes every mandatory measurement before
+// filtering. Both searches share its validation order and original indices.
+func prepareFiniteChainGraph(req ChordChainRequest) (*finiteChainGraph, error) {
 	if err := explicitSystem(req.System); err != nil {
 		return nil, err
 	}
@@ -174,7 +190,7 @@ func FindChordChains(req ChordChainRequest) ([]ChordChain, error) {
 			}
 		}
 	}
-	return enumerateFiniteChains(positions, edges, valid), nil
+	return &finiteChainGraph{positions: positions, edges: edges, valid: valid}, nil
 }
 
 func finiteChainSonority(c chord.Chord, sys *system.System, voices, layer, candidate int) (*Sonority, error) {
