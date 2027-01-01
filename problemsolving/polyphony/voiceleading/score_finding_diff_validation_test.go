@@ -240,7 +240,7 @@ func TestCompareScoreFindingsGraceAndIgnoredRecords(t *testing.T) {
 	require.Len(t, got.Retained, 1)
 	assertFindingPartition(t, b, a, o, got)
 	// Enharmonic spelling remains a pitch replacement, despite equal sound.
-	b, a, voices = findingScores([][]string{{"C#4", "D4"}, {"G#4", "A4"}}, 0, 0, "Db4")
+	b, a, voices = findingEnharmonicScores(t)
 	o = findingOptions(voices)
 	o.Checks = []vl.ScoreFindingKind{vl.FindingFifths}
 	got = vl.MustCompareScoreFindings(b, a, o)
@@ -277,8 +277,13 @@ func TestCompareScoreFindingsTailAndSharedTrack(t *testing.T) {
 	o.Unisons = true
 	got = vl.MustCompareScoreFindings(b, b, o)
 	assert.Nil(t, got.Change)
-	require.Len(t, got.Retained, 1)
-	assert.NotEqual(t, got.Retained[0].Before.Transition.From[0].Part, got.Retained[0].Before.Transition.From[1].Part)
+	require.Len(t, got.Retained, 2)
+	assertFindingPlaces(t, []vl.ScoreFindingPlace{
+		findingPlace(vl.FindingOctaves, 0, 1, 0, 1, vl.OverlapNone),
+		findingPlace(vl.FindingOverlap, 0, 1, 0, 1, vl.LowerAbovePreviousUpper),
+	}, retainedFindingPlaces(got.Retained))
+	assertFindingPartition(t, b, b, o, got)
+	assert.True(t, got.Retained[0].Before.Transition.From[0].Part != got.Retained[0].Before.Transition.From[1].Part)
 	a = replaceOperationEvent(b, voices[0], 0, sourceTone("E4", duration.Quarter, event.Marks{}))
 	a = replaceOperationEvent(a, voices[1], 0, sourceTone("E4", duration.Quarter, event.Marks{}))
 	got, err = vl.CompareScoreFindings(b, a, o)
