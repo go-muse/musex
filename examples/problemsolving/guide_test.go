@@ -138,7 +138,12 @@ func TestProblemSolvingGuideTable(t *testing.T) {
 			} else {
 				solved++
 				target := "../../../examples/problemsolving/" + want.slug + "/main.go"
-				assert.Equal(t, "☑ "+want.question+"<br>[Полный пример]("+target+")", row[2])
+				expected := "☑ " + want.question + "<br>[Полный пример](" + target + ")"
+				if want.slug == "score-finding-diff" {
+					expected += "<br>[Голосоведение](polyphony/voiceleading.md)"
+					guideTarget(t, root, base, "polyphony/voiceleading.md")
+				}
+				assert.Equal(t, expected, row[2])
 				guideTarget(t, root, base, target)
 			}
 		})
