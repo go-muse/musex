@@ -59,6 +59,7 @@ var guideCases = []struct {
 		"tie: indices=[0 0] total=8 other-minimum=true",
 		"start-only: sonorities=1 connections=0 indices=[] total=0 other-minimum=false",
 	}},
+	{"Полифония", "Сравнение готовых гармонизаций — voiceleading", "polyphony/voiceleading.md", "Чем отличаются несколько гармонизаций одного фрагмента?", "compare-harmonizations", harmonizationComparisonOutput()},
 	{"Анализ созвучий", "Строение созвучия и флуктуация по Хиндемиту — hindemith", "sonority/hindemith.md", "Каков основной тон интервала по Хиндемиту?", "hindemith-root", []string{"perfect fifth: series=3; root=C4"}},
 	{"Анализ созвучий", "Строение созвучия и флуктуация по Хиндемиту — hindemith", "sonority/hindemith.md", "К какой группе и подгруппе относится созвучие?", "hindemith-group", []string{"group=I; subgroup=1; bass=C4; root=C4"}},
 	{"Анализ созвучий", "Строение созвучия и флуктуация по Хиндемиту — hindemith", "sonority/hindemith.md", "Где в последовательности растёт или спадает напряжение по этой классификации?", "hindemith-fluctuation", []string{"0->1: rise; delta=+1", "1->2: fall; delta=-1"}},
