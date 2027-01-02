@@ -350,3 +350,34 @@ func TestHarmonizationComparisonRepeatedNotesAndUnisonWeight(t *testing.T) {
 		assert.Equal(t, 3, row.Sonance[0].Score.Contributions()[0].Count())
 	}
 }
+
+func TestHarmonizationComparisonExplicitCustomSystem(t *testing.T) {
+	t.Parallel()
+	sys := hcTwelveSystem(t, 1)
+	o := hcOptions()
+	o.System = sys
+	o.Checks = nil
+	input := []vl.Harmonization{hcVariant(t, "moving", []string{"C4", "G4"}, []string{"D4", "A4"}), hcVariant(t, "still", []string{"C4", "G4"}, []string{"C4", "G4"})}
+	c := hcCompare(t, input, o)
+	rows := c.Rows()
+	require.Len(t, rows, 2)
+	// Offsets C=0,D=1,G=6,A=8 give moves +1,+2. Pair distances
+	// 6 then 7 contribute 0 then 2 under W, unlike Traditional's 4/4.
+	hcMetrics(t, rows[0].Totals, 3, 0, 2)
+	hcMetrics(t, rows[0].Delta, 0, 0, 0)
+	hcMetrics(t, rows[1].Totals, 0, 0, 0)
+	hcMetrics(t, rows[1].Delta, -3, 0, -2)
+	assert.Equal(t, float64(0), rows[0].Sonance[0].Score.Value())
+	assert.Equal(t, float64(2), rows[0].Sonance[1].Score.Value())
+	assert.True(t, sys.Equal(c.Options().System))
+	assert.False(t, system.Traditional().Equal(c.Options().System))
+	for i, row := range rows {
+		hcExplain(t, row, input[i], o)
+		for _, s := range row.Sonorities {
+			measured, ok := s.MustSystem()
+			require.True(t, ok)
+			assert.True(t, sys.Equal(measured))
+			assert.False(t, system.Traditional().Equal(measured))
+		}
+	}
+}
