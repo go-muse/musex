@@ -40,6 +40,7 @@
 |  |  | ☐ Как найти цепочку соединений, сохранив закреплённые ноты? |
 |  |  | ☑ Как найти все цепочки из заданных слоёв созвучий?<br>[Полный пример](../../../examples/problemsolving/chord-chains/main.go) |
 |  |  | ☑ Как получить минимум суммарного движения голосов по готовым слоям созвучий?<br>[Полный пример](../../../examples/problemsolving/minimum-movement/main.go) |
+|  | **Сравнение готовых гармонизаций** — [`voiceleading`](polyphony/voiceleading.md) | ☑ Чем отличаются несколько гармонизаций одного фрагмента?<br>[Полный пример](../../../examples/problemsolving/compare-harmonizations/main.go)<br>[Пояснение](../../../examples/problemsolving/compare-harmonizations/README.md) |
 | Анализ созвучий | **Строение созвучия и флуктуация по Хиндемиту** — [`hindemith`](sonority/hindemith.md) | ☑ Каков основной тон интервала по Хиндемиту?<br>[Полный пример](../../../examples/problemsolving/hindemith-root/main.go) |
 |  |  | ☑ К какой группе и подгруппе относится созвучие?<br>[Полный пример](../../../examples/problemsolving/hindemith-group/main.go) |
 |  |  | ☑ Где в последовательности растёт или спадает напряжение по этой классификации?<br>[Полный пример](../../../examples/problemsolving/hindemith-fluctuation/main.go) |
