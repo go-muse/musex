@@ -128,12 +128,16 @@ func TestHarmonizationComparisonFloatBoundaries(t *testing.T) {
 func TestHarmonizationComparisonPairDistanceErrors(t *testing.T) {
 	t.Parallel()
 	for _, reverse := range []bool{false, true} {
-		v := []vl.Harmonization{{ID: "bad distance", Chords: []chord.Chord{hcMinIntDistanceChord(t, reverse)}}}
-		o := hcOptions()
-		o.Checks = nil
-		c, err := vl.CompareHarmonizations(v, o)
-		hcError(t, c, err, hcErrorContext{0, "bad distance", "sonance", 0, 0, -1, vl.Pair{First: 0, Second: 3}}, sonance.ErrOutOfRange, system.ErrOutOfRange)
-		assert.NotErrorIs(t, err, vl.ErrComparisonOutOfRange)
+		for _, checks := range [][]vl.ScoreFindingKind{nil, {vl.FindingFifths}} {
+			v := []vl.Harmonization{{ID: "bad distance", Chords: []chord.Chord{hcMinIntDistanceChord(t, reverse)}}}
+			o := hcOptions()
+			o.Checks = checks
+			c, err := vl.CompareHarmonizations(v, o)
+			// The written interval 7q+6 is valid even with fifths selected;
+			// only the mandatory sonance pair distance rejects this input.
+			hcError(t, c, err, hcErrorContext{0, "bad distance", "sonance", 0, 0, -1, vl.Pair{First: 0, Second: 3}}, sonance.ErrOutOfRange, system.ErrOutOfRange)
+			assert.NotErrorIs(t, err, vl.ErrComparisonOutOfRange)
+		}
 	}
 }
 

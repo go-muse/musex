@@ -58,6 +58,7 @@ func TestHarmonizationComparisonGeneralValidation(t *testing.T) {
 		{"missing system", func(t *testing.T, o *vl.HarmonizationOptions) { o.System = nil }, vl.ErrNoSystem, nil, hcInputError(-1, "", -1, -1, -1)},
 		{"unset system", func(t *testing.T, o *vl.HarmonizationOptions) { o.System = new(system.System) }, vl.ErrUnset, system.ErrInvalid, hcInputError(-1, "", -1, -1, -1)},
 		{"unsupported system", func(t *testing.T, o *vl.HarmonizationOptions) { o.System = system.Positions19() }, sonance.ErrUnsupportedSystem, nil, hcInputError(-1, "", -1, -1, -1)},
+		{"twelve classes with unsupported chromatic unit", func(t *testing.T, o *vl.HarmonizationOptions) { o.System = hcTwelveSystem(t, 2) }, sonance.ErrUnsupportedSystem, nil, hcInputError(-1, "", -1, -1, -1)},
 		{"unset profile", func(t *testing.T, o *vl.HarmonizationOptions) { o.Profile = sonance.PairProfile{} }, sonance.ErrUnset, nil, hcInputError(-1, "", -1, -1, -1)},
 		{"unordered", func(t *testing.T, o *vl.HarmonizationOptions) { o.Order = vl.Unordered }, vl.ErrNoOrder, nil, hcInputError(-1, "", -1, -1, -1)},
 		{"unknown order", func(t *testing.T, o *vl.HarmonizationOptions) { o.Order = vl.Order(255) }, vl.ErrNoOrder, nil, hcInputError(-1, "", -1, -1, -1)},

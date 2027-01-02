@@ -11,6 +11,7 @@ import (
 	"github.com/go-muse/musex/chord"
 	"github.com/go-muse/musex/duration"
 	"github.com/go-muse/musex/interval"
+	"github.com/go-muse/musex/letter"
 	"github.com/go-muse/musex/note"
 	"github.com/go-muse/musex/octave"
 	"github.com/go-muse/musex/octave/number"
@@ -317,4 +318,52 @@ func TestHarmonizationComparisonWrittenOverflowPrerequisite(t *testing.T) {
 	ns := c.Notes()
 	_, err = interval.BetweenPitches(system.Traditional(), ns[0].MustPitch(), ns[3].MustPitch())
 	assert.ErrorIs(t, err, interval.ErrOutOfRange)
+}
+
+func hcTwelveSystem(t testing.TB, chromatic int) *system.System {
+	t.Helper()
+	def := system.Traditional().Definition()
+	def.Name = "test-custom-twelve"
+	// C,D,E,F,G,A,B have these offsets from the C boundary.
+	def.Offsets = [letter.Count]int{0, 1, 3, 5, 6, 8, 10}
+	def.Chromatic = chromatic
+	s, err := system.New(def)
+	require.NoError(t, err)
+	return s
+}
+
+func TestHarmonizationComparisonCustomSystemPrerequisites(t *testing.T) {
+	t.Parallel()
+	for _, chromatic := range []int{1, 2} {
+		sys := hcTwelveSystem(t, chromatic)
+		assert.True(t, sys.IsValid())
+		assert.Equal(t, 12, sys.Classes())
+		assert.Equal(t, chromatic, sys.Chromatic())
+		assert.False(t, sys.Equal(system.Traditional()))
+		weights := make([]float64, 12)
+		weights[5], weights[7] = 1, 2
+		profile := sonance.MustNewPairProfile(weights)
+		a, b := hcChord(t, "C4", "G4"), hcChord(t, "D4", "A4")
+		if chromatic != 1 {
+			_, err := sonance.ScoreNotes(sys, a.Notes(), profile)
+			assert.ErrorIs(t, err, sonance.ErrUnsupportedSystem)
+			continue
+		}
+		first, err := vl.NewSonority(a, sys)
+		require.NoError(t, err)
+		second, err := vl.NewSonority(b, sys)
+		require.NoError(t, err)
+		connection, err := vl.Connect(first, second)
+		require.NoError(t, err)
+		require.Len(t, connection.Moves, 2)
+		assert.Equal(t, system.Step(1), connection.Moves[0].Chromatic)
+		assert.Equal(t, system.Step(2), connection.Moves[1].Chromatic)
+		assert.Equal(t, system.Step(3), connection.Total)
+		for i, c := range []chord.Chord{a, b} {
+			score, err := sonance.ScoreNotes(sys, c.Notes(), profile)
+			require.NoError(t, err)
+			assert.Equal(t, []float64{0, 2}[i], score.Value())
+			assert.Equal(t, 1, score.Contributions()[[]int{6, 7}[i]].Count())
+		}
+	}
 }
