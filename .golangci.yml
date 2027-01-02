@@ -494,6 +494,7 @@ linters:
             - github.com/go-muse/musex/track$
             - github.com/go-muse/musex/event$
             - github.com/go-muse/musex/problemsolving/modal/tendency$
+            - github.com/go-muse/musex/problemsolving/sonority/sonance$
         problemsolving-sonority-hindemith:
           list-mode: strict
           files:
