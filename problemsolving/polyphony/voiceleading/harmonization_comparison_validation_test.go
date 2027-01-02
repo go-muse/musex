@@ -143,7 +143,7 @@ func TestHarmonizationComparisonVariantValidation(t *testing.T) {
 	}
 	// Unset notes are not constructible inside a valid Chord by its public API.
 	c, err := chord.New(note.Note{})
-	assert.ErrorIs(t, err, note.ErrUnset)
+	assert.ErrorIs(t, err, chord.ErrUnset)
 	assert.False(t, c.IsValid())
 }
 

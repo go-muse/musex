@@ -128,6 +128,8 @@ func TestHarmonizationComparisonInputAndOptionsOwnership(t *testing.T) {
 	o.Pins = []vl.HarmonizationPin{{Position: 0, Voice: 0, Note: hcNote(t, "C4", nil)}}
 	expected := hcInputs(t)
 	expectedOptions := hcOptions()
+	assert.NotSame(t, system.Traditional(), o.System)
+	assert.NotSame(t, o.System, expectedOptions.System)
 	expectedOptions.Pins = []vl.HarmonizationPin{{Position: 0, Voice: 0, Note: hcNote(t, "C4", nil)}}
 	c := hcCompare(t, input, o)
 	// Comparison itself did not modify the input or its options.
