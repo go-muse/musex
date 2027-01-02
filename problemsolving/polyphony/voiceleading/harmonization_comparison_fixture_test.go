@@ -19,7 +19,9 @@ func hcProfile(w5, w7 float64) sonance.PairProfile {
 }
 
 func hcOptions() vl.HarmonizationOptions {
-	return vl.HarmonizationOptions{System: system.Traditional(), Order: vl.LowToHigh, Checks: []vl.ScoreFindingKind{vl.FindingFifths}, Profile: hcProfile(1, 2)}
+	// Built-ins are shared immutable values; this fixture owns its wrapper.
+	ownedSystem := *system.Traditional()
+	return vl.HarmonizationOptions{System: &ownedSystem, Order: vl.LowToHigh, Checks: []vl.ScoreFindingKind{vl.FindingFifths}, Profile: hcProfile(1, 2)}
 }
 
 func hcVariant(t testing.TB, id string, positions ...[]string) vl.Harmonization {
