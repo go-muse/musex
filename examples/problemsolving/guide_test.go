@@ -112,7 +112,7 @@ func TestProblemSolvingGuideTable(t *testing.T) {
 		require.Len(t, cells, 3, "one question and exactly three columns")
 		rows = append(rows, cells)
 	}
-	require.Len(t, rows, 43)
+	require.Len(t, rows, 44)
 	direction, group := "", ""
 	solved, planned := 0, 0
 	for i, want := range guideCases {
@@ -143,12 +143,21 @@ func TestProblemSolvingGuideTable(t *testing.T) {
 					expected += "<br>[Голосоведение](polyphony/voiceleading.md)"
 					guideTarget(t, root, base, "polyphony/voiceleading.md")
 				}
+				if want.slug == "compare-harmonizations" {
+					explanation := "../../../examples/problemsolving/compare-harmonizations/README.md"
+					expected += "<br>[Пояснение](" + explanation + ")"
+					links := guideLink.FindAllStringSubmatch(row[2], -1)
+					require.Len(t, links, 2)
+					assert.Equal(t, target, links[0][2])
+					assert.Equal(t, explanation, links[1][2])
+					guideTarget(t, root, base, explanation)
+				}
 				assert.Equal(t, expected, row[2])
 				guideTarget(t, root, base, target)
 			}
 		})
 	}
-	assert.Equal(t, 38, solved)
+	assert.Equal(t, 39, solved)
 	assert.Equal(t, 5, planned)
 	for _, link := range guideLink.FindAllStringSubmatch(text, -1) {
 		guideTarget(t, root, base, link[2])
